@@ -58,12 +58,32 @@ function runJob(kind, fn) {
   jobDone = Promise.resolve().then(fn).then(() => { bust(); finish(true); }, e => { console.error('radar', kind, e); bust(); finish(false, e); });
   return true;
 }
-const runSources = async only => { const { store, sources, srcData } = await load(); console.log('Checking other sources…'); await sources.runSources(srcData.sourcesCfg(), { store, state: store.loadState(), only }); };
+// the scan and the other sources run on a thread of their own (radar/scan-worker.mjs, 2026-12-01); their log lines come
+// back through console here, so runJob's log and the Background work page see them as before. RADAR_SCAN_INLINE=1
+// runs them here instead.
+async function inThread(kind, only, onScanned) {
+  await load();   // sets up the store's folder (RADAR_DATA) before the thread opens it
+  const { Worker } = require('worker_threads');
+  return new Promise((ok, no) => {
+    const w = new Worker(path.join(__dirname, 'radar', 'scan-worker.mjs'), { workerData: { kind, only: only || null }, env: { ...process.env } });
+    let over = false; const end = (e) => { if (over) return; over = true; w.terminate(); e ? no(e) : ok(); };
+    w.on('message', m => { if (m.line != null) (console[m.level] || console.log)(m.line); if (m.scanned && onScanned) onScanned(); if (m.done) end(); if (m.error) end(new Error(m.error.split('\n')[0])); });
+    w.on('error', end); w.on('exit', code => end(code ? new Error('Radar scan thread stopped') : null));
+  });
+}
+const runSources = async only => {
+  if (process.env.RADAR_SCAN_INLINE === '1') { const { store, sources, srcData } = await load(); console.log('Checking other sources…'); await sources.runSources(srcData.sourcesCfg(), { store, state: store.loadState(), only }); return; }
+  await inThread('sources', only);
+};
 const scan = () => runJob('scan', async () => {
-  const { radar } = await load();
-  await radar.run({ quiet: false, playlist: false });
-  settings({ lastScan: Date.now() });
-  await runSources();   // each source records its own errors; none of them fails the scan
+  if (process.env.RADAR_SCAN_INLINE === '1') {
+    const { radar } = await load();
+    await radar.run({ quiet: false, playlist: false });
+    settings({ lastScan: Date.now() });
+    await runSources();   // each source records its own errors; none of them fails the scan
+    return;
+  }
+  await inThread('scan', null, () => settings({ lastScan: Date.now() }));
 });
 const sourcesNow = only => runJob('sources', () => runSources(only));
 async function sourcesSettings(patch) {
