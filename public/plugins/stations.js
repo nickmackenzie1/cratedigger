@@ -23,10 +23,11 @@
         if (!d) body = api.ui.skeleton(4);
         else if (d.error) body = `<p class="muted">${E(d.error)}</p>`;
         else {
-          const kept = d.list.filter(s => s.plays), waiting = d.list.filter(s => !s.plays);
+          // while the NAS is still counting (a moment after it starts), every station is listed
+          const kept = d.counting ? d.list : d.list.filter(s => s.plays), waiting = d.counting ? [] : d.list.filter(s => !s.plays);
           const cur = S.id && d.list.find(s => s.id === S.id);
           const row = s => `<button class="st-st${S.id === s.id ? ' on' : ''}" data-s="pick" data-id="${E(s.id)}"><b>${E(s.name)}</b><span class="muted">${E(s.place || '')}</span>
-            <span class="muted st-n">${s.plays ? `${s.plays.toLocaleString()} plays since ${E(day(s.first))}` : 'Starting soon'}${s.backfill && s.backfill !== 'done' && s.plays ? ` · filling in the past (at ${E(day(s.backfill))})` : ''}</span></button>`;
+            <span class="muted st-n">${d.counting ? 'Counting…' : s.plays ? `${s.plays.toLocaleString()} plays since ${E(day(s.first))}` : 'Starting soon'}${s.backfill && s.backfill !== 'done' && s.plays ? ` · filling in the past (at ${E(day(s.backfill))})` : ''}</span></button>`;
           let detail = '';
           if (cur) {
             const plays = load('plays:' + cur.id, `api/radio/archive/plays?id=${encodeURIComponent(cur.id)}&limit=60`, 60e3), top = load(`top:${cur.id}:${S.period}`, `api/radio/archive/top?id=${encodeURIComponent(cur.id)}&days=${S.period}`, 5 * 60e3);
@@ -35,7 +36,7 @@
               <h4>Most played</h4>${!top ? api.ui.skeleton(2) : top.error ? `<p class="muted">${E(top.error)}</p>` : !top.length ? '<p class="muted">Nothing yet for this stretch.</p>' : `<ol class="st-top">${top.map(t => `<li><a href="#" data-s="artist" data-a="${E(t.artist)}">${E(t.artist)}</a> <span class="muted">${t.plays.toLocaleString()}</span></li>`).join('')}</ol>`}
               <h4>Lately</h4>${!plays ? api.ui.skeleton(3) : plays.error ? `<p class="muted">${E(plays.error)}</p>` : `<ul class="rd-pl">${plays.map(p => `<li><span class="muted">${E(time(p.at))}</span><div><b>${E(p.song || '')}</b> <span class="muted">· ${E(p.artist || '')}${p.album ? ' · ' + E(p.album) : ''}${p.year ? ' (' + p.year + ')' : ''}${p.show && cur.id === 'iheart:rock' ? ' · on ' + E(p.show) : ''}</span></div></li>`).join('')}</ul>`}</div>`;
           }
-          body = `<p class="muted">${kept.length ? `${kept.reduce((n, s) => n + s.plays, 0).toLocaleString()} plays from ${kept.length} stations · ${mb(d.bytes || 0)} on your NAS` : 'Nothing kept yet. The first plays arrive a few minutes after the NAS starts.'}</p>
+          body = `<p class="muted">${d.counting ? 'Counting what is kept…' : kept.length ? `${kept.reduce((n, s) => n + s.plays, 0).toLocaleString()} plays from ${kept.length} stations · ${mb(d.bytes || 0)} on your NAS` : 'Nothing kept yet. The first plays arrive a few minutes after the NAS starts.'}</p>
             <div class="st-grid"><div class="st-list">${kept.map(row).join('')}${waiting.length ? `<details><summary class="muted">${waiting.length} more starting soon</summary>${waiting.map(row).join('')}</details>` : ''}</div>${detail}</div>`;
         }
         el.innerHTML = `<div class="rd st">${body}</div>`;

@@ -304,15 +304,28 @@ function currentBack() {
   for (let y = last; y >= first; y--) if (meta('current:csv:' + y) !== '1') return y === last ? 'waiting' : (y + 1) + '-01-01';
   return 'done';
 }
+// how many plays each station has: counting millions of rows takes seconds, so it's done on a thread of its own and
+// kept for a minute (2026-12-01: counting on the music side's main thread held everything up)
+let counts = { at: 0, rows: [], busy: false };
+function refreshCounts() {
+  if (counts.busy || Date.now() - counts.at < 60e3) return;
+  counts.busy = true; open();
+  const { Worker } = require('worker_threads');
+  const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-reader.js'), { workerData: { file: FILE, cacheMB: 8, mmapMB: 64 } });
+  const done = () => { counts.busy = false; w.terminate(); };
+  w.once('message', m => { if (!m.error) counts = { at: Date.now(), rows: m.rows, busy: false }; done(); });
+  w.once('error', done);
+  w.postMessage({ id: 1, sql: 'SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays GROUP BY station', params: [] });
+}
 function stations() {
-  const d = open();
-  const rows = d.prepare('SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays GROUP BY station').all();
+  const d = open(); refreshCounts();
+  const rows = counts.rows;
   const by = new Map(rows.map(r => [r.station, r]));
   const somaNames = new Map(); try { for (const c of require('./radio').somaCached() || []) somaNames.set('soma:' + c.id.slice(5), c.name); } catch {}
   const list = [...ABC_STATIONS, ...OTHER, ...rows.filter(r => r.station.startsWith('soma:')).map(r => ({ id: r.station, name: somaNames.get(r.station) || 'SomaFM ' + r.station.slice(5), place: 'SomaFM' }))]
     .map(s => { const r = by.get(s.id) || {}; return { id: s.id, name: s.name, place: s.place, plays: r.n || 0, first: r.first ? new Date(r.first * 1000).toISOString() : null, last: r.last ? new Date(r.last * 1000).toISOString() : null,
       backfill: s.id === 'mpr:current' ? currentBack() : s.since ? (meta(s.id + ':back_done') === '1' ? 'done' : meta(s.id + ':back') ? new Date(+meta(s.id + ':back') * 1000).toISOString().slice(0, 10) : 'waiting') : null, error: meta(s.id + ':error') || null }; });
-  return { file: 'stations.db', bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })(), list };
+  return { counting: !counts.at, file: 'stations.db', bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })(), list };
 }
 function plays(station, { limit = 50, before = null } = {}) {
   const d = open(), n = Math.max(1, Math.min(500, +limit || 50));

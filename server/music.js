@@ -25,6 +25,8 @@ const busy = new Map(); let seq = 0, tick = Date.now();
 setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now(); if (lag >= 3000) { const m = `music side stuck for ${(lag / 1000).toFixed(1)}s${busy.size ? ' while serving ' + [...new Set(busy.values())].slice(0, 5).join(', ') : ' (background work)'}`; console.log('! ' + m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
 
 const server = http.createServer(async (req, res) => {
+  // tests only: hold up the event loop, as a stuck job would
+  if (process.env.MUSIC_TEST_HANG === '1' && req.url === '/api/radio/test-hang') { const end = Date.now() + 60000; while (Date.now() < end) {} return; }
   if (!KEY || req.headers['x-cadence-music'] !== KEY) { res.writeHead(403); return res.end(); }
   const id = ++seq, t = Date.now(), url = new URL(req.url, 'http://x'), p = url.pathname.replace(/^.*?\/api\//, '/api/');
   busy.set(id, p); if (req.headers['x-cadence-active'] || /\/stream$/.test(p)) require('./lib/scheduler').touch();   // you, not an open tab's automatic checks (see auth.js)
@@ -40,6 +42,9 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, { error: e.message }); else res.destroy();
   }
 });
+// a heartbeat to the main app every 5 s (2026-12-01): if this side gets stuck (something holding up its event loop),
+// the beats stop and the main app restarts it, noting which background jobs were running
+setInterval(() => { try { if (process.send) process.send({ beat: Date.now(), running: require('./lib/scheduler').list().filter(j => j.state === 'running').map(j => j.label || j.id) }); } catch {} }, 5000).unref();
 server.listen(0, '127.0.0.1', () => { if (process.send) process.send({ port: server.address().port }); console.log('Music side running (Radar, Radio, KEXP)'); });
 // the main server went away: so do we
 process.on('disconnect', () => process.exit(0));
