@@ -1,0 +1,70 @@
+// Station histories (2026-11-30) against fake feeds: ABC's recent plays and its backfill a day at a time back to where
+// the station's history starts, SomaFM channels, Radio Paradise and BBC 6 Music; kept once each in stations.db, and
+// the Station histories page.
+import { test, expect } from '@playwright/test';
+import { createServer } from 'node:http';
+import { createServer as netServer } from 'node:net';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const freePort = () => new Promise(r => { const s = netServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+let fake, F, B, server, dir, asked = [], rp = { artist: 'Ezra Collective', title: "No One's Watching Me", album: 'Dance, No One\'s Watching', year: '2024' };
+const now = Date.now();
+// Double J: one play an hour, for the last 3 days (fake "history" starts 3 days ago)
+const ABC = Array.from({ length: 72 }, (_, i) => ({ arid: 'p' + i, played_time: new Date(now - (i + 0.5) * 3600e3).toISOString(), recording: { arid: 'r' + i, title: 'Song ' + i, artists: [{ name: i % 2 ? 'Urthboy' : 'Courtney Barnett', type: 'primary' }, ...(i === 0 ? [{ name: 'Steph Russell', type: 'featured' }] : [])], duration: 200 }, release: { arid: 'm' + i, title: 'Album ' + i, release_year: '2024', record_label: null } }));
+test.beforeAll(async () => {
+  fake = createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'); asked.push(u.pathname + u.search);
+    const json = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (u.pathname === '/abc/plays/search.json') {
+      const st = u.searchParams.get('station'), from = Date.parse(u.searchParams.get('from')), to = Date.parse(u.searchParams.get('to')), off = +u.searchParams.get('offset'), lim = +u.searchParams.get('limit');
+      const all = st === 'doublej' ? ABC.filter(p => { const t = Date.parse(p.played_time); return t >= from && t < to; }).reverse() : [];
+      return json({ total: all.length, offset: off, limit: lim, items: all.slice(off, off + lim) });
+    }
+    if (u.pathname === '/soma/indiepop.json') return json({ id: 'indiepop', songs: [{ title: 'Modern Love Stories', artist: 'Beach House', album: 'Once Twice Melody', date: String(Math.floor(now / 1000) - 60) }, { title: 'But You Want Him', artist: 'NoSo', album: 'When Are You Leaving?', date: String(Math.floor(now / 1000) - 300) }] });
+    if (u.pathname === '/rp/now_playing') return json({ time: 78, ...rp, cover: 'https://img.radioparadise.com/covers/l/1.jpg' });
+    if (u.pathname === '/bbc/services/bbc_6music/segments/latest') return json({ data: [{ id: 'seg2', segment_type: 'music', titles: { primary: 'Wet Leg', secondary: 'Catch These Fists' } }, { id: 'seg1', segment_type: 'music', titles: { primary: 'IDLES', secondary: 'Grace' } }, { id: 'x', segment_type: 'speech', titles: { primary: 'News' } }] });
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r)); F = `http://127.0.0.1:${fake.address().port}`;
+  dir = mkdtempSync(join(tmpdir(), 'cadence-st-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+});
+test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
+const run = async what => (await fetch(B + '/api/radio/archive/run?what=' + what, { method: 'POST' })).json();
+const plays = async (id, n = 200) => (await fetch(`${B}/api/radio/archive/plays?id=${id}&limit=${n}`)).json();
+
+test('ABC recent and backfill, SomaFM, Radio Paradise and 6 Music: each play kept once', async () => {
+  test.setTimeout(60000);
+  expect((await run('abc')).note).toBe('ABC: 4 new plays');                 // the last 4 hours
+  expect((await run('abc')).note).toBe('ABC: 0 new plays');                 // not twice
+  const p = await plays('abc:doublej'); expect(p[0]).toMatchObject({ song: 'Song 0', artist: 'Courtney Barnett', album: 'Album 0', year: 2024 });
+  expect(asked.some(x => x.includes('station=doublej') && x.includes('limit=100'))).toBe(true);
+  for (let i = 0; i < 4; i++) await run('abc-back');                        // each ABC station steps back a day; Double J goes first
+  await expect.poll(async () => (await plays('abc:doublej', 500)).length, { timeout: 30000 }).toBeGreaterThanOrEqual(24);
+  const st = (await (await fetch(B + '/api/radio/archive')).json());
+  expect(st.list.find(s => s.id === 'abc:doublej')).toMatchObject({ name: 'Double J' });
+  expect(st.list.find(s => s.id === 'abc:doublej').backfill).toMatch(/^\d{4}-\d\d-\d\d$/);
+  expect((await run('soma')).note).toBe('SomaFM: 2 new plays on 1 channels');
+  expect((await run('soma')).note).toBe('SomaFM: 0 new plays on 1 channels');
+  expect((await plays('soma:indiepop'))[0]).toMatchObject({ artist: 'Beach House', song: 'Modern Love Stories', album: 'Once Twice Melody' });
+  expect((await run('rp')).note).toBe('Radio Paradise: 1 new'); expect((await run('rp')).note).toBe('Radio Paradise: same song');
+  expect((await plays('rp:main'))[0]).toMatchObject({ artist: 'Ezra Collective', album: "Dance, No One's Watching", year: 2024 });
+  expect((await run('bbc')).note).toBe('6 Music: 2 new'); expect((await run('bbc')).note).toBe('6 Music: 0 new');
+  expect((await plays('bbc:6music')).map(x => x.song)).toEqual(['Catch These Fists', 'Grace']);
+  const top = await (await fetch(B + '/api/radio/archive/top?id=abc:doublej&days=30')).json();
+  expect(top.map(t => t.artist).sort()).toEqual(['Courtney Barnett', 'Urthboy']);
+  expect((await (await fetch(B + '/api/radio/archive/artist?name=urthboy')).json())[0]).toMatchObject({ station: 'abc:doublej' });
+});
+
+test('the Station histories page', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(B + '/#view-stations'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.locator('.st-st', { hasText: 'Double J' }).click();
+  await expect(page.locator('.st-d')).toContainText('Most played', { timeout: 10000 });
+  await expect(page.locator('.st-top')).toContainText('Courtney Barnett');
+  await expect(page.locator('.st-d .rd-pl li').first()).toContainText('Song 0');
+  expect(errs).toEqual([]);
+});

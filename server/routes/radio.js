@@ -12,6 +12,19 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   if (p === '/api/radio/kexp-keep' && req.method === 'POST') {
     try { return send(res, 200, require('../services/kexp-archive').setKeep(await readJson(req))); } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); }
   }
+  // station histories (services/stations.js, data/stations.db): ABC, SomaFM, Radio Paradise, 6 Music
+  if (p.startsWith('/api/radio/archive')) {
+    const ST = require('../services/stations'), id = url.searchParams.get('id');
+    if (p === '/api/radio/archive') return send(res, 200, ST.stations());
+    if (p === '/api/radio/archive/plays') return send(res, 200, ST.plays(id, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
+    if (p === '/api/radio/archive/top') return send(res, 200, ST.top(id, { days: url.searchParams.get('days') }));
+    if (p === '/api/radio/archive/artist') return send(res, 200, ST.artistPlays(url.searchParams.get('name')));
+    if (p === '/api/radio/archive/run' && req.method === 'POST') {   // tests and "check now": run one source's recent job (and, for ABC, one backfill step)
+      const what = url.searchParams.get('what'); const fn = { abc: ST.abcRecent, 'abc-back': ST.abcBackStep, soma: ST.somaRecent, rp: ST.rpRecent, bbc: ST.bbcRecent }[what];
+      if (!fn) return send(res, 404, { error: 'Not found' }); try { return send(res, 200, await fn()); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    return send(res, 404, { error: 'Not found' });
+  }
   if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
   { const m = /^\/api\/radio\/kexp-kept\/(\d+)\.mp3$/.exec(p); if (m) return require('../services/kexp-archive').serveKept(m[1], req, res); }
   if (p === '/api/radio/kexp-keep') return send(res, 200, require('../services/kexp-archive').keep());

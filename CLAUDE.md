@@ -17,6 +17,10 @@ lists the views; always the Life space). Written on screen as **CRATE DIGGER**, 
   photos (Wikimedia Commons) and images or sounds the user adds.
 - **Downloads:** Soulseek, YouTube Music / YouTube / SoundCloud (yt-dlp) and Usenet only. Deezer, Tidal and Monochrome are
   left out on purpose (they get around the protection on paid streams).
+- **Real, not synthetic (user, 2026-11-30):** no AI-written text in the UI. Show real sources as they are, credited
+  (a KEXP DJ's words with their name and date, Genius credited to Genius, Wikipedia with a link), or nothing. Facts
+  (chart positions, play counts, dates) come from the data, never from a model. AI only as plumbing nobody reads
+  (Radar pulling names out of posts; maybe a song-matching fallback whose answers are saved); never on every play.
 - When the user mentions an idea, add it to the bottom of `docs/HANDOFF.md`.
 
 ## Shared with THING

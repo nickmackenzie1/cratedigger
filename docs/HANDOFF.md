@@ -112,3 +112,51 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   4. Save the sound analysis (tempo, key, energy from Essentia on previews) per song instead of showing it once, then
      compare with charts: have hits got slower or faster by decade, does KEXP play faster music than the Hot 100.
   Note: songKey() should start from discogs.mjs's key(artist, title) so the app has one matcher, not two.
+- Song meanings, one section per song (user, 2026-11-30): what it means, what it samples, how it charted, and how
+  KEXP DJs talked about it.
+  1. KEXP DJ comments (already in kexp.db): add `comment` to the full-text index (kexp_fts covers artist, song,
+     album now) so the stories are searchable, and a "What KEXP DJs have said" panel on any song with every comment
+     across 25 years.
+  2. Genius (same free token as the sample chains): the song description (an annotation) and annotations/referents
+     by song id. No lyrics from Genius (lyrics stay on LRCLIB). Personal use is fine; commercial needs a licence.
+  3. Wikipedia "Background" / "Composition" sections for bigger songs, found through MusicBrainz → Wikidata, not by
+     guessing the title.
+  Not used: Songfacts (paid API; link to its page instead), SongMeanings (no usable API).
+  Shown as the real sources, each credited (no AI-written summary: see the rule in CLAUDE.md). Sorting DJ comments
+  into song stories vs gig announcements and donor shout-outs by simple rules or by hand, not by a model.
+- Rule (user, 2026-11-30): "I just don't want it to become not real and synthetic feeling, I'm okay with curated
+  data of what we have." No AI-written text in the UI; no plain-English question box; trend views are fixed screens
+  on real numbers that say where their numbers came from. Radar's existing AI (names out of posts) stays.
+- More data (user, 2026-11-30):
+  - MusicBrainz credits (inc=artist-rels+recording-level-rels+work-rels): producer, engineers, musicians per
+    instrument. Dig by producer or session player ("everything Steve Albini engineered that KEXP plays").
+  - AcousticBrainz dump (project closed; data public domain): BPM for millions of recordings by MusicBrainz id, so
+    tempo trends across chart history need no previews. Key was only accurate for some styles.
+- KEXP segues and more (user, 2026-11-30):
+  - DJ-approved segues: songs KEXP DJs played back to back (in order, same show), the pairs done more than once,
+    the most popular segues, and repeated sets (runs of songs played in the same order more than once). Use them to
+    sequence your own playlists like a DJ would, and show the source: "Cheryl Waters did this segue in 2009".
+  - Early ears: per KEXP DJ, how often they played an artist before the artist first charted (first plays + chart
+    data); a leaderboard.
+  - Time machine: pick a date (June 1983) and get that week's real RPM or Billboard chart, playing in chart order
+    from your music folder; or replay KEXP's actual playlist from a morning in 2006.
+  - Lost hits: songs that charted once (often only in Canada) that nobody plays anymore (no radio plays in years,
+    few ListenBrainz listeners), with the Discogs lowest price: a shopping list for Kingston shops.
+  - Your shelf's heartbeat: per record you own, a small line of how often radio played it each year since release.
+  - The long way round: connect two songs through real links only (a sample, a shared producer, a cover, a DJ
+    segue), each step with its source ("The Tragically Hip to Kendrick Lamar in four steps").
+  - Vinyl plays count: scan a record's barcode when you put it on (Discogs barcode lookup) and log it as a listen,
+    sent on to ListenBrainz too.
+- More sources (user, 2026-11-30):
+  - Polaris Music Prize: every winner and shortlist since 2006; in 2016 the full list of all 232 albums with at least
+    one vote ("albums Canadian critics loved"), to check against your shelf and KEXP plays; the Heritage Prize for
+    albums from before Polaris.
+  - CritiqueBrainz: MusicBrainz's review site, all CC-licensed (about 9,000 donated BBC reviews to start), with an
+    API by MusicBrainz id: real, credited reviews on album pages.
+  - AcoustID: identifies recordings from the audio (match score + MusicBrainz recording id); free non-commercial.
+    Files from Downloads with messy tags get the right id from the sound, so they join charts and KEXP plays.
+  - Discogs monthly data dumps (CC0; releases, artists, labels, masters): Complete the run and every version of a
+    song as local lookups with no rate limit. The token stays for your collection, wantlist and prices.
+  - Your own MusicBrainz mirror (musicbrainz-docker, hourly replication): only once matching is the bottleneck
+    (the public API allows one call a second). Big install.
+  - ListenBrainz public dumps (incl. full listens): "what people still listen to", offline.
