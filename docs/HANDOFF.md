@@ -179,3 +179,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   ~3,600 stations, in Parquet; the full archive is only on rebrowser.net. Built as 'iheart:rock' in stations.db from
   Hugging Face's datasets-server row pages (its /filter endpoint errored), read weekly, rock and alternative only.
   Credit: Rebrowser iHeart dataset, free for non-commercial use with attribution.
+- iHeart genres (user, 2026-11-30): hip hop and R&B, top 40 and pop, classic hits/oldies/AC, "indie or anything",
+  as well as rock and alternative; country, talk, news and sports left out. Each group is its own station
+  (iheart:rock, iheart:hiphop, iheart:pop, iheart:classic, iheart:other).

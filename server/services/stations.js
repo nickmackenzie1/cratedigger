@@ -13,8 +13,10 @@
                      Apache-2.0), newest year first; 2024 on, and new plays, from thecurrent.org's daily playlist pages.
      iHeart          rebrowser/iheart-dataset on Hugging Face (free for non-commercial use with attribution): a daily
                      sample of 10,000 plays across ~3,600 iHeart stations, last 60 days. Read page by page (100 rows,
-                     plain JSON from Hugging Face's datasets server) about once a week; only rock and alternative
-                     stations are kept, all as one station ('iheart:rock') with the real station in `show`.
+                     plain JSON from Hugging Face's datasets server) about once a week. Kept by genre (user,
+                     2026-11-30): rock and alternative, hip hop and R&B, top 40 and pop, classic hits/oldies/AC, and
+                     every other kind of music ('iheart:<group>'); country, talk, news and sports are left out. The
+                     real station is in `show`.
    Everything is kept as fetched (artist, song, album, year, label, show, the source's own id) and matched to other
    data later; nothing is dropped for not matching. Plays are unique per station and source id (or time + song). */
 const fs = require('fs');
@@ -45,7 +47,11 @@ const OTHER = [
   { id: 'rp:main', name: 'Radio Paradise', place: 'California' },
   { id: 'bbc:6music', name: 'BBC Radio 6 Music', place: 'London' },
   { id: 'mpr:current', name: '89.3 The Current', place: 'Minneapolis', since: '2005-12-22' },
-  { id: 'iheart:rock', name: 'iHeart rock and alternative (a sample)', place: 'US commercial radio' },
+  { id: 'iheart:rock', name: 'iHeart rock, alternative and indie (a sample)', place: 'US commercial radio' },
+  { id: 'iheart:hiphop', name: 'iHeart hip hop and R&B (a sample)', place: 'US commercial radio' },
+  { id: 'iheart:pop', name: 'iHeart top 40 and pop (a sample)', place: 'US commercial radio' },
+  { id: 'iheart:classic', name: 'iHeart classic hits, oldies and AC (a sample)', place: 'US commercial radio' },
+  { id: 'iheart:other', name: 'iHeart everything else (a sample)', place: 'US commercial radio' },
 ];
 
 let db = null;
@@ -256,26 +262,35 @@ async function currentPagesBackStep() {
 }
 
 // ---- iHeart rock and alternative (a sample) ----
-const IH_ROCK = /rock|alternative|\balt\b/i;
+// which group a station's plays go in (genre name and format together), or null to leave it out
+function ihGroup(r) {
+  const t = (r.stationPrimaryGenreName || '') + ' ' + (r.stationFormat || '');
+  if (/country/i.test(t) || /talk|news|sport|comedy|spoken|podcast/i.test(t)) return null;
+  if (/rock|alternative|\balt\b|indie/i.test(t)) return 'rock';
+  if (/hip ?hop|r&b|rnb|urban|rhythmic|\brap\b/i.test(t)) return 'hiphop';
+  if (/top ?40|\bpop\b|\bchr\b|hits now/i.test(t)) return 'pop';
+  if (/classic hits|oldies|adult contemporary|\bac\b|\bsoft\b|[5-9]0s|classichits/i.test(t)) return 'classic';
+  return t.trim() ? 'other' : null;
+}
 async function iheartStep() {
   const pages = +process.env.IHEART_PAGES_PER_STEP || 40, gap = process.env.IHEART_GAP_MS != null ? +process.env.IHEART_GAP_MS : 1200;
   let off = +(meta('iheart:offset') || 0), total = Infinity, kept = 0, seen = 0;
   for (let i = 0; i < pages && off < total; i++) {
     const j = await getJson(`${IHEART()}/rows?dataset=rebrowser%2Fiheart-dataset&config=station-plays&split=train&offset=${off}&length=100`);
     total = +j.num_rows_total || 0; const rows = (j.rows || []).map(x => x.row || x); if (!rows.length) break;
-    const rock = rows.filter(r => IH_ROCK.test((r.stationPrimaryGenreName || '') + ' ' + (r.stationFormat || '')));
-    kept += save('iheart:rock', rock.map(r => ({ at: Date.parse(r.playedAt) / 1000, artist: r.artist, song: r.title, album: r.album || null, show: r.stationName || null, src: r._primaryKey || null,
+    const by = new Map(); for (const r of rows) { const g = ihGroup(r); if (g) { if (!by.has(g)) by.set(g, []); by.get(g).push(r); } }
+    for (const [g, list] of by) kept += save('iheart:' + g, list.map(r => ({ at: Date.parse(r.playedAt) / 1000, artist: r.artist, song: r.title, album: r.album || null, show: r.stationName || null, src: r._primaryKey || null,
       extra: { station: r.stationId || null, state: r.stationState || null, format: r.stationFormat || null, genre: r.stationPrimaryGenreName || null } })));
     seen += rows.length; off += rows.length; meta('iheart:offset', off);
     if (gap) await new Promise(r => setTimeout(r, gap));
   }
-  if (off >= total) { meta('iheart:offset', 0); meta('iheart:scanned', Date.now()); return { done: true, note: `iHeart: read all ${total.toLocaleString('en-CA')} sample plays, ${kept} new rock and alternative` }; }
-  return { again: +process.env.STATIONS_BACK_MS || 5000, note: `iHeart: ${off.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')} read (${kept} new rock and alternative)` };
+  if (off >= total) { meta('iheart:offset', 0); meta('iheart:scanned', Date.now()); return { done: true, note: `iHeart: read all ${total.toLocaleString('en-CA')} sample plays, ${kept} new` }; }
+  return { again: +process.env.STATIONS_BACK_MS || 5000, note: `iHeart: ${off.toLocaleString('en-CA')} of ${total.toLocaleString('en-CA')} read (${kept} new)` };
 }
 // iHeart's stations within the sample: which rock stations played an artist most (the real station is in `show`)
-function iheartStations(days = 60) {
+function iheartStations(group = 'rock', days = 60) {
   const since = Math.floor(Date.now() / 1000) - days * 86400;
-  return open().prepare("SELECT show AS station, COUNT(*) AS plays FROM st_plays WHERE station = 'iheart:rock' AND at >= ? GROUP BY show ORDER BY plays DESC LIMIT 100").all(since);
+  return open().prepare("SELECT show AS station, COUNT(*) AS plays FROM st_plays WHERE station = ? AND at >= ? GROUP BY show ORDER BY plays DESC LIMIT 100").all('iheart:' + group, since);
 }
 
 // ---- reading it back ----
@@ -319,8 +334,8 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-current', currentRecent, { label: 'Station histories: The Current, recent plays', every: 30 * 60e3, first: 4 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-current-csv', currentCsvStep, { label: 'Station histories: The Current 2005–2023 (a year at a time)', heavy: true, quiet: true, every: 24 * 3600e3, first: 10 * 60e3, retry: 3 * 3600e3 });
   sched.add('stations-current-pages', currentPagesBackStep, { label: 'Station histories: The Current since 2024', quiet: true, every: 24 * 3600e3, first: 15 * 60e3, retry: 3 * 3600e3 });
-  sched.add('stations-iheart', iheartStep, { label: 'Station histories: iHeart rock and alternative (a weekly read of the free sample)', quiet: true, every: 7 * 864e5, first: 20 * 60e3, retry: 3600e3 });
+  sched.add('stations-iheart', iheartStep, { label: 'Station histories: iHeart by genre (a weekly read of the free sample)', quiet: true, every: 7 * 864e5, first: 20 * 60e3, retry: 3600e3 });
   sched.add('stations-bbc', bbcRecent, { label: 'Station histories: BBC 6 Music', every: 5 * 60e3, first: 2 * 60e3, retry: 10 * 60e3 });
 }
 
-module.exports = { iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
+module.exports = { ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };

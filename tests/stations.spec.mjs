@@ -30,7 +30,9 @@ test.beforeAll(async () => {
     if (u.pathname === '/ih/rows') { const off = +u.searchParams.get('offset'); const all = [
         { _primaryKey: '1_1', playedAt: '2026-11-20T10:00:00Z', stationId: '1', title: 'The Pretender', artist: 'Foo Fighters', album: 'Echoes, Silence, Patience & Grace', stationName: 'Q104.3', stationFormat: 'ROCKCLASSIC', stationState: 'NY', stationPrimaryGenreName: 'Classic Rock' },
         { _primaryKey: '2_1', playedAt: '2026-11-20T10:05:00Z', stationId: '2', title: 'Down Under', artist: 'Men at Work', album: 'Business As Usual', stationName: 'Kiss Country 99.9', stationFormat: null, stationState: 'FL', stationPrimaryGenreName: 'Country' },
-        { _primaryKey: '3_1', playedAt: '2026-11-20T10:07:00Z', stationId: '3', title: 'Grace', artist: 'IDLES', album: 'Tangk', stationName: 'ALT 92.3', stationFormat: 'ALTERNATIVE', stationState: 'NY', stationPrimaryGenreName: 'Alternative' }];
+        { _primaryKey: '3_1', playedAt: '2026-11-20T10:07:00Z', stationId: '3', title: 'Grace', artist: 'IDLES', album: 'Tangk', stationName: 'ALT 92.3', stationFormat: 'ALTERNATIVE', stationState: 'NY', stationPrimaryGenreName: 'Alternative' },
+        { _primaryKey: '4_1', playedAt: '2026-11-20T10:09:00Z', stationId: '4', title: 'Not Like Us', artist: 'Kendrick Lamar', album: 'GNX', stationName: 'Power 105.1', stationFormat: 'URBAN', stationState: 'NY', stationPrimaryGenreName: 'Hip Hop and R&B' },
+        { _primaryKey: '5_1', playedAt: '2026-11-20T10:10:00Z', stationId: '5', title: 'News at ten', artist: 'WCBS', album: '', stationName: 'WCBS 880', stationFormat: 'NEWSTALK', stationState: 'NY', stationPrimaryGenreName: 'News & Talk' }];
       return json({ num_rows_total: all.length, rows: all.slice(off, off + 2).map((row, i) => ({ row_idx: off + i, row, truncated_cells: [] })) }); }
     if (u.pathname === '/rp/now_playing') return json({ time: 78, ...rp, cover: 'https://img.radioparadise.com/covers/l/1.jpg' });
     if (u.pathname === '/bbc/services/bbc_6music/segments/latest') return json({ data: [{ id: 'seg2', segment_type: 'music', titles: { primary: 'Wet Leg', secondary: 'Catch These Fists' } }, { id: 'seg1', segment_type: 'music', titles: { primary: 'IDLES', secondary: 'Grace' } }, { id: 'x', segment_type: 'speech', titles: { primary: 'News' } }] });
@@ -82,12 +84,14 @@ test('The Current: the dataset a year at a time (Minneapolis time), then its dai
   expect((await run('current-pages')).note).toMatch(/^The Current: at \d{4}-\d\d-\d\d \(3 new\)$/);   // back from the day before yesterday
 });
 
-test('iHeart: the free sample read page by page, rock and alternative kept, once each', async () => {
-  expect((await run('iheart')).note).toBe('iHeart: 2 of 3 read (1 new rock and alternative)');
-  expect((await run('iheart')).note).toBe('iHeart: read all 3 sample plays, 1 new rock and alternative');
-  expect((await run('iheart')).note).toBe('iHeart: 2 of 3 read (0 new rock and alternative)');   // the next week's read starts over; nothing twice
-  const p = await plays('iheart:rock');
-  expect(p.map(x => x.artist).sort()).toEqual(['Foo Fighters', 'IDLES']);
+test('iHeart: the free sample read page by page, kept by genre (no country, talk or news), once each', async () => {
+  expect((await run('iheart')).note).toBe('iHeart: 2 of 5 read (1 new)');
+  expect((await run('iheart')).note).toBe('iHeart: 4 of 5 read (2 new)');
+  expect((await run('iheart')).note).toBe('iHeart: read all 5 sample plays, 0 new');            // news and talk left out
+  expect((await run('iheart')).note).toBe('iHeart: 2 of 5 read (0 new)');                       // the next week's read starts over; nothing twice
+  expect((await plays('iheart:rock')).map(x => x.artist).sort()).toEqual(['Foo Fighters', 'IDLES']);
+  expect((await plays('iheart:hiphop'))[0]).toMatchObject({ artist: 'Kendrick Lamar', show: 'Power 105.1' });
+  expect(await plays('iheart:classic')).toEqual([]);                                             // country isn't kept
 });
 
 test('the Station histories page', async ({ page }) => {
