@@ -29,7 +29,7 @@ test.beforeAll(async () => {
   });
   await new Promise(r => fake.listen(0, '127.0.0.1', r)); F = `http://127.0.0.1:${fake.address().port}`;
   dir = mkdtempSync(join(tmpdir(), 'cadence-dg-')); PORT = await freePort(); B = `http://localhost:${PORT}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, DISCOGS_TOKEN: 'tok-abc123', DISCOGS_API: F }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, DISCOGS_TOKEN: 'tok-abc123', DISCOGS_API: F, DISCOGS_GAP_MS: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -39,7 +39,7 @@ test('copying your collection and wantlist, then what Radar knows from it', asyn
   expect((await (await fetch(B + '/api/radar/discogs')).json()).pending).toBe(true);
   const s = await (await fetch(B + '/api/radar/discogs/sync', { method: 'POST' })).json();
   expect(s).toMatchObject({ user: 'nickm', records: 150, wants: 1 });
-  expect(asked.filter(x => x.includes('/collection/')).length).toBe(2);                     // two pages of 100
+  expect(asked.filter(x => x.includes('/collection/folders/0/releases')).length).toBe(2);                     // two pages of 100
   expect(asked.every(x => x.endsWith('Discogs token=tok-abc123'))).toBe(true);
   const sum = await (await fetch(B + '/api/radar/discogs?artist=Wet%20Leg')).json();
   expect(sum).toMatchObject({ on: true, records: 150, wants: 1 });

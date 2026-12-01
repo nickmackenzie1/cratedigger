@@ -435,6 +435,19 @@ async function owned(list = []) {
   for (const x of arr(list).slice(0, 500)) { const r = lib.find(x.artist, x.title); if (r) out[key(x.artist, x.title)] = { p: r, q: (st().prov[r] || {}).q || quality(extOf(r)) }; }
   return out;
 }
+// a record's songs in the music folder (Your records → Pull a record): its tracks by name, else any file in a folder
+// named like the record under the artist's folder; in track order where the tracklist knows it
+async function filesFor(artist, album, tracks = []) {
+  if (!lib.at || Date.now() - lib.at > 6 * 3600e3) await lib.scan();
+  const out = [];
+  for (const a of String(artist || '').split(/,\s*/)) for (const t of arr(tracks).slice(0, 60)) { const r = lib.find(a, t); if (r && !out.includes(r)) out.push(r); }
+  if (!out.length && album) {
+    const na = norm(artist), nb = norm(String(album).replace(/\s*\([^)]*\)\s*$/, ''));
+    for (const r of new Set(lib.items.values())) { const parts = r.split('/'); if (parts.length >= 3 && norm(parts[0]) === na && norm(parts[1]).includes(nb)) out.push(r); }
+    out.sort();
+  }
+  return out.slice(0, 60);
+}
 // a file from the music folder, for CRATE DIGGER's player (Range, so seeking works)
 async function stream(req, res, p) {
   const root = path.resolve(MUSIC()), full = path.resolve(root, String(p || ''));
@@ -475,4 +488,4 @@ async function updateYtdlp() { if (env('GET_YTDLP') === '0' || env('GET_YTDLP_BI
 // a restart in the middle: whatever was being looked for starts again
 function resume() { setTimeout(() => lib.scan().catch(() => {}), 5000).unref(); for (const j of st().jobs) if (j.status === 'looking' || j.status === 'getting') set(j, { status: 'waiting' }); if (st().jobs.some(j => j.status === 'waiting')) setTimeout(() => pump().catch(() => {}), 3000).unref(); }
 
-module.exports = { settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk } };
+module.exports = { filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk } };

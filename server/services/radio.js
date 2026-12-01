@@ -16,7 +16,7 @@ const WEEK = 7 * 864e5, DAY = 864e5, BUDGET = process.env.RADIO_LOOKUP_MS != nul
 const PRESETS = [
   { id: 'kexp', name: 'KEXP 90.3', place: 'Seattle', about: 'DJ-picked indie, the best early signal there is', url: 'https://kexp.streamguys1.com/kexp160.aac', home: 'https://www.kexp.org', now: 'kexp' },
   { id: 'cjai', name: 'Amherst Island Radio', place: 'Amherst Island, ON', about: 'Volunteer-run community radio from a milk house in Stella', find: ['Amherst Island', 'CJAI'], home: 'https://www.cjai.ca' },
-  { id: 'cfrc', name: 'CFRC 101.9', place: 'Kingston, ON', about: "Queen's campus radio", find: ['CFRC'], home: 'https://www.cfrc.ca' },
+  { id: 'cfrc', name: 'CFRC 101.9', place: 'Kingston, ON', about: "Queen's campus radio", find: ['CFRC'], home: 'https://www.cfrc.ca', url: 'https://streams.radiomast.io/e5ebc530-289b-4105-9840-364a792d625f', live: 'radiomast', show: /^CFRC\b/i },
   { id: 'ciut', name: 'CIUT 89.5', place: 'Toronto', about: 'University of Toronto community radio', find: ['CIUT'], home: 'https://ciut.fm' },
   { id: 'cjru', name: 'CJRU 1280', place: 'Toronto', about: 'The Scope at TMU, campus radio', find: ['CJRU', 'The Scope'], home: 'https://www.cjru.ca' },
   { id: 'chry', name: 'CHRY 105.5', place: 'Toronto', about: 'VIBE 105, community radio at York', find: ['CHRY', 'VIBE 105'], home: 'https://www.vibe105.ca' },
@@ -39,7 +39,7 @@ const saveCache = () => { try { fs.writeFileSync(CACHE_FILE, JSON.stringify(cach
 async function rb(pathAndQuery) {
   let last;
   for (const host of RB) {
-    try { const r = await safeFetch(host + pathAndQuery, { headers: { 'User-Agent': 'Cadence/1 (self-hosted to-do app)' }, timeout: 4000 }, 1024 * 1024); return JSON.parse(r.buf.toString('utf8')); }
+    try { const r = await safeFetch(host + pathAndQuery, { headers: { 'User-Agent': 'CrateDigger/1 (self-hosted music app)' }, timeout: 4000 }, 1024 * 1024); return JSON.parse(r.buf.toString('utf8')); }
     catch (e) { last = e; }
   }
   throw new Error('Radio Browser unreachable: ' + (last && last.message));
@@ -186,7 +186,7 @@ async function playlistNow(src) {
   const [kind, arg] = String(src).split(':');
   const url = PLAYLIST_URL[kind] && PLAYLIST_URL[kind](arg || '');
   if (!url) return null;
-  const r = await safeFetch(url, { headers: { 'User-Agent': 'Cadence/1 (self-hosted to-do app)', Accept: kind === 'wxyc' ? 'application/json' : 'text/html' }, timeout: 5000 }, 1024 * 1024);
+  const r = await safeFetch(url, { headers: { 'User-Agent': 'CrateDigger/1 (self-hosted music app)', Accept: kind === 'wxyc' ? 'application/json' : 'text/html' }, timeout: 5000 }, 1024 * 1024);
   const body = r.buf.toString('utf8');
   const v = kind === 'wxyc' ? parseWxyc(JSON.parse(body)) : kind === 'wfuv' ? parseWfuv(body) : parseSpinitron(body);
   return v ? { ...v, raw: `${v.artist} - ${v.song}`, from: 'playlist' } : null;
@@ -259,6 +259,7 @@ async function stationNow(id, u) {
   const job = (async () => {
     const p = PRESETS.find(x => x.id === id);
     let v = null;
+    const lv = LIVE.get(id); if (lv && lv.v && Date.now() - lv.at < 30 * 60e3) { nowCache.set(id, { at: Date.now(), v: lv.v }); return lv.v; }   // the live feed below
     if (p && p.playlist) { try { v = await playlistNow(p.playlist); } catch { v = null; } }
     if (v) { remember(id, v); nowCache.set(id, { at: Date.now(), v }); return v; }
     const url = await streamFor(id, u); if (!url) return null;
@@ -315,9 +316,58 @@ function follow({ id, name, url, on }) {
   else d.prepare('DELETE FROM radio_follow WHERE station = ?').run(String(id));
   return history(id, 20);
 }
+// ---- live now-playing feeds, logged as each track starts (user, 2026-11-30: CFRC "grab the playing constantly and
+// log it") ----
+// Radiomast (CFRC's stream host) pushes each new title on <stream>/metadata as Server-Sent Events: data: {"metadata":
+// "Artist - Title", …}. One connection per station stays open on the music side, reconnecting after a drop (5 s,
+// doubling to 5 minutes) and when it's been silent for 20 minutes. Show names between songs ("CFRC 101.9fm - Frisson
+// Radio (Syndicated)") are kept as the current show, not as plays. These stations are always kept (radio_follow).
+const LIVE = new Map();
+function parseSse(chunk, carry) {
+  const text = carry + chunk, events = text.split(/\r?\n\r?\n/), rest = events.pop(), out = [];
+  for (const ev of events) { const data = ev.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n'); if (data) out.push(data); }
+  return { out, rest: rest.length > 64 * 1024 ? '' : rest };
+}
+function liveTitle(p, data) {
+  let t = data; try { const j = JSON.parse(data); t = j.metadata ?? j.title ?? j.StreamTitle ?? (j.artist && j.title ? j.artist + ' - ' + j.title : null); } catch {}
+  t = String(t || '').trim(); if (!t) return null;
+  const v = splitTitle(t); if (!v) return null;
+  if ((p.show && (p.show.test(v.artist || '') || p.show.test(t))) || !v.artist) return { show: t };
+  return { ...v, at: new Date().toISOString() };
+}
+function listen(p) {
+  const st = LIVE.get(p.id) || { at: 0, v: null, show: null, wait: 5000, req: null }; LIVE.set(p.id, st);
+  let carry = '', watchdog = null;
+  const again = () => { clearTimeout(watchdog); try { st.req && st.req.destroy(); } catch {} st.req = null; setTimeout(() => listen(p), st.wait).unref(); st.wait = Math.min(st.wait * 2, 5 * 60e3); };
+  const feed = (process.env.RADIO_LIVE_BASE ? process.env.RADIO_LIVE_BASE.replace(/\/$/, '') + '/' + p.id : p.url.replace(/\/$/, '')) + '/metadata';
+  // (tests point RADIO_LIVE_BASE at a local fake, which the public-address guard in openStream would refuse)
+  const opener = process.env.RADIO_LIVE_BASE ? u => new Promise((ok, no) => { const req = http.get(u, { headers: { Accept: 'text/event-stream' } }, res => ok({ res, req })); req.on('error', no); }) : u => openStream(u, { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' });
+  opener(feed).then(({ res, req }) => {
+    st.req = req;
+    if (res.statusCode !== 200) { res.resume(); return again(); }
+    req.setTimeout(0); if (req.socket) req.socket.setTimeout(0);
+    const quiet = () => { clearTimeout(watchdog); watchdog = setTimeout(again, +process.env.RADIO_LIVE_QUIET || 20 * 60e3); watchdog.unref(); };
+    quiet(); st.wait = 5000;
+    res.setEncoding('utf8');
+    res.on('data', c => { quiet(); const r = parseSse(c, carry); carry = r.rest;
+      for (const d of r.out) { const v = liveTitle(p, d); if (!v) continue;
+        if (v.show) { st.show = v.show; continue; }
+        if (st.v && st.v.raw === v.raw) continue;
+        st.v = v; st.at = Date.now(); remember(p.id, v); nowCache.set(p.id, { at: Date.now(), v }); } });
+    res.on('end', again); res.on('error', again);
+  }, again);
+}
+function startLive() {
+  for (const p of PRESETS.filter(x => x.live === 'radiomast')) {
+    try { hist().prepare('INSERT OR IGNORE INTO radio_follow (station, name, url, since) VALUES (?, ?, ?, ?)').run(p.id, p.name, p.url, Math.round(Date.now() / 1000)); } catch (e) { console.warn('radio live', e.message); }
+    listen(p);
+  }
+}
+const liveStatus = () => [...LIVE].map(([id, s]) => ({ id, now: s.v, show: s.show, at: s.at ? new Date(s.at).toISOString() : null, connected: !!s.req }));
 const FOLLOW_EVERY = +process.env.RADIO_FOLLOW_EVERY || 120e3;
 if (process.env.RADIO_HISTORY === '1' || (!process.env.CI && process.env.RADIO_HISTORY !== '0')) {
   const tick = async () => { try { for (const f of hist().prepare('SELECT station, url FROM radio_follow').all()) await stationNow(f.station, f.url).catch(() => {}); } catch (e) { console.warn('radio follow', e.message); } };
+  startLive();
   require('../lib/scheduler').add('radio-follow', tick, { label: "Radio: what your kept stations are playing", every: FOLLOW_EVERY, first: +process.env.RADIO_FOLLOW_DELAY || 30000 });
 }
 
@@ -326,7 +376,7 @@ const PLAYLIST = /(audio\/x-scpls|audio\/x-mpegurl|audio\/mpegurl|application\/p
 function open(url, hops = 0, extra = {}) {
   return new Promise((resolveP, reject) => {
     const u = new URL(url), mod = u.protocol === 'https:' ? https : http;
-    const req = mod.request(u, { method: 'GET', lookup: guardedLookup, agent: false, headers: { 'User-Agent': 'Cadence/1', Accept: '*/*', ...extra }, timeout: 10000 }, res => {
+    const req = mod.request(u, { method: 'GET', lookup: guardedLookup, agent: false, headers: { 'User-Agent': 'CrateDigger/1', Accept: '*/*', ...extra }, timeout: 10000 }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 4) { res.resume(); return open(new URL(res.headers.location, url).href, hops + 1, extra).then(resolveP, reject); }
       resolveP({ res, req });
     });
@@ -364,4 +414,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

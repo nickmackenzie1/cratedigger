@@ -16,6 +16,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   { const m = /^\/api\/radio\/kexp-kept\/(\d+)\.mp3$/.exec(p); if (m) return require('../services/kexp-archive').serveKept(m[1], req, res); }
   if (p === '/api/radio/kexp-keep') return send(res, 200, require('../services/kexp-archive').keep());
   const guard = async fn => { try { return send(res, 200, await fn()); } catch (e) { return send(res, e.code === 400 ? 400 : 502, { error: e.message }); } };
+  if (p === '/api/radio/live') return send(res, 200, radio.liveStatus());   // the live now-playing feeds (CFRC): connected, playing now, current show
   if (p === '/api/radio/soma') return guard(() => radio.soma());
   if (p === '/api/radio/stations') return guard(() => radio.stations());
   if (p === '/api/radio/search') return guard(() => radio.search(url.searchParams.get('q')));

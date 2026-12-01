@@ -25,6 +25,16 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
     if (p === '/api/radar/get/file' && req.method === 'GET') return G.stream(req, res, url.searchParams.get('p'));
     return send(res, 404, { error: 'Not found' });
   }
+  // Your records (services/records.js): your Discogs collection and wantlist, KEXP, prices, the record store
+  if (p === '/api/radar/records' || p.startsWith('/api/radar/records/')) {
+    const R = require('../services/records'), q = Object.fromEntries(url.searchParams), leaf = p.slice('/api/radar/records'.length) || '/';
+    const GET = { '/': R.overview, '/shelf': R.shelf, '/radio': R.radio, '/price': R.price, '/wants': R.wants, '/booth': R.booth, '/collector': R.collector, '/year': R.year, '/lookup': R.lookup, '/mix': R.crateMix };
+    const POST = { '/build': R.build, '/pull': R.pull, '/pulled': R.pulledIt, '/rate': R.rate, '/move': R.move, '/crate': R.newCrate, '/top': R.setTop, '/add': R.add, '/note': R.note };
+    const fn = req.method === 'GET' ? GET[leaf] : req.method === 'POST' ? POST[leaf] : null;
+    if (!fn) return send(res, 404, { error: 'Not found' });
+    try { const r = await fn(req.method === 'GET' ? q : await body()); return send(res, r && r.error ? 400 : 200, r); }
+    catch (e) { return send(res, e.status === 401 || e.status === 403 ? 502 : 502, { error: /Discogs/.test(e.message) ? e.message : 'Discogs: ' + e.message }); }
+  }
   if (p === '/api/radar/find' && req.method === 'GET') return send(res, 200, await radar.find(url.searchParams.get('q')));   // artist suggestions as you type
   if (p === '/api/radar/jobs' && req.method === 'GET') return send(res, 200, require('../lib/scheduler').list('music'));
   if (p.startsWith('/api/radar/jobs/')) {

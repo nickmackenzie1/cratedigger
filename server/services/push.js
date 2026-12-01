@@ -70,6 +70,7 @@ async function pushTick() {
   for (const [k, at] of Object.entries(d.sent)) if (now - at > 2 * 864e5) { delete d.sent[k]; changed = true; }
   if (changed) { const cur = readPush(); cur.sent = d.sent; writePush(cur); }
 }
-require('../lib/scheduler').add('reminders', pushTick, { label: 'Reminders and notifications', every: 30000, retry: 30000 });
+// the music side (music.js) also sends pushes (Your records: a want under your price) but leaves reminders to the main app
+if (!/music\.js$/.test((require.main && require.main.filename) || '')) require('../lib/scheduler').add('reminders', pushTick, { label: 'Reminders and notifications', every: 30000, retry: 30000 });
 
 module.exports = { PUSH_FILE, b64u, encryptPush, hkdf, inQuiet, pushAll, pushTick, readPush, sendPush, unb64u, vapidAuth, writePush, wxCache };

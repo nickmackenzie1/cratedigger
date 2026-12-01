@@ -56,7 +56,8 @@ test('KEXP history: top artists and songs, an artist, a song, the songs around a
   await expect(page.locator('.kx-head h3')).toHaveText('Jay Som');
   await expect(page.locator('.kx-head')).toContainText('6 plays');
   await expect(page.locator('.kx-row', { hasText: 'Float' })).toContainText('1 play');
-  await expect(page.locator('.kx-bars span')).toHaveCount(2);
+  await expect.poll(() => page.locator('.kx-bars span').count()).toBeGreaterThanOrEqual(2);   // 3 when the test's "minutes ago" plays straddle a month's end (UTC)
+  expect(await page.locator('.kx-bars span').count()).toBeLessThanOrEqual(3);
   await expect(page.locator('.kx-c summary').first()).toHaveText('DJ comment');
 
   // song page, then the songs around one play
