@@ -23,13 +23,17 @@ test.beforeAll(async () => {
       return json({ total: all.length, offset: off, limit: lim, items: all.slice(off, off + lim) });
     }
     if (u.pathname === '/soma/indiepop.json') return json({ id: 'indiepop', songs: [{ title: 'Modern Love Stories', artist: 'Beach House', album: 'Once Twice Melody', date: String(Math.floor(now / 1000) - 60) }, { title: 'But You Want Him', artist: 'NoSo', album: 'When Are You Leaving?', date: String(Math.floor(now / 1000) - 300) }] });
+    if (u.pathname === '/cur/2023.csv') { res.writeHead(200, { 'Content-Type': 'text/csv' }); return res.end('id,artist,title,album,played_at,song_id,record_co,album_mbid\n7,The Shins,"Turn a Square","89.3 In Studio Performance",2023-07-04 12:00:00,1,Sub Pop,abc-123\n8,"Kid606","Done with the Scene, Live",Resilience,2023-12-22 23:56:00,2,,\n'); }
+    if (u.pathname === '/cur/2022.csv') { res.writeHead(200, { 'Content-Type': 'text/csv' }); return res.end('id,artist,title,album,played_at\n1,Lizzo,Juice,Cuz I Love You,2022-01-02 08:00:00\n'); }
+    if (u.pathname.startsWith('/curpage/')) { const day = u.pathname.slice(9); res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(`<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { data: { songs: [{ id: 'p-' + day, artist: 'Boygenius', title: 'Not Strong Enough', album: { title: 'The Record' }, played_at: day + 'T09:30:00-06:00' }] } } } })}</script></html>`); }
     if (u.pathname === '/rp/now_playing') return json({ time: 78, ...rp, cover: 'https://img.radioparadise.com/covers/l/1.jpg' });
     if (u.pathname === '/bbc/services/bbc_6music/segments/latest') return json({ data: [{ id: 'seg2', segment_type: 'music', titles: { primary: 'Wet Leg', secondary: 'Catch These Fists' } }, { id: 'seg1', segment_type: 'music', titles: { primary: 'IDLES', secondary: 'Grace' } }, { id: 'x', segment_type: 'speech', titles: { primary: 'News' } }] });
     res.writeHead(404); res.end('{}');
   });
   await new Promise(r => fake.listen(0, '127.0.0.1', r)); F = `http://127.0.0.1:${fake.address().port}`;
   dir = mkdtempSync(join(tmpdir(), 'cadence-st-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', CURRENT_CSV: F + '/cur', CURRENT_PAGE: F + '/curpage', CURRENT_FIRST_YEAR: '2022', CURRENT_LAST_YEAR: '2023', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -57,6 +61,20 @@ test('ABC recent and backfill, SomaFM, Radio Paradise and 6 Music: each play kep
   const top = await (await fetch(B + '/api/radio/archive/top?id=abc:doublej&days=30')).json();
   expect(top.map(t => t.artist).sort()).toEqual(['Courtney Barnett', 'Urthboy']);
   expect((await (await fetch(B + '/api/radio/archive/artist?name=urthboy')).json())[0]).toMatchObject({ station: 'abc:doublej' });
+});
+
+test('The Current: the dataset a year at a time (Minneapolis time), then its daily pages', async () => {
+  expect((await run('current-pages')).note).toBe('Waiting for the dataset');
+  expect((await run('current-csv')).note).toBe('The Current 2023: 2 new of 2');
+  expect((await run('current-csv')).note).toBe('The Current 2022: 1 new of 1');
+  expect((await run('current-csv')).note).toBe('The Current: all of 2005–2023 is in');
+  const p = await plays('mpr:current');
+  expect(p.find(x => x.artist === 'The Shins')).toMatchObject({ song: 'Turn a Square', album: '89.3 In Studio Performance', label: 'Sub Pop', at: '2023-07-04T17:00:00.000Z' });
+  expect(p.find(x => x.artist === 'Kid606')).toMatchObject({ song: 'Done with the Scene, Live', at: '2023-12-23T05:56:00.000Z' });
+  expect((await run('current')).note).toBe('The Current: 2 new plays');                       // today and yesterday's pages
+  expect((await run('current')).note).toBe('The Current: 0 new plays');
+  expect((await plays('mpr:current'))[0]).toMatchObject({ artist: 'Boygenius', song: 'Not Strong Enough', album: 'The Record' });
+  expect((await run('current-pages')).note).toMatch(/^The Current: at \d{4}-\d\d-\d\d \(3 new\)$/);   // back from the day before yesterday
 });
 
 test('the Station histories page', async ({ page }) => {

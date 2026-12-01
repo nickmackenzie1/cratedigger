@@ -9,6 +9,8 @@
      SomaFM          api.somafm.com/songs/<channel>.json: each channel's last ~20 songs, indie and rock channels only. From now on.
      Radio Paradise  api.radioparadise.com now_playing (album and year). From now on.
      BBC 6 Music     rms.api.bbc.co.uk segments/latest. From now on.
+     The Current     2005–2023 from a Hugging Face dataset (one CSV a year, jasonmotylinski/89.3TheCurrentPlaylists,
+                     Apache-2.0), newest year first; 2024 on, and new plays, from thecurrent.org's daily playlist pages.
    Everything is kept as fetched (artist, song, album, year, label, show, the source's own id) and matched to other
    data later; nothing is dropped for not matching. Plays are unique per station and source id (or time + song). */
 const fs = require('fs');
@@ -21,7 +23,9 @@ const ABC = () => (process.env.ABC_API || 'https://music.abcradio.net.au/api/v1'
 const SOMA = () => (process.env.SOMAFM_SONGS || 'https://api.somafm.com/songs').replace(/\/$/, '');
 const RP = () => (process.env.RP_API || 'https://api.radioparadise.com/api').replace(/\/$/, '');
 const BBC = () => (process.env.BBC_API || 'https://rms.api.bbc.co.uk/v2').replace(/\/$/, '');
-const TEST = () => !!(process.env.ABC_API || process.env.SOMAFM_SONGS || process.env.RP_API || process.env.BBC_API);
+const CUR_CSV = () => (process.env.CURRENT_CSV || 'https://huggingface.co/datasets/jasonmotylinski/89.3TheCurrentPlaylists/resolve/main').replace(/\/$/, '');
+const CUR_PAGE = () => (process.env.CURRENT_PAGE || 'https://www.thecurrent.org/playlist/the-current').replace(/\/$/, '');
+const TEST = () => !!(process.env.ABC_API || process.env.SOMAFM_SONGS || process.env.RP_API || process.env.BBC_API || process.env.CURRENT_CSV || process.env.CURRENT_PAGE);
 
 // the stations, with where their history starts (ABC) — ids are "<source>:<station>"
 const ABC_STATIONS = [
@@ -35,6 +39,7 @@ const ABC_STATIONS = [
 const OTHER = [
   { id: 'rp:main', name: 'Radio Paradise', place: 'California' },
   { id: 'bbc:6music', name: 'BBC Radio 6 Music', place: 'London' },
+  { id: 'mpr:current', name: '89.3 The Current', place: 'Minneapolis', since: '2005-12-22' },
 ];
 
 let db = null;
@@ -149,7 +154,108 @@ async function bbcRecent() {
   return { note: `6 Music: ${save('bbc:6music', rows.reverse())} new` };
 }
 
+// ---- The Current ----
+// a time in Minneapolis ("2005-12-22 23:56:00", no zone) → unix seconds
+function chicago(str) {
+  const t = String(str || '').trim(); if (!t) return null;
+  if (/[zZ]$|[+-]\d\d:?\d\d$/.test(t)) { const v = Date.parse(t.replace(' ', 'T')); return Number.isFinite(v) ? v / 1000 : null; }
+  const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(t); if (!m) return null;
+  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(f.formatToParts(new Date(guess)).map(x => [x.type, x.value]));
+  const asIf = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return (guess + (guess - asIf)) / 1000;
+}
+// a CSV (quoted fields, newlines inside quotes) row by row, without splitting the whole file into lines first
+function* csvRows(text) {
+  let i = 0, row = [], f = '', q = false; const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i += 2; continue; } q = false; i++; continue; } f += c; i++; continue; }
+    if (c === '"') { q = true; i++; continue; }
+    if (c === ',') { row.push(f); f = ''; i++; continue; }
+    if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; yield row; row = []; i++; continue; }
+    f += c; i++;
+  }
+  if (f || row.length) { row.push(f); yield row; }
+}
+async function getText(url, max) {
+  if (TEST()) { const r = await fetch(url, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
+  const { safeFetch } = require('../lib/net');
+  const r = await safeFetch(url, { headers: { 'User-Agent': 'CrateDigger/1 (self-hosted music app; personal use)' }, timeout: 120000 }, max);
+  return r.buf.toString('utf8');
+}
+// one year of the dataset, newest year first
+async function currentCsvStep() {
+  const first = +(process.env.CURRENT_FIRST_YEAR || 2005), last = +(process.env.CURRENT_LAST_YEAR || 2023);
+  let y = last; while (y >= first && meta('current:csv:' + y) === '1') y--;
+  if (y < first) return { done: true, note: 'The Current: all of 2005–2023 is in' };
+  const text = await getText(`${CUR_CSV()}/${y}.csv`, 80 * 1024 * 1024);
+  let head = null, batch = [], n = 0, seen = 0, latest = +(meta('current:csvLatest') || 0);
+  const flush = () => { n += save('mpr:current', batch); batch = []; };
+  for (const r of csvRows(text)) {
+    if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
+    const g = k => (head[k] != null ? r[head[k]] : '');
+    const at = chicago(g('played_at')); if (!at || !(g('artist') || g('title'))) continue;
+    seen++; if (at > latest) latest = at;
+    batch.push({ at, artist: g('artist'), song: g('title'), album: g('album') || null, label: g('record_co') || null, src: g('id') ? 'csv:' + g('id') : null,
+      extra: g('album_mbid') ? { album_mbid: g('album_mbid') } : null });
+    if (batch.length >= 2000) flush();
+  }
+  flush(); meta('current:csv:' + y, 1); if (latest) meta('current:csvLatest', Math.floor(latest));
+  return { again: +process.env.STATIONS_BACK_MS || 60e3, note: `The Current ${y}: ${n.toLocaleString('en-CA')} new of ${seen.toLocaleString('en-CA')}` };
+}
+// a day's playlist page: the plays are in the page's data (Next.js __NEXT_DATA__ or other embedded JSON); found by
+// shape (an artist, a title and a time) rather than by path, so a redesign of the page doesn't break it
+function currentPagePlays(html) {
+  const blobs = [];
+  for (const m of html.matchAll(/<script[^>]*(?:id="__NEXT_DATA__"|type="application\/(?:ld\+)?json")[^>]*>([\s\S]*?)<\/script>/g)) { try { blobs.push(JSON.parse(m[1])); } catch {} }
+  const out = [], seen = new Set();
+  const pick = (o, ks) => { for (const k of ks) if (o[k] != null && o[k] !== '') return o[k]; return null; };
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 40) return;
+    if (Array.isArray(o)) { for (const x of o) walk(x, depth + 1); return; }
+    let artist = pick(o, ['artist', 'artistName', 'artist_name', 'artists']), title = pick(o, ['title', 'song', 'songTitle', 'song_title', 'trackTitle', 'name']), at = pick(o, ['played_at', 'playedAt', 'timestamp', 'start_time', 'startTime', 'airdate', 'time']);
+    if (Array.isArray(artist)) artist = artist.map(a => (a && a.name) || a).filter(x => typeof x === 'string').join(', ');
+    if (artist && typeof artist === 'object') artist = artist.name || null;
+    if (typeof artist === 'string' && typeof title === 'string' && at != null) {
+      const t = typeof at === 'number' ? (at > 1e12 ? at / 1000 : at) : chicago(at);
+      let album = pick(o, ['album', 'albumName', 'album_name', 'release']); if (album && typeof album === 'object') album = album.title || album.name || null;
+      if (t) { const k = t + '|' + artist + '|' + title; if (!seen.has(k)) { seen.add(k); out.push({ at: t, artist, song: title, album: typeof album === 'string' ? album : null, src: o.id != null ? 'pg:' + o.id : null }); } }
+    }
+    for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v, depth + 1);
+  };
+  for (const b of blobs) walk(b, 0);
+  return out;
+}
+const cDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+async function currentDay(day) { const html = await getText(`${CUR_PAGE()}/${day}`, 8 * 1024 * 1024); const rows = currentPagePlays(html); return { saved: save('mpr:current', rows), found: rows.length }; }
+// today and yesterday (Minneapolis time)
+async function currentRecent() {
+  let n = 0, found = 0; for (const d of [cDay(Date.now()), cDay(Date.now() - 86400e3)]) { try { const r = await currentDay(d); n += r.saved; found += r.found; } catch (e) { meta('mpr:current:error', e.message.slice(0, 200)); } }
+  if (found) meta('mpr:current:error', '');
+  return { note: `The Current: ${n} new plays` };
+}
+// the days between the dataset's last play and now, a few at a time, newest first
+async function currentPagesBackStep() {
+  if (meta('current:csv:' + (process.env.CURRENT_LAST_YEAR || 2023)) !== '1') return { again: 30 * 60e3, note: 'Waiting for the dataset' };
+  const stop = cDay((+(meta('current:csvLatest') || 0)) * 1000 || Date.parse('2024-01-01'));
+  let cur = meta('current:pages:back') || cDay(Date.now() - 2 * 86400e3), n = 0;
+  for (let i = 0; i < 3; i++) {
+    if (cur < stop) return { done: true, note: 'The Current: pages back to the dataset are in' };
+    const r = await currentDay(cur); n += r.saved;
+    const d = new Date(cur + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); cur = d.toISOString().slice(0, 10); meta('current:pages:back', cur);
+  }
+  return { again: +process.env.STATIONS_BACK_MS || 20000, note: `The Current: at ${cur} (${n} new)` };
+}
+
 // ---- reading it back ----
+// where The Current's past has got to: the oldest year of the dataset that's in, then the pages since 2024
+function currentBack() {
+  const last = +(process.env.CURRENT_LAST_YEAR || 2023), first = +(process.env.CURRENT_FIRST_YEAR || 2005);
+  for (let y = last; y >= first; y--) if (meta('current:csv:' + y) !== '1') return y === last ? 'waiting' : (y + 1) + '-01-01';
+  return 'done';
+}
 function stations() {
   const d = open();
   const rows = d.prepare('SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays GROUP BY station').all();
@@ -157,7 +263,7 @@ function stations() {
   const somaNames = new Map(); try { for (const c of require('./radio').somaCached() || []) somaNames.set('soma:' + c.id.slice(5), c.name); } catch {}
   const list = [...ABC_STATIONS, ...OTHER, ...rows.filter(r => r.station.startsWith('soma:')).map(r => ({ id: r.station, name: somaNames.get(r.station) || 'SomaFM ' + r.station.slice(5), place: 'SomaFM' }))]
     .map(s => { const r = by.get(s.id) || {}; return { id: s.id, name: s.name, place: s.place, plays: r.n || 0, first: r.first ? new Date(r.first * 1000).toISOString() : null, last: r.last ? new Date(r.last * 1000).toISOString() : null,
-      backfill: s.since ? (meta(s.id + ':back_done') === '1' ? 'done' : meta(s.id + ':back') ? new Date(+meta(s.id + ':back') * 1000).toISOString().slice(0, 10) : 'waiting') : null, error: meta(s.id + ':error') || null }; });
+      backfill: s.id === 'mpr:current' ? currentBack() : s.since ? (meta(s.id + ':back_done') === '1' ? 'done' : meta(s.id + ':back') ? new Date(+meta(s.id + ':back') * 1000).toISOString().slice(0, 10) : 'waiting') : null, error: meta(s.id + ':error') || null }; });
   return { file: 'stations.db', bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })(), list };
 }
 function plays(station, { limit = 50, before = null } = {}) {
@@ -181,7 +287,10 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-abc-back', abcBackStep, { label: 'Station histories: ABC, filling in back to 2014', quiet: true, every: 6 * 3600e3, first: 3 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-soma', somaRecent, { label: 'Station histories: SomaFM channels', every: 20 * 60e3, first: 90e3, retry: 20 * 60e3 });
   sched.add('stations-rp', rpRecent, { label: 'Station histories: Radio Paradise', every: 3 * 60e3, first: 2 * 60e3, retry: 5 * 60e3 });
+  sched.add('stations-current', currentRecent, { label: 'Station histories: The Current, recent plays', every: 30 * 60e3, first: 4 * 60e3, retry: 30 * 60e3 });
+  sched.add('stations-current-csv', currentCsvStep, { label: 'Station histories: The Current 2005–2023 (a year at a time)', heavy: true, quiet: true, every: 24 * 3600e3, first: 10 * 60e3, retry: 3 * 3600e3 });
+  sched.add('stations-current-pages', currentPagesBackStep, { label: 'Station histories: The Current since 2024', quiet: true, every: 24 * 3600e3, first: 15 * 60e3, retry: 3 * 3600e3 });
   sched.add('stations-bbc', bbcRecent, { label: 'Station histories: BBC 6 Music', every: 5 * 60e3, first: 2 * 60e3, retry: 10 * 60e3 });
 }
 
-module.exports = { FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
+module.exports = { chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
