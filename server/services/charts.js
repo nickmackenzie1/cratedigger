@@ -1,0 +1,121 @@
+'use strict';
+/* Charts (user, 2026-11-30: "a charts.db file of its own, set up like kexp.db"): the Billboard Hot 100 (1958 on) and
+   the Billboard 200 album chart (1967 on), from UT Austin's rwd-billboard-data archive (utdata.github.io), in
+   data/charts.db. Two tables: one row per chart position per week, and a summary per song or album (peak, the week it
+   peaked, first and last week, weeks on the chart). Matching is by songKey (lib/songkey.js), shared with the rest of
+   the app, and the chart's own text is kept beside it.
+   The files are read a piece at a time (lib/stream-text.js) and fetched again weekly when they've changed; the
+   summary is rebuilt on its own thread (lib/sql-job.js). Its maintainers note small errors in both archives.
+   RPM Canada (1964–2000) needs a one-time scrape of Library and Archives Canada's search site: not yet. */
+const fs = require('fs');
+const path = require('path');
+const { DATA_DIR } = require('../config');
+const sched = require('../lib/scheduler');
+const { songKey, artistKey, titleKey } = require('../lib/songkey');
+
+const FILE = path.join(DATA_DIR, 'charts.db');
+const BASE = () => (process.env.CHARTS_BASE || 'https://utdata.github.io/rwd-billboard-data/data-out').replace(/\/$/, '');
+const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv', kind: 'song' }, bb200: { name: 'Billboard 200', file: 'billboard-200-current.csv', kind: 'album' } };
+
+let db = null;
+function open() {
+  if (db) return db;
+  const { DatabaseSync } = require('node:sqlite');
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  db = new DatabaseSync(FILE);
+  try { db.exec('PRAGMA journal_mode=WAL'); db.exec('PRAGMA busy_timeout = 30000'); } catch {}
+  db.exec(`CREATE TABLE IF NOT EXISTS ch_entries (chart TEXT NOT NULL, week TEXT NOT NULL, pos INTEGER NOT NULL, title TEXT, artist TEXT, k TEXT, ak TEXT,
+      last INTEGER, peak INTEGER, weeks INTEGER, PRIMARY KEY (chart, week, pos)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS ch_entries_k ON ch_entries(k);
+    CREATE TABLE IF NOT EXISTS ch_songs (chart TEXT NOT NULL, k TEXT NOT NULL, ak TEXT, title TEXT, artist TEXT, peak INTEGER, peak_week TEXT, first_week TEXT, last_week TEXT, weeks INTEGER,
+      PRIMARY KEY (chart, k)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS ch_songs_ak ON ch_songs(ak);
+    CREATE TABLE IF NOT EXISTS ch_meta (k TEXT PRIMARY KEY, v TEXT);`);
+  return db;
+}
+const meta = (k, v) => { const d = open(); if (v === undefined) return (d.prepare('SELECT v FROM ch_meta WHERE k = ?').get(k) || {}).v ?? null; d.prepare('INSERT INTO ch_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, String(v)); };
+const intOr = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
+const isoDay = v => { const s = String(v || '').trim(); const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); if (m) return m[0]; const t = Date.parse(s); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+
+// one chart's file: skipped when it hasn't changed since last time
+async function importChart(id) {
+  const c = CHARTS[id], url = `${BASE()}/${c.file}`;
+  let tag = null; try { const h = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20000) }); tag = h.headers.get('etag') || h.headers.get('last-modified'); } catch {}
+  if (tag && meta(id + ':tag') === tag) return { same: true };
+  const { streamText, CsvParser, tick } = require('../lib/stream-text');
+  const csv = new CsvParser(), d = open();
+  const ins = d.prepare('INSERT OR REPLACE INTO ch_entries (chart, week, pos, title, artist, k, ak, last, peak, weeks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  let head = null, batch = [], n = 0;
+  const flush = async () => { if (batch.length) { d.exec('BEGIN'); try { for (const r of batch) ins.run(...r); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; } n += batch.length; batch = []; } await tick(); };
+  const take = async rows => {
+    for (const r of rows) {
+      if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
+      const g = (...ks) => { for (const k of ks) if (head[k] != null && r[head[k]] !== '' && r[head[k]] !== 'NA') return r[head[k]]; return null; };
+      const week = isoDay(g('chart_week', 'chart_date', 'week', 'date')), pos = intOr(g('current_week', 'this_week', 'rank', 'position', 'pos'));
+      const title = g('title', 'song', 'album'), artist = g('performer', 'artist');
+      if (!week || !pos || !title) continue;
+      batch.push([id, week, pos, title, artist, songKey(artist, title), artistKey(artist), intOr(g('last_week', 'previous_week')), intOr(g('peak_pos', 'peak_position', 'peak')), intOr(g('wks_on_chart', 'weeks_on_chart', 'weeks'))]);
+      if (batch.length >= 1000) await flush();
+    }
+  };
+  await streamText(url, t => take(csv.feed(t)), { maxBytes: 300 * 1024 * 1024 });
+  await take(csv.end()); await flush();
+  if (tag) meta(id + ':tag', tag);
+  meta(id + ':at', Date.now());
+  return { rows: n };
+}
+// the summary per song/album, rebuilt on its own thread
+function summarize() {
+  const { Worker } = require('worker_threads');
+  return new Promise((ok, no) => {
+    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file: FILE, sql: [
+      'BEGIN', 'DELETE FROM ch_songs',
+      `INSERT INTO ch_songs (chart, k, ak, title, artist, peak, first_week, last_week, weeks)
+         SELECT chart, k, MIN(ak), MIN(title), MIN(artist), MIN(pos), MIN(week), MAX(week), COUNT(*) FROM ch_entries GROUP BY chart, k`,
+      // the first week it reached its peak
+      `UPDATE ch_songs SET peak_week = (SELECT MIN(x.week) FROM ch_entries x WHERE x.k = ch_songs.k AND x.chart = ch_songs.chart AND x.pos = ch_songs.peak)`,
+      'COMMIT'] } });
+    w.once('message', m => (m.error ? no(new Error(m.error)) : ok()));
+    w.once('error', no);
+  });
+}
+async function importStep() {
+  const done = [];
+  for (const id of Object.keys(CHARTS)) { const r = await importChart(id); done.push(r.same ? `${CHARTS[id].name} unchanged` : `${CHARTS[id].name}: ${r.rows.toLocaleString('en-CA')} chart entries`); }
+  if (done.some(x => !/unchanged/.test(x)) || !meta('summary')) { await summarize(); meta('summary', Date.now()); }
+  return { done: true, note: done.join('; ') };
+}
+
+// ---- reading ----
+const shape = r => r && ({ chart: r.chart, name: CHARTS[r.chart].name, title: r.title, artist: r.artist, peak: r.peak, peakWeek: r.peak_week, first: r.first_week, last: r.last_week, weeks: r.weeks });
+// a song (Hot 100) or an album (Billboard 200)
+function song(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'hot100' AND k = ?").all(songKey(artist, title)).map(shape)[0] || null; }
+function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'bb200' AND k = ?").all(songKey(artist, title)).map(shape)[0] || null; }
+// everything an artist charted, best first
+function artist(name) {
+  const rows = open().prepare('SELECT * FROM ch_songs WHERE ak = ? ORDER BY peak, first_week').all(artistKey(name));
+  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape) };
+}
+// a week's chart (the time machine): the chart dated on or just before the day asked for
+function week(chart = 'hot100', day = null) {
+  const d = open(), c = CHARTS[chart] ? chart : 'hot100';
+  const w = (d.prepare('SELECT MAX(week) AS w FROM ch_entries WHERE chart = ? AND week <= ?').get(c, isoDay(day) || '9999-12-31') || {}).w;
+  if (!w) return { chart: c, week: null, list: [] };
+  return { chart: c, name: CHARTS[c].name, week: w, list: d.prepare('SELECT pos, title, artist, last, peak, weeks FROM ch_entries WHERE chart = ? AND week = ? ORDER BY pos').all(c, w) };
+}
+// many songs at once (KEXP lists, Radar, Your records): just the peaks
+function peaks(items, chart = 'hot100') {
+  const st = open().prepare('SELECT peak, peak_week, weeks FROM ch_songs WHERE chart = ? AND k = ?'), out = {};
+  for (const it of (Array.isArray(items) ? items : []).slice(0, 1000)) { const r = st.get(chart, songKey(it.artist, it.title)); if (r) out[(it.artist + '|' + it.title).toLowerCase()] = { peak: r.peak, peakWeek: r.peak_week, weeks: r.weeks }; }
+  return out;
+}
+function status() {
+  const d = open(), c = {};
+  for (const id of Object.keys(CHARTS)) { const r = d.prepare('SELECT COUNT(*) AS n, MIN(week) AS first, MAX(week) AS last FROM ch_entries WHERE chart = ?').get(id); c[id] = { name: CHARTS[id].name, entries: r.n, first: r.first, last: r.last, songs: (d.prepare('SELECT COUNT(*) AS n FROM ch_songs WHERE chart = ?').get(id) || {}).n || 0 }; }
+  return { charts: c, bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })() };
+}
+
+if (process.env.CHARTS === '1' || (!process.env.CI && process.env.CHARTS !== '0')) {
+  sched.add('charts', importStep, { label: 'Charts: Billboard Hot 100 and Billboard 200 (weekly, when they change)', heavy: true, quiet: true, every: 7 * 864e5, first: 15 * 60e3, retry: 6 * 3600e3 });
+}
+module.exports = { importStep, summarize, song, album, artist, week, peaks, status, CHARTS };

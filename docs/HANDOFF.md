@@ -182,3 +182,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - iHeart genres (user, 2026-11-30): hip hop and R&B, top 40 and pop, classic hits/oldies/AC, "indie or anything",
   as well as rock and alternative; country, talk, news and sports left out. Each group is its own station
   (iheart:rock, iheart:hiphop, iheart:pop, iheart:classic, iheart:other).
+- Charts, first part (2026-12-01): charts.db with Billboard Hot 100 and 200 (utdata rwd-billboard-data CSVs, fetched
+  weekly when changed), lib/songkey.js (the shared matcher), "On the charts" on artist pages, Billboard 200 peaks in
+  Your records, and a Charts page (any week since 1958, played in chart order). Still to do: RPM Canada (a one-time
+  scrape of Library and Archives Canada), moving KEXP / stations / Discogs / Pitchfork onto songKey, and the trend
+  views (sleepers, afterlife, Canada vs US, lifespan, shelf vs charts, "KEXP played it before it charted").

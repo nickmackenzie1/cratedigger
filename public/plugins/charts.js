@@ -1,0 +1,60 @@
+/* Charts (user, 2026-11-30): the Billboard Hot 100 (1958 on) and Billboard 200 (1967 on), kept on the NAS
+   (server/services/charts.js). "On the charts" on artist pages, a record's Billboard 200 peak in Your records, and a
+   Charts page: pick any week and see that week's chart, and play it in chart order (your own files where you have
+   them, previews for the rest). Source: UT Austin's rwd-billboard-data archive. */
+(() => {
+  const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const day = d => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
+  const yr = d => (d ? String(d).slice(0, 4) : '');
+  const SRC = '<a href="https://utdata.github.io/rwd-billboard-data/" target="_blank" rel="noopener">Billboard chart archive (UT Austin)</a>';
+  Cadence.registerPlugin({
+    id: 'charts', name: 'Charts', version: '1.0.0', category: 'Media', color: '#b07a2a',
+    icon: '<path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/>',
+    tagline: 'Billboard Hot 100 and Billboard 200, every week since 1958.',
+    description: "Where songs and albums peaked on the Billboard charts, on artist pages and in Your records, and a Charts page where you pick any week since 1958 and play that week's chart in order.",
+    setup(api) {
+      const C = new Map();
+      const get = (k, u) => { if (C.has(k)) return C.get(k); C.set(k, null); fetch(u).then(r => r.ok ? r.json() : null).catch(() => null).then(v => { C.set(k, v || { error: true }); api.ui.refresh(); }); return null; };
+      const peakLine = r => `#${r.peak}${r.peakWeek ? ` in ${yr(r.peakWeek)}` : ''} · ${r.weeks} week${r.weeks === 1 ? '' : 's'}`;
+      window.CadenceCharts = {
+        artistBlock(name) {
+          if (!name) return ''; const v = get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`);
+          if (!v || v.error || (!v.songs.length && !v.albums.length)) return '';
+          const li = (r, kind) => `<li><b>${E(r.title)}</b> <span class="muted">· peaked at ${peakLine(r)}${kind === 'song' && r.first ? ` · first charted ${E(day(r.first))}` : ''}</span></li>`;
+          return `<div class="chx"><h4>On the charts</h4>${v.songs.length ? `<p class="muted chx-h">Billboard Hot 100</p><ul class="chx-l">${v.songs.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
+            ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}<p class="muted chx-src">From the ${SRC}.</p></div>`;
+        },
+        albumLine(artist, title) {
+          if (!artist || !title) return ''; const v = get('b|' + artist + '|' + title, `api/radio/charts/song?artist=${encodeURIComponent(String(artist).split(/,\s*/)[0])}&title=${encodeURIComponent(title)}`);
+          return v && v.album ? `<div class="muted rc-small">Billboard 200: peaked at ${peakLine(v.album)}</div>` : '';
+        },
+      };
+      const S = { chart: api.storage.get('chChart') || 'hot100', date: api.storage.get('chDate') || '' };
+      api.views.add({ id: 'charts', group: 'music', order: 33, title: 'Charts', icon: '📈', subtitle: 'Any week of the Billboard charts since 1958', wide: true, render: el => {
+        const st = get('status', 'api/radio/charts'), w = get(`w|${S.chart}|${S.date}`, `api/radio/charts/week?chart=${S.chart}&date=${encodeURIComponent(S.date)}`);
+        const empty = st && !st.error && !Object.values(st.charts).some(c => c.entries);
+        el.innerHTML = `<div class="chx-p">
+          <p class="muted">Pick a week, and play that chart in order: your own songs in full where you have them, previews for the rest. From the ${SRC}; its makers note a few small errors.</p>
+          <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
+            <label class="muted">Week of <input class="inp" type="date" data-c="date" value="${E(S.date)}" min="1958-08-04" aria-label="Week of"></label>
+            ${S.chart === 'hot100' && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>` : ''}</div>
+          ${empty ? '<p class="muted">The charts are being copied to your NAS. This happens once, in a quiet moment, and then weekly.</p>' : !w ? api.ui.skeleton(4) : w.error ? '<p class="muted">The charts are not ready yet.</p>' : !w.week ? '<p class="muted">No chart for that week.</p>' :
+            `<h3>${E(w.name)}, week of ${E(day(w.week))}</h3><ol class="chx-week">${w.list.map(r => `<li><span class="chx-pos">${r.pos}</span><div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-c="artist" data-a="${E(r.artist)}">${E(r.artist)}</a></span>
+              <div class="muted chx-sm">${r.last ? `last week #${r.last}` : 'new this week'}${r.peak ? ` · peak #${r.peak}` : ''}${r.weeks ? ` · ${r.weeks} week${r.weeks === 1 ? '' : 's'} on` : ''}</div></div></li>`).join('')}</ol>`}</div>`;
+        const root = el.querySelector('.chx-p');
+        root.onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT') return; e.preventDefault();
+          if (b.dataset.c === 'chart') { S.chart = b.dataset.v; api.storage.set('chChart', S.chart); api.ui.refresh(); }
+          else if (b.dataset.c === 'artist' && window.CadenceArtist) window.CadenceArtist.open(b.dataset.a);
+          else if (b.dataset.c === 'play' && w && w.list && window.CadencePreview) window.CadencePreview.playAll(w.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); };
+        const di = root.querySelector('[data-c=date]'); if (di) di.onchange = () => { S.date = di.value; api.storage.set('chDate', S.date); api.ui.refresh(); };
+      } });
+    },
+  });
+  const css = document.createElement('style');
+  css.textContent = `.chx{margin-top:10px}.chx h4{margin:0 0 4px}.chx-h{margin:6px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+    .chx-l{margin:0;padding-left:1.2em;font-size:14px;display:flex;flex-direction:column;gap:2px}.chx-src{font-size:12px;margin:6px 0 0}
+    .chx-p{max-width:860px;display:flex;flex-direction:column;gap:10px}.chx-p h3{margin:4px 0}.chx-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .chx-week{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.chx-week li{display:flex;gap:12px;align-items:flex-start}
+    .chx-pos{min-width:2.2em;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}.chx-sm{font-size:12px}`;
+  document.head.appendChild(css);
+})();

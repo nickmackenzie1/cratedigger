@@ -25,6 +25,17 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     }
     return send(res, 404, { error: 'Not found' });
   }
+  // charts (services/charts.js, data/charts.db): Billboard Hot 100 and 200
+  if (p.startsWith('/api/radio/charts')) {
+    const CH = require('../services/charts'), q = Object.fromEntries(url.searchParams);
+    if (p === '/api/radio/charts/import' && req.method === 'POST') { try { return send(res, 200, await CH.importStep()); } catch (e) { return send(res, 502, { error: e.message }); } }
+    if (p === '/api/radio/charts/peaks' && req.method === 'POST') { const b = await new Promise(ok => { let t = ''; req.on('data', c => { t += c; if (t.length > 256 * 1024) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(t || '{}')); } catch { ok({}); } }); }); return send(res, 200, CH.peaks(b.items, b.chart)); }
+    if (p === '/api/radio/charts') return send(res, 200, CH.status());
+    if (p === '/api/radio/charts/artist') return send(res, 200, CH.artist(q.name));
+    if (p === '/api/radio/charts/song') return send(res, 200, { song: CH.song(q.artist, q.title), album: CH.album(q.artist, q.title) });
+    if (p === '/api/radio/charts/week') return send(res, 200, CH.week(q.chart, q.date));
+    return send(res, 404, { error: 'Not found' });
+  }
   // KEXP segues (services/kexp-segues.js): pairs DJs played back to back more than once, and sets
   if (p.startsWith('/api/radio/kexp-segues')) {
     const SG = require('../services/kexp-segues'), q = Object.fromEntries(url.searchParams);

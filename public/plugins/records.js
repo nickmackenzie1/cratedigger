@@ -94,6 +94,7 @@
           <div class="muted rc-small">${[r.year, r.label, r.catno, r.country, (r.desc || []).join(', ')].filter(Boolean).map(E).join(' · ')}</div>
           <div class="muted rc-small">${r.have != null ? `${r.have.toLocaleString()} people have it, ${r.want.toLocaleString()} want it` : ''}${r.lowest != null ? ` · from ${E(money(r.lowest, r.curr))} on Discogs` : ''}</div>
           <div class="rc-row">${stars(r)}${crateSel(r, folders)}</div><div class="rc-row">${note('paid', 'Paid')}${note('found', 'Found at')}</div>
+          ${window.CadenceCharts ? window.CadenceCharts.albumLine(r.artist, r.title) : ''}
           ${window.CadencePitchfork ? window.CadencePitchfork.albumBlock(r.artist, r.title) : ''}
           <div class="rc-row"><button class="btn sm" data-r="pull-this" data-rid="${+r.rid}">${ic('disc-3')} Pull this one</button><button class="btn sm ghost" data-r="booth" data-rid="${+r.rid}">${ic('headphones')} Listen</button><a class="rc-small" href="${dg(r.rid)}" target="_blank" rel="noopener">On Discogs</a><button class="btn sm ghost" data-r="close">Close</button></div></div></div>`;
       };
