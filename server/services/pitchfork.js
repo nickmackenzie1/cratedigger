@@ -16,11 +16,12 @@ const FILE = path.join(DATA_DIR, 'pitchfork.db');
 const CSV = () => process.env.PITCHFORK_CSV || 'https://huggingface.co/datasets/mattismegevand/pitchfork/resolve/main/reviews.csv';
 const JSONL = () => process.env.PITCHFORK_JSONL || 'https://huggingface.co/datasets/bigdata-pw/Pitchfork/resolve/main/data.jsonl';
 
-// the same idea as the rest of the app's name matching: case, accents, punctuation and "(Deluxe…)" don't matter
-const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ')
-  .replace(/\s*[([](deluxe|remaster(ed)?|expanded|anniversary|reissue|bonus|special)[^)\]]*[)\]]/g, '').replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
-const key = (artist, album) => norm(artist) + '|' + norm(album);
-
+// the app's one song matcher (public/songkey.js, 2026-12-01; before, a matcher of its own): an album is matched the way
+// a song is, by artist and title
+const SK = require('../lib/songkey');
+const norm = s => SK.artistKey(s);
+const key = (artist, album) => SK.songKey(artist, album);
+const KEYV = '2';   // bump when the matcher changes: the reviews are re-keyed, a batch at a time
 let db = null;
 function open() {
   if (db) return db;
@@ -90,8 +91,22 @@ async function importJsonl() {
   await streamText(JSONL(), t => take(lines.feed(t)));
   await take(lines.end()); await flush(); return n;
 }
+// re-key what's already saved when the matcher changes (a few thousand rows, then a pause)
+async function rekey() {
+  const { tick } = require('../lib/stream-text');
+  const d = open(); if (meta('keyv') === KEYV) return 0;
+  if (!(d.prepare('SELECT COUNT(*) AS n FROM pf_reviews').get() || {}).n) { meta('keyv', KEYV); return 0; }
+  const up = d.prepare('UPDATE OR REPLACE pf_reviews SET k = ?, ak = ? WHERE id = ?'); let last = 0, n = 0;
+  for (;;) {
+    const rows = d.prepare('SELECT id, artist, album FROM pf_reviews WHERE id > ? ORDER BY id LIMIT 2000').all(last); if (!rows.length) break;
+    d.exec('BEGIN'); try { for (const r of rows) up.run(key(r.artist, r.album), norm(r.artist), r.id); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
+    last = rows[rows.length - 1].id; n += rows.length; await tick();
+  }
+  meta('keyv', KEYV); return n;
+}
 async function importStep() {
-  if (meta('csv') !== '1') { const n = await importCsv(); meta('csv', 1); return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews from the first dataset` }; }
+  if (meta('keyv') !== KEYV) { const n = await rekey(); if (n) return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews matched again` }; }
+  if (meta('csv') !== '1') { const n = await importCsv(); meta('csv', 1); meta('keyv', KEYV); return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews from the first dataset` }; }
   if (meta('jsonl') !== '1') { const n = await importJsonl(); meta('jsonl', 1); return { done: true, note: `Pitchfork: ${n.toLocaleString('en-CA')} from the second (links and newer reviews)` }; }
   return { done: true, note: 'Pitchfork: in' };
 }
@@ -102,7 +117,7 @@ const shape = (r, full) => ({ artist: r.artist, album: r.album, year: r.year, sc
 function forArtist(name) { return open().prepare('SELECT * FROM pf_reviews WHERE ak = ? ORDER BY date DESC').all(norm(name)).map(r => shape(r, false)); }
 function forAlbum(artist, album, full = true) {
   const d = open(); let rows = d.prepare('SELECT * FROM pf_reviews WHERE k = ?').all(key(artist, album));
-  if (!rows.length) { const na = norm(album); rows = d.prepare('SELECT * FROM pf_reviews WHERE ak = ?').all(norm(String(artist).split(/,\s*/)[0])).filter(r => { const nb = norm(r.album); return nb && na && (nb.startsWith(na) || na.startsWith(nb)); }); }
+  if (!rows.length) { const na = SK.titleKey(album); rows = d.prepare('SELECT * FROM pf_reviews WHERE ak = ?').all(norm(String(artist).split(/,\s*/)[0])).filter(r => { const nb = SK.titleKey(r.album); return nb && na && (nb.startsWith(na) || na.startsWith(nb)); }); }
   return rows.map(r => shape(r, full));
 }
 // many records at once (Your records, Radar): just the scores
@@ -116,4 +131,4 @@ function status() { const d = open(); return { reviews: (d.prepare('SELECT COUNT
 if (process.env.PITCHFORK === '1' || (!process.env.CI && process.env.PITCHFORK !== '0')) {
   sched.add('pitchfork', importStep, { label: 'Pitchfork reviews (downloaded once)', heavy: true, quiet: true, every: 30 * 864e5, first: 12 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { importStep, forArtist, forAlbum, scores, status, norm, key };
+module.exports = { rekey, importStep, forArtist, forAlbum, scores, status, norm, key };

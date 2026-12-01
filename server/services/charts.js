@@ -118,4 +118,4 @@ function status() {
 if (process.env.CHARTS === '1' || (!process.env.CI && process.env.CHARTS !== '0')) {
   sched.add('charts', importStep, { label: 'Charts: Billboard Hot 100 and Billboard 200 (weekly, when they change)', heavy: true, quiet: true, every: 7 * 864e5, first: 15 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { importStep, summarize, song, album, artist, week, peaks, status, CHARTS };
+module.exports = { FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };

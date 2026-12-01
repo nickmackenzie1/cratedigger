@@ -187,3 +187,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Your records, and a Charts page (any week since 1958, played in chart order). Still to do: RPM Canada (a one-time
   scrape of Library and Archives Canada), moving KEXP / stations / Discogs / Pitchfork onto songKey, and the trend
   views (sleepers, afterlife, Canada vs US, lifespan, shelf vs charts, "KEXP played it before it charted").
+- Matcher and trends (2026-12-01): public/songkey.js is the one matcher (the NAS loads it through lib/songkey.js, the
+  browser as window.CadenceSongKey); Discogs' index, the "in your records" marks, Your records and Pitchfork use it
+  (Pitchfork re-keys its saved reviews once). Trends page: sleepers, afterlife, forgotten number ones, "KEXP heard it
+  first" (with the DJ), chart lifespans by decade, your shelf vs the Billboard 200; Canada vs US waits for RPM.
+  Still on their own matching: KEXP history pages and the station histories (they key at query time for Trends).

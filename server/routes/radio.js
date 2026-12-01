@@ -25,6 +25,17 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     }
     return send(res, 404, { error: 'Not found' });
   }
+  // trends (services/trends.js): KEXP, your stations and the charts, matched
+  if (p.startsWith('/api/radio/trends')) {
+    const TR = require('../services/trends'), q = Object.fromEntries(url.searchParams);
+    try {
+      if (p === '/api/radio/trends/build' && req.method === 'POST') return send(res, 200, await TR.build());
+      if (p === '/api/radio/trends') return send(res, 200, TR.kept() || { building: true });
+      if (p === '/api/radio/trends/shelf') return send(res, 200, await TR.shelf());
+      if (p === '/api/radio/trends/first') return send(res, 200, await TR.firstBy(q.artist, q.song));
+    } catch (e) { return send(res, 502, { error: e.message }); }
+    return send(res, 404, { error: 'Not found' });
+  }
   // charts (services/charts.js, data/charts.db): Billboard Hot 100 and 200
   if (p.startsWith('/api/radio/charts')) {
     const CH = require('../services/charts'), q = Object.fromEntries(url.searchParams);

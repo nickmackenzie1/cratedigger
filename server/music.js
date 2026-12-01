@@ -16,7 +16,8 @@ require('./services/kexp-archive');                   // saves the KEXP shows yo
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
 require('./services/stations');
 require('./services/pitchfork');
-require('./services/charts');                          // Billboard Hot 100 and 200 (charts.db)                      // Pitchfork reviews (downloaded once)                       // other stations' play histories (stations.db)
+require('./services/charts');
+require('./services/trends');                          // trend lists, worked out weekly                          // Billboard Hot 100 and 200 (charts.db)                      // Pitchfork reviews (downloaded once)                       // other stations' play histories (stations.db)
 require('./services/records');                        // Your records: its background jobs
 const routes = [require('./routes/radar'), require('./routes/radio')];
 

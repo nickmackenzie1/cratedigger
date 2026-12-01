@@ -22,6 +22,7 @@ const sched = require('../lib/scheduler');
 const lib = n => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', n)).href);
 const D = () => lib('discogs.mjs'), ST = () => lib('store.mjs'), X = () => lib('extract.mjs');
 const K = () => require('./kexp-log');
+const SK = require('../lib/songkey');   // the app's one song matcher (2026-12-01)
 const G = () => require('./getmusic');
 
 const day = () => new Date().toISOString().slice(0, 10);
@@ -133,13 +134,13 @@ async function radio() {
   // other records by your artists that KEXP played, that you don't own or want
   const deep = [], ownArtists = [...new Set(x.collection.flatMap(r => String(r.artist).split(/,\s*/)))];
   for (const a of ownArtists) for (const al of (st.artists[norm(a)]?.albums || [])) {
-    const k = norm(a) + '|' + norm(strip(al.album)); if (ix.own.has(k) || ix.want.has(k)) continue;
+    const k = SK.songKey(a, strip(al.album)); if (ix.own.has(k) || ix.want.has(k)) continue;
     if (x.collection.some(r => norm(String(r.artist)).includes(norm(a)) && norm(strip(r.title)) === norm(strip(al.album)))) continue;
     deep.push({ artist: a, title: al.album, plays: al.n, first: al.f, last: al.l, heavy: al.h });
   }
   deep.sort((a, b) => b.plays - a.plays);
   const rot = await kv('dgRotation', null);
-  const missing = (rot?.list || []).filter(r => !ix.own.has(norm(r.artist) + '|' + norm(strip(r.album)))).map(r => ({ artist: r.artist, title: r.album, plays: r.n, first: r.f, last: r.l, heavy: r.h || 0, want: ix.want.has(norm(r.artist) + '|' + norm(strip(r.album))) }));
+  const missing = (rot?.list || []).filter(r => !ix.own.has(SK.songKey(r.artist, strip(r.album)))).map(r => ({ artist: r.artist, title: r.album, plays: r.n, first: r.f, last: r.l, heavy: r.h || 0, want: ix.want.has(SK.songKey(r.artist, strip(r.album))) }));
   return { at: st.at, artists: Object.keys(st.artists).length, of: st.of, building: Object.keys(st.artists).length < st.of,
     played, playedCount: played.length, records: x.collection.length, deep: deep.slice(0, 80), missing: missing.slice(0, 400), rotationAt: rot?.at || null };
 }
@@ -198,11 +199,11 @@ async function collector() {
   const runs = [];
   for (const l of [...byLabel.values()].filter(l => l.recs.length >= 3).sort((a, b) => b.recs.length - a.recs.length).slice(0, 8)) {
     const c = (await ST()).getKv('dgl:' + l.id); const years = l.recs.map(r => r.year).filter(Boolean), lo = Math.min(...years) - 1, hi = Math.max(...years) + 1;
-    const own = new Set(l.recs.map(r => norm(String(r.artist).split(/,\s*/)[0]) + '|' + norm(strip(r.title))));
+    const own = new Set(l.recs.map(r => SK.songKey(String(r.artist).split(/,\s*/)[0], strip(r.title))));
     const seen = new Set(), missing = [];
     for (const m of c?.list || []) {
       if (!/LP|Album|Vinyl|12"/i.test(m.format) || (m.year && (m.year < lo || m.year > hi))) continue;
-      const k = norm(m.artist) + '|' + norm(strip(m.title)); if (own.has(k) || seen.has(k) || /^various/i.test(m.artist)) continue; seen.add(k); missing.push(m);
+      const k = SK.songKey(m.artist, strip(m.title)); if (own.has(k) || seen.has(k) || /^various/i.test(m.artist)) continue; seen.add(k); missing.push(m);
     }
     runs.push({ id: l.id, name: l.name, own: l.recs.length, years: years.length ? [lo + 1, hi - 1] : null, ready: !!c, missing: missing.slice(0, 40), missingCount: missing.length });
   }
@@ -266,7 +267,7 @@ async function lookup({ barcode, q, sticker } = {}) {
   const out = [];
   for (const [i, r] of res.slice(0, 8).entries()) {
     const [artist, ...rest] = String(r.title).split(' - '), title = rest.join(' - ') || r.title, a = artist.replace(/\s*\(\d+\)$/, '').replace(/\*$/, '');
-    const k = norm(a) + '|' + norm(strip(title));
+    const k = SK.songKey(a, strip(title));
     const ownRid = x && x.collection.find(c => c.rid === r.rid);
     let plays = 0; for (const al of radio?.artists[norm(a)]?.albums || []) if (norm(strip(al.album)) === norm(strip(title))) plays = Math.max(plays, al.n);
     if (!plays && i < 3 && K().isOn()) { try { const row = (await K().query(`SELECT COUNT(*) AS n FROM kexp_plays WHERE artist = ? COLLATE NOCASE AND album = ? COLLATE NOCASE`, [a, strip(title)]))[0]; plays = row?.n || 0; } catch {} }

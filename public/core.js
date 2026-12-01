@@ -2316,6 +2316,7 @@
     '🖌': 'paintbrush',
     '📈': 'trending-up',
     '📉': 'trending-down',
+    '📊': 'chart-line',
     '▫': 'square',
     '🚧': 'construction'
   };

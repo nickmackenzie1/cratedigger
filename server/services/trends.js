@@ -1,0 +1,110 @@
+'use strict';
+/* Trends (user, 2026-11-30): fixed views on real numbers, each saying where its numbers come from (no AI text):
+     sleepers        songs KEXP has played steadily for years that never made the Billboard Hot 100;
+     afterlife       Hot 100 top-10 hits from before 2000 that KEXP or your other stations still play (last two years);
+     forgotten #1s   Hot 100 number ones that none of your stations has played in the last two years;
+     early ears      songs KEXP played before they first charted, and who played them first;
+     lifespans       how long Hot 100 hits lasted, decade by decade;
+     your shelf      which of your records made the Billboard 200, and the years your shelf comes from.
+   Canada vs US waits for the RPM charts.
+   A weekly job (quiet) counts KEXP's plays per song (on KEXP's slow reader) and the last two years of the station
+   histories per song (on a reader thread of its own), keys them with the shared song matcher into charts.db
+   (tr_kexp, tr_radio), then works out the lists on a reader thread and keeps them in ch_meta 'trends'. */
+const path = require('path');
+const sched = require('../lib/scheduler');
+const SK = require('../lib/songkey');
+const { tick } = require('../lib/stream-text');
+const CH = () => require('./charts');
+const K = () => require('./kexp-log');
+
+// one query on a database file, on a thread of its own (closed afterwards)
+function readOnce(file, sql, params = []) {
+  const { Worker } = require('worker_threads');
+  return new Promise((ok, no) => {
+    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-reader.js'), { workerData: { file, cacheMB: 16, mmapMB: 128 } });
+    w.once('message', m => { w.terminate(); m.error ? no(new Error(m.error)) : ok(m.rows); });
+    w.once('error', e => { w.terminate(); no(e); });
+    w.postMessage({ id: 1, sql, params });
+  });
+}
+const TWO_YEARS = () => Math.floor(Date.now() / 1000) - 2 * 365 * 86400;
+function tables(d) {
+  d.exec(`CREATE TABLE IF NOT EXISTS tr_kexp (k TEXT PRIMARY KEY, artist TEXT, song TEXT, plays INTEGER, first INTEGER, last INTEGER, recent INTEGER) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS tr_radio (k TEXT PRIMARY KEY, artist TEXT, song TEXT, plays INTEGER, stations INTEGER) WITHOUT ROWID;`);
+}
+// rows → a table, keyed by songKey (spellings of one song added together), in batches with a pause between them
+async function fill(d, table, rows, merge, cols) {
+  const m = new Map();
+  for (const r of rows) { const k = SK.songKey(r.a, r.s); if (!k || k.startsWith('|') || k.endsWith('|')) continue; const c = m.get(k); m.set(k, c ? merge(c, r) : { ...r }); }
+  d.exec(`DELETE FROM ${table}`);
+  const ins = d.prepare(`INSERT INTO ${table} VALUES (${cols.map(() => '?').join(', ')})`), all = [...m];
+  for (let i = 0; i < all.length; i += 2000) {
+    d.exec('BEGIN'); try { for (const [k, r] of all.slice(i, i + 2000)) ins.run(k, ...cols.slice(1).map(c => r[c] ?? null)); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
+    await tick();
+  }
+  return m.size;
+}
+async function build() {
+  const ch = CH(), d = ch.open(); tables(d);
+  let kexp = 0, radio = 0;
+  if (K().isOn()) {
+    // on a thread of its own, keyed there; only songs the lists can use come back (2026-12-01)
+    const charted = d.prepare("SELECT k FROM ch_songs WHERE chart = 'hot100'").all().map(r => r.k);
+    const rows = await new Promise((ok, no) => { const { Worker } = require('worker_threads');
+      const w = new Worker(path.join(__dirname, '..', 'lib', 'kexp-songs-worker.js'), { workerData: { file: K().FILE, since: TWO_YEARS(), charted } });
+      w.once('message', m => { w.terminate(); m.error ? no(new Error(m.error)) : ok(m.rows); }); w.once('error', no); });
+    kexp = await fill(d, 'tr_kexp', rows, (c, r) => ({ ...c, plays: c.plays + r.plays, first: Math.min(c.first, r.first), last: Math.max(c.last, r.last), recent: c.recent + r.recent }),
+      ['k', 'a', 's', 'plays', 'first', 'last', 'recent']);
+  }
+  try {
+    const ST = require('./stations');
+    const rows = await readOnce(ST.FILE, `SELECT MIN(artist) AS a, MIN(song) AS s, COUNT(*) AS plays, COUNT(DISTINCT station) AS stations FROM st_plays
+      WHERE at >= ? AND artist IS NOT NULL AND song IS NOT NULL GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE`, [TWO_YEARS()]);
+    radio = await fill(d, 'tr_radio', rows, (c, r) => ({ ...c, plays: c.plays + r.plays, stations: Math.max(c.stations, r.stations) }), ['k', 'a', 's', 'plays', 'stations']);
+  } catch (e) { if (!/no such table/.test(e.message)) throw e; }
+  const v = await lists();
+  d.prepare("INSERT INTO ch_meta (k, v) VALUES ('trends', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify({ at: Date.now(), kexpSongs: kexp, radioSongs: radio, ...v }));
+  return { done: true, note: `Trends: ${kexp.toLocaleString('en-CA')} KEXP songs, ${radio.toLocaleString('en-CA')} from your stations, matched to the charts` };
+}
+const day = t => new Date(t * 1000).toISOString().slice(0, 10);
+async function lists() {
+  const F = CH().FILE, q = (sql, p) => readOnce(F, sql, p);
+  const sleepers = await q(`SELECT t.artist, t.song, t.plays, t.first, t.last, t.recent FROM tr_kexp t
+      WHERE t.plays >= 12 AND t.last - t.first >= 8 * 365 * 86400 AND NOT EXISTS (SELECT 1 FROM ch_songs c WHERE c.chart = 'hot100' AND c.k = t.k)
+      ORDER BY t.plays DESC LIMIT 150`);
+  const afterlife = await q(`SELECT c.title, c.artist, c.peak, c.peak_week, c.first_week, c.weeks, COALESCE(t.recent, 0) AS kexp, COALESCE(r.plays, 0) AS radio, COALESCE(r.stations, 0) AS stations
+      FROM ch_songs c LEFT JOIN tr_kexp t ON t.k = c.k LEFT JOIN tr_radio r ON r.k = c.k
+      WHERE c.chart = 'hot100' AND c.peak <= 10 AND c.first_week < '2000' AND (COALESCE(t.recent, 0) > 0 OR r.k IS NOT NULL)
+      ORDER BY COALESCE(t.recent, 0) + COALESCE(r.plays, 0) DESC LIMIT 120`);
+  const forgotten = await q(`SELECT c.title, c.artist, c.peak_week, c.first_week, c.weeks, COALESCE(t.plays, 0) AS kexpEver FROM ch_songs c LEFT JOIN tr_kexp t ON t.k = c.k LEFT JOIN tr_radio r ON r.k = c.k
+      WHERE c.chart = 'hot100' AND c.peak = 1 AND COALESCE(t.recent, 0) = 0 AND r.k IS NULL ORDER BY c.weeks DESC, c.first_week LIMIT 120`);
+  const early = await q(`SELECT c.title, c.artist, c.peak, c.peak_week, c.first_week, t.first AS kexpFirst, t.plays, t.artist AS kArtist, t.song AS kSong
+      FROM ch_songs c JOIN tr_kexp t ON t.k = c.k WHERE c.chart = 'hot100' AND t.first < CAST(strftime('%s', c.first_week) AS INTEGER) - 14 * 86400
+      ORDER BY CAST(strftime('%s', c.first_week) AS INTEGER) - t.first DESC LIMIT 150`);
+  const lifespans = await q(`SELECT substr(first_week, 1, 3) || '0s' AS decade, COUNT(*) AS songs, ROUND(AVG(weeks), 1) AS avgWeeks, MAX(weeks) AS longest, SUM(peak = 1) AS numberOnes,
+      ROUND(AVG(CASE WHEN peak = 1 THEN weeks END), 1) AS avgWeeksNumberOne, ROUND(AVG(CASE WHEN peak <= 10 THEN weeks END), 1) AS avgWeeksTop10 FROM ch_songs WHERE chart = 'hot100' GROUP BY decade ORDER BY decade`);
+  const longest = await q(`SELECT substr(first_week, 1, 3) || '0s' AS decade, title, artist, weeks, peak FROM ch_songs c WHERE chart = 'hot100' AND weeks = (SELECT MAX(weeks) FROM ch_songs x WHERE x.chart = 'hot100' AND substr(x.first_week, 1, 3) = substr(c.first_week, 1, 3)) ORDER BY decade`);
+  return { sleepers: sleepers.map(r => ({ ...r, first: day(r.first), last: day(r.last) })), afterlife, forgotten, early: early.map(r => ({ ...r, kexpFirst: day(r.kexpFirst) })), lifespans, longest };
+}
+// your shelf against the Billboard 200 (worked out when asked: your collection changes)
+async function shelf() {
+  const D = await import(require('url').pathToFileURL(path.join(__dirname, 'radar', 'lib', 'discogs.mjs')).href);
+  require('./radar'); const x = D.discogsData(); if (!x) return { none: true };
+  const recs = x.collection.map(r => ({ ...r, album: CH().album(String(r.artist).split(/,\s*/)[0], r.title) }));
+  const charted = recs.filter(r => r.album).map(r => ({ artist: r.artist, title: r.title, year: r.year, cover: r.thumb || r.cover, peak: r.album.peak, peakWeek: r.album.peakWeek, weeks: r.album.weeks })).sort((a, b) => a.peak - b.peak || b.weeks - a.weeks);
+  const years = {}; for (const r of recs) if (r.year) years[r.year] = (years[r.year] || 0) + 1;
+  const decades = {}; for (const [y, n] of Object.entries(years)) { const dk = Math.floor(+y / 10) * 10 + 's'; decades[dk] = (decades[dk] || 0) + n; }
+  const peakYear = Object.entries(years).sort((a, b) => b[1] - a[1])[0] || null;
+  return { records: recs.length, charted, numberOnes: charted.filter(r => r.peak === 1).length, top10: charted.filter(r => r.peak <= 10).length, peakYear: peakYear && { year: +peakYear[0], records: peakYear[1] }, decades };
+}
+function kept() { try { const r = CH().open().prepare("SELECT v FROM ch_meta WHERE k = 'trends'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } }
+// who played it first on KEXP (for "early ears"; when you open one)
+async function firstBy(artist, song, at) {
+  const r = (await K().query(`SELECT p.airdate AS t, s.hosts AS hosts, s.program AS program FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id WHERE p.artist = ? COLLATE NOCASE AND p.song = ? COLLATE NOCASE ORDER BY p.airdate LIMIT 1`, [artist, song]))[0];
+  return r ? { at: new Date(r.t * 1000).toISOString(), hosts: r.hosts || null, program: r.program || null } : null;
+}
+
+if (process.env.TRENDS === '1' || (!process.env.CI && process.env.TRENDS !== '0')) {
+  sched.add('trends', build, { label: 'Trends: KEXP, your stations and the charts, matched', heavy: true, quiet: true, hours: [1, 7], every: 7 * 864e5, first: 60 * 60e3, retry: 6 * 3600e3 });
+}
+module.exports = { build, kept, shelf, firstBy, lists };

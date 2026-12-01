@@ -102,9 +102,9 @@
   // ---- your Discogs records (2026-11-18): "In your records" / "On your wantlist" marks, an artist's records, the shelf ----
   const DG = window.CadenceDiscogs = (() => {
     let ix = null, loading = false, sum = null, sumAt = 0; const per = new Map(), E2 = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    // the same as the server's norm() (radar/lib/extract.mjs), so the marks line up
-    const nk = n => String(n).toLowerCase().trim().replace(/\s+(feat\.?|ft\.?|featuring|with|x|&|,)\s+.*$/, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
-    const key = (a, t) => nk(a) + '|' + nk(String(t || '').replace(/\s*\((deluxe|remaster(ed)?|expanded|anniversary)[^)]*\)/gi, ''));
+    // the app's one song matcher (public/songkey.js), the same file the NAS uses, so the marks line up
+    const nk = n => window.CadenceSongKey.artistKey(n);
+    const key = (a, t) => window.CadenceSongKey.songKey(a, t || '');
     const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
     const load = () => { if (loading || ix) return; loading = true;
       get('api/radar/discogs?index=1').then(j => { ix = j ? { artists: new Set(j.artists), own: new Set(j.own), want: new Set(j.want) } : { artists: new Set(), own: new Set(), want: new Set() }; if (ix.artists.size || ix.want.size) DG.changed(); }).finally(() => { loading = false; }); };

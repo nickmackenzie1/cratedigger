@@ -7,6 +7,9 @@
 // a cache of release details (have/want counts, lowest price in CAD, videos, labels) fills in slowly in the background.
 import { getKv, setKv } from "./store.mjs";
 import { norm } from "./extract.mjs";
+import { createRequire } from "node:module";
+// the app's one song matcher (public/songkey.js, also used by the browser), 2026-12-01
+const SK = createRequire(import.meta.url)("../../../../public/songkey.js");
 
 const API = () => (process.env.DISCOGS_API || "https://api.discogs.com").replace(/\/$/, "");
 const TOKEN = () => String(process.env.DISCOGS_TOKEN || "").trim();
@@ -176,9 +179,9 @@ let IX = { at: -1 };
 export function discogsIndex() {
   const d = discogsData(); if (!d) return { artists: new Set(), own: new Set(), want: new Set(), wantArtists: new Set() };
   if (IX.at === d.at) return IX;
-  const key = (a, t) => norm(a) + "|" + norm(String(t).replace(/\s*\((deluxe|remaster(ed)?|expanded|anniversary)[^)]*\)/gi, ""));
+  const key = SK.songKey;
   const split = (a) => String(a).split(/,\s*/);
-  IX = { at: d.at, artists: new Set(d.collection.flatMap((r) => split(r.artist).map(norm))), wantArtists: new Set(d.wants.flatMap((r) => split(r.artist).map(norm))),
+  IX = { at: d.at, artists: new Set(d.collection.flatMap((r) => split(r.artist).map(SK.artistKey))), wantArtists: new Set(d.wants.flatMap((r) => split(r.artist).map(SK.artistKey))),
     own: new Set(d.collection.flatMap((r) => split(r.artist).map((a) => key(a, r.title)))), want: new Set(d.wants.flatMap((r) => split(r.artist).map((a) => key(a, r.title)))), key };
   return IX;
 }
