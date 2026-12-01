@@ -14,7 +14,8 @@ problems.watchCrashes('Music side');
 const K = require('./services/kexp-log');             // keeps KEXP's play history (and steps aside while you use Radar)
 require('./services/kexp-archive');                   // saves the KEXP shows you keep
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
-require('./services/stations');                       // other stations' play histories (stations.db)
+require('./services/stations');
+require('./services/pitchfork');                      // Pitchfork reviews (downloaded once)                       // other stations' play histories (stations.db)
 require('./services/records');                        // Your records: its background jobs
 const routes = [require('./routes/radar'), require('./routes/radio')];
 

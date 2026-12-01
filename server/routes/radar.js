@@ -25,6 +25,14 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
     if (p === '/api/radar/get/file' && req.method === 'GET') return G.stream(req, res, url.searchParams.get('p'));
     return send(res, 404, { error: 'Not found' });
   }
+  // Pitchfork reviews (services/pitchfork.js, data/pitchfork.db)
+  if (p.startsWith('/api/radar/pitchfork')) {
+    const PF = require('../services/pitchfork'), q = Object.fromEntries(url.searchParams);
+    if (p === '/api/radar/pitchfork' && req.method === 'GET') return send(res, 200, q.album ? PF.forAlbum(q.artist, q.album) : q.artist ? PF.forArtist(q.artist) : PF.status());
+    if (p === '/api/radar/pitchfork/scores' && req.method === 'POST') return send(res, 200, PF.scores((await body()).items));
+    if (p === '/api/radar/pitchfork/import' && req.method === 'POST') { try { return send(res, 200, await PF.importStep()); } catch (e) { return send(res, 502, { error: e.message }); } }
+    return send(res, 404, { error: 'Not found' });
+  }
   // Your records (services/records.js): your Discogs collection and wantlist, KEXP, prices, the record store
   if (p === '/api/radar/records' || p.startsWith('/api/radar/records/')) {
     const R = require('../services/records'), q = Object.fromEntries(url.searchParams), leaf = p.slice('/api/radar/records'.length) || '/';
