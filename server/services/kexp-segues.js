@@ -42,9 +42,10 @@ async function occurrences(a1, s1, a2, s2, limit = 200) {
 async function build() {
   if (!K.isOn()) return { done: true, note: 'KEXP history is off' };
   const t0 = Date.now();
-  const pairs = await K.query(sql(1), [3000]);
-  const threes = await K.query(sql(2), [800]);
-  const fours = await K.query(sql(3), [300]);
+  // on the slow reader, not the one the KEXP pages use (2026-12-01: a pass of several minutes held them up)
+  const pairs = await K.slowQuery(sql(1), [3000]);
+  const threes = await K.slowQuery(sql(2), [800]);
+  const fours = await K.slowQuery(sql(3), [300]);
   const shape = (r, n) => ({ songs: songsOf(r, n), n: r.n, shows: r.shows, djs: r.djs, years: r.years, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString() });
   const P = pairs.map(r => shape(r, 1));
   // the first time each of the top pairs happened, with that show's DJ ("Cheryl Waters did this segue in 2009")

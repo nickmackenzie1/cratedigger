@@ -337,8 +337,11 @@ function liveTitle(p, data) {
 }
 function listen(p) {
   const st = LIVE.get(p.id) || { at: 0, v: null, show: null, wait: 5000, req: null }; LIVE.set(p.id, st);
-  let carry = '', watchdog = null;
-  const again = () => { clearTimeout(watchdog); try { st.req && st.req.destroy(); } catch {} st.req = null; setTimeout(() => listen(p), st.wait).unref(); st.wait = Math.min(st.wait * 2, 5 * 60e3); };
+  if (st.req) return;   // already connected
+  let carry = '', watchdog = null, over = false;
+  // once per connection: a drop fires 'end' and 'error' (and the watchdog destroys the request, which fires them too),
+  // and reconnecting for each doubled the connections every drop (2026-12-01)
+  const again = () => { if (over) return; over = true; clearTimeout(watchdog); try { st.req && st.req.destroy(); } catch {} st.req = null; setTimeout(() => listen(p), st.wait).unref(); st.wait = Math.min(st.wait * 2, 5 * 60e3); };
   const feed = (process.env.RADIO_LIVE_BASE ? process.env.RADIO_LIVE_BASE.replace(/\/$/, '') + '/' + p.id : p.url.replace(/\/$/, '')) + '/metadata';
   // (tests point RADIO_LIVE_BASE at a local fake, which the public-address guard in openStream would refuse)
   const opener = process.env.RADIO_LIVE_BASE ? u => new Promise((ok, no) => { const req = http.get(u, { headers: { Accept: 'text/event-stream' } }, res => ok({ res, req })); req.on('error', no); }) : u => openStream(u, { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' });
@@ -354,7 +357,7 @@ function listen(p) {
         if (v.show) { st.show = v.show; continue; }
         if (st.v && st.v.raw === v.raw) continue;
         st.v = v; st.at = Date.now(); remember(p.id, v); nowCache.set(p.id, { at: Date.now(), v }); } });
-    res.on('end', again); res.on('error', again);
+    res.on('end', again); res.on('error', again); res.on('close', again); req.on('error', again);
   }, again);
 }
 function startLive() {

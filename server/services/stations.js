@@ -202,19 +202,23 @@ async function currentCsvStep() {
   const first = +(process.env.CURRENT_FIRST_YEAR || 2005), last = +(process.env.CURRENT_LAST_YEAR || 2023);
   let y = last; while (y >= first && meta('current:csv:' + y) === '1') y--;
   if (y < first) return { done: true, note: 'The Current: all of 2005–2023 is in' };
-  const text = await getText(`${CUR_CSV()}/${y}.csv`, 80 * 1024 * 1024);
-  let head = null, batch = [], n = 0, seen = 0, latest = +(meta('current:csvLatest') || 0);
-  const flush = () => { n += save('mpr:current', batch); batch = []; };
-  for (const r of csvRows(text)) {
-    if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
-    const g = k => (head[k] != null ? r[head[k]] : '');
-    const at = chicago(g('played_at')); if (!at || !(g('artist') || g('title'))) continue;
-    seen++; if (at > latest) latest = at;
-    batch.push({ at, artist: g('artist'), song: g('title'), album: g('album') || null, label: g('record_co') || null, src: g('id') ? 'csv:' + g('id') : null,
-      extra: g('album_mbid') ? { album_mbid: g('album_mbid') } : null });
-    if (batch.length >= 2000) flush();
-  }
-  flush(); meta('current:csv:' + y, 1); if (latest) meta('current:csvLatest', Math.floor(latest));
+  // read a piece at a time, saved in small batches with a pause between them, so the app keeps answering (2026-12-01)
+  const { streamText, CsvParser, tick } = require('../lib/stream-text');
+  const csv = new CsvParser(); let head = null, batch = [], n = 0, seen = 0, latest = +(meta('current:csvLatest') || 0);
+  const flush = async () => { if (batch.length) { n += save('mpr:current', batch); batch = []; } await tick(); };
+  const take = async rows => {
+    for (const r of rows) {
+      if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
+      const g = k => (head[k] != null ? r[head[k]] : '');
+      const at = chicago(g('played_at')); if (!at || !(g('artist') || g('title'))) continue;
+      seen++; if (at > latest) latest = at;
+      batch.push({ at, artist: g('artist'), song: g('title'), album: g('album') || null, label: g('record_co') || null, src: g('id') ? 'csv:' + g('id') : null,
+        extra: g('album_mbid') ? { album_mbid: g('album_mbid') } : null });
+      if (batch.length >= 500) await flush();
+    }
+  };
+  await streamText(`${CUR_CSV()}/${y}.csv`, t => take(csv.feed(t)), { maxBytes: 120 * 1024 * 1024 });
+  await take(csv.end()); await flush(); meta('current:csv:' + y, 1); if (latest) meta('current:csvLatest', Math.floor(latest));
   return { again: +process.env.STATIONS_BACK_MS || 60e3, note: `The Current ${y}: ${n.toLocaleString('en-CA')} new of ${seen.toLocaleString('en-CA')}` };
 }
 // a day's playlist page: the plays are in the page's data (Next.js __NEXT_DATA__ or other embedded JSON); found by

@@ -458,6 +458,20 @@ function rq(sql, params = []) {
   return new Promise((ok, no) => { const id = ++rseq; rwait.set(id, { ok, no }); reader.ref(); reader.postMessage({ id, sql, params }); });   // kept alive only while a query waits
 }
 const rq1 = async (sql, params) => (await rq(sql, params))[0];
+// a second reader for the weekly passes over the whole history (segues, Your records' rotation list), so a pass that
+// takes minutes doesn't hold up the KEXP pages (2026-12-01). Smaller cache; closed again after a minute idle.
+let slow = null, sseq = 0, sIdle = null; const swait = new Map();
+function slowQuery(sql, params = []) {
+  clearTimeout(sIdle);
+  if (!slow) {
+    const { Worker } = require('worker_threads');
+    slow = new Worker(path.join(__dirname, '..', 'lib', 'sql-reader.js'), { workerData: { file: FILE, cacheMB: 16, mmapMB: 128 } });
+    slow.on('message', ({ id, rows, error }) => { const w = swait.get(id); if (!w) return; swait.delete(id); if (!swait.size) { slow.unref(); sIdle = setTimeout(() => { if (slow && !swait.size) slow.terminate(); }, 60e3); sIdle.unref(); } error ? w.no(new Error(error)) : w.ok(rows); });
+    const fail = e => { for (const w of swait.values()) w.no(e instanceof Error ? e : new Error('KEXP reader stopped')); swait.clear(); slow = null; };
+    slow.on('error', fail); slow.on('exit', () => fail(new Error('KEXP reader stopped')));
+  }
+  return new Promise((ok, no) => { const id = ++sseq; swait.set(id, { ok, no }); slow.ref(); slow.postMessage({ id, sql, params }); });
+}
 function topKey(o) { return 'top|' + (o.by || 'artist') + '|' + (PERIODS[o.period] !== undefined ? o.period : 'month') + '|' + lim(o.limit, 50, 200); }
 function top(o = {}) { return kept(topKey(o), TTL[o.period] || TTL.month, () => topNow(o)); }
 async function topNow({ by = 'artist', period = 'month', limit = 50 } = {}) {
@@ -680,4 +694,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { query: rq, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

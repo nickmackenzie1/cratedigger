@@ -39,6 +39,8 @@ test('CFRC: each track logged once as it starts, shows kept apart, history alway
   for (const c of clients) c.destroy(); clients = [];
   await expect.poll(() => clients.length, { timeout: 20000 }).toBe(1);
   expect(connects).toBe(2);
+  await new Promise(r => setTimeout(r, 7000));   // a drop reconnects once, not once per event
+  expect(connects).toBe(2); expect(clients.length).toBe(1);
   say('Gowan - A Criminal Mind');
   await expect.poll(async () => (await plays()).plays[0].raw, { timeout: 10000 }).toBe('Gowan - A Criminal Mind');
 });

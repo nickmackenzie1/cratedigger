@@ -15,7 +15,6 @@ const sched = require('../lib/scheduler');
 const FILE = path.join(DATA_DIR, 'pitchfork.db');
 const CSV = () => process.env.PITCHFORK_CSV || 'https://huggingface.co/datasets/mattismegevand/pitchfork/resolve/main/reviews.csv';
 const JSONL = () => process.env.PITCHFORK_JSONL || 'https://huggingface.co/datasets/bigdata-pw/Pitchfork/resolve/main/data.jsonl';
-const TEST = () => !!(process.env.PITCHFORK_CSV || process.env.PITCHFORK_JSONL);
 
 // the same idea as the rest of the app's name matching: case, accents, punctuation and "(Deluxe…)" don't matter
 const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ')
@@ -37,12 +36,6 @@ function open() {
   return db;
 }
 const meta = (k, v) => { const d = open(); if (v === undefined) return (d.prepare('SELECT v FROM pf_meta WHERE k = ?').get(k) || {}).v ?? null; d.prepare('INSERT INTO pf_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, String(v)); };
-async function getText(url) {
-  if (TEST()) { const r = await fetch(url, { signal: AbortSignal.timeout(300000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
-  const { safeFetch } = require('../lib/net');
-  const r = await safeFetch(url, { headers: { 'User-Agent': 'CrateDigger/1 (self-hosted music app; personal use)' }, timeout: 300000 }, 200 * 1024 * 1024);
-  return r.buf.toString('utf8');
-}
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? (n > 10 ? n / 10 : n) : null; };
 const clip = (s, n) => (s == null || s === '' ? null : String(s).trim().slice(0, n));
 const day = v => { if (!v) return null; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : clip(v, 40); };
@@ -59,34 +52,43 @@ function upsert(rows, src) {
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   return n;
 }
-// the CSV: one pass, rows in batches
+// read a piece at a time, saved in small batches with a pause between them, so the app keeps answering (2026-12-01:
+// reading the whole 90 MB file and parsing it in one go froze the music side and could run it out of memory)
+const { streamText, CsvParser, LineSplitter, tick } = require('../lib/stream-text');
 async function importCsv() {
-  const { csvRows } = require('./stations');
-  const text = await getText(CSV()); let head = null, batch = [], n = 0;
-  for (const r of csvRows(text)) {
-    if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
-    const g = (...ks) => { for (const k of ks) if (head[k] != null && r[head[k]] !== '') return r[head[k]]; return null; };
-    batch.push({ artist: g('artist'), album: g('album', 'title'), year: g('year_released', 'year'), score: num(g('rating', 'score')), reviewer: g('reviewer', 'author'), genre: g('genre'), label: g('label'),
-      date: g('release_date', 'date', 'pub_date'), url: g('url', 'link'), blurb: g('small_text', 'abstract', 'description'), review: g('review', 'text', 'body') });
-    if (batch.length >= 1000) { n += upsert(batch, 'mattismegevand'); batch = []; }
-  }
-  n += upsert(batch, 'mattismegevand'); return n;
+  const csv = new CsvParser(); let head = null, batch = [], n = 0;
+  const flush = async () => { if (batch.length) { n += upsert(batch, 'mattismegevand'); batch = []; } await tick(); };
+  const take = async rows => {
+    for (const r of rows) {
+      if (!head) { head = Object.fromEntries(r.map((h, i) => [h.trim().toLowerCase(), i])); continue; }
+      const g = (...ks) => { for (const k of ks) if (head[k] != null && r[head[k]] !== '') return r[head[k]]; return null; };
+      batch.push({ artist: g('artist'), album: g('album', 'title'), year: g('year_released', 'year'), score: num(g('rating', 'score')), reviewer: g('reviewer', 'author'), genre: g('genre'), label: g('label'),
+        date: g('release_date', 'date', 'pub_date'), url: g('url', 'link'), blurb: g('small_text', 'abstract', 'description'), review: g('review', 'text', 'body') });
+      if (batch.length >= 200) await flush();
+    }
+  };
+  await streamText(CSV(), t => take(csv.feed(t)));
+  await take(csv.end()); await flush(); return n;
 }
 // the JSONL: keys vary between datasets, so each field is looked for under a few names
 async function importJsonl() {
-  const text = await getText(JSONL()); let batch = [], n = 0;
+  const lines = new LineSplitter(); let batch = [], n = 0;
   const pick = (o, ks) => { for (const k of ks) { const v = o[k]; if (v != null && v !== '') return Array.isArray(v) ? v.map(x => (x && x.name) || x).join(', ') : typeof v === 'object' ? v.name || v.title || null : v; } return null; };
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue; let o; try { o = JSON.parse(line); } catch { continue; }
-    let artist = pick(o, ['artist', 'artists', 'artist_name']), album = pick(o, ['album', 'album_title', 'title_album']);
-    const title = pick(o, ['title', 'name', 'headline']);
-    if ((!artist || !album) && title && /: /.test(title)) { const i = title.indexOf(': '); artist = artist || title.slice(0, i); album = album || title.slice(i + 2); }
-    batch.push({ artist, album, year: pick(o, ['year', 'year_released', 'release_year']), score: num(pick(o, ['score', 'rating'])), reviewer: pick(o, ['author', 'authors', 'reviewer', 'byline']),
-      genre: pick(o, ['genre', 'genres']), label: pick(o, ['label', 'labels']), date: pick(o, ['date', 'pub_date', 'published', 'publish_date']), url: pick(o, ['url', 'link']),
-      blurb: pick(o, ['description', 'dek', 'abstract', 'small_text']), review: pick(o, ['review', 'text', 'body', 'content']) });
-    if (batch.length >= 1000) { n += upsert(batch, 'bigdata-pw'); batch = []; }
-  }
-  n += upsert(batch, 'bigdata-pw'); return n;
+  const flush = async () => { if (batch.length) { n += upsert(batch, 'bigdata-pw'); batch = []; } await tick(); };
+  const take = async ls => {
+    for (const line of ls) {
+      if (!line.trim()) continue; let o; try { o = JSON.parse(line); } catch { continue; }
+      let artist = pick(o, ['artist', 'artists', 'artist_name']), album = pick(o, ['album', 'album_title', 'title_album']);
+      const title = pick(o, ['title', 'name', 'headline']);
+      if ((!artist || !album) && title && /: /.test(title)) { const i = title.indexOf(': '); artist = artist || title.slice(0, i); album = album || title.slice(i + 2); }
+      batch.push({ artist, album, year: pick(o, ['year', 'year_released', 'release_year']), score: num(pick(o, ['score', 'rating'])), reviewer: pick(o, ['author', 'authors', 'reviewer', 'byline']),
+        genre: pick(o, ['genre', 'genres']), label: pick(o, ['label', 'labels']), date: pick(o, ['date', 'pub_date', 'published', 'publish_date']), url: pick(o, ['url', 'link']),
+        blurb: pick(o, ['description', 'dek', 'abstract', 'small_text']), review: pick(o, ['review', 'text', 'body', 'content']) });
+      if (batch.length >= 200) await flush();
+    }
+  };
+  await streamText(JSONL(), t => take(lines.feed(t)));
+  await take(lines.end()); await flush(); return n;
 }
 async function importStep() {
   if (meta('csv') !== '1') { const n = await importCsv(); meta('csv', 1); return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews from the first dataset` }; }

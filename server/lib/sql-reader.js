@@ -4,7 +4,7 @@
 const { workerData, parentPort } = require('worker_threads');
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync(workerData.file, { readOnly: true });
-require('./sqlite-tune').tune(db, { cacheMB: 48, mmapMB: 512, busyMs: 10000 });
+require('./sqlite-tune').tune(db, { cacheMB: workerData.cacheMB || 48, mmapMB: workerData.mmapMB || 512, busyMs: 10000 });
 const stmts = new Map();
 parentPort.on('message', ({ id, sql, params }) => {
   try {

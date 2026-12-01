@@ -108,7 +108,7 @@ async function radioStep() {
   // the rotation list, weekly
   const rot = await kv('dgRotation', null);
   if (!rot || Date.now() - rot.at > 7 * 864e5) {
-    const rows = await k.query(`SELECT MIN(artist) AS artist, MIN(album) AS album, COUNT(*) AS n, MIN(airdate) AS f, MAX(airdate) AS l, SUM(rotation = 'Heavy') AS h FROM kexp_plays
+    const rows = await k.slowQuery(`SELECT MIN(artist) AS artist, MIN(album) AS album, COUNT(*) AS n, MIN(airdate) AS f, MAX(airdate) AS l, SUM(rotation = 'Heavy') AS h FROM kexp_plays
       WHERE rotation IN ('Heavy', 'Medium') AND album IS NOT NULL AND album != '' GROUP BY artist COLLATE NOCASE, album COLLATE NOCASE HAVING n >= 8 ORDER BY n DESC LIMIT 1500`, []);
     await setKv('dgRotation', { at: Date.now(), list: rows });
   }
