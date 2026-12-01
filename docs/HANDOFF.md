@@ -175,3 +175,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   not for resale, I would love the reviews, we could credit and link back"): done in 0.6.0 (data/pitchfork.db, full
   reviews shown credited with reviewer, date and a link to pitchfork.com). The user loved all the dataset ideas;
   iHeart rock airplay (about 18M rows) still to confirm, for its size.
+- iHeart (user said yes, 2026-11-30): the free copy is only the last 60 days, a sample of 10,000 plays a day across
+  ~3,600 stations, in Parquet; the full archive is only on rebrowser.net. Built as 'iheart:rock' in stations.db from
+  Hugging Face's datasets-server row pages (its /filter endpoint errored), read weekly, rock and alternative only.
+  Credit: Rebrowser iHeart dataset, free for non-commercial use with attribution.

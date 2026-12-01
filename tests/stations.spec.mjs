@@ -27,13 +27,18 @@ test.beforeAll(async () => {
     if (u.pathname === '/cur/2022.csv') { res.writeHead(200, { 'Content-Type': 'text/csv' }); return res.end('id,artist,title,album,played_at\n1,Lizzo,Juice,Cuz I Love You,2022-01-02 08:00:00\n'); }
     if (u.pathname.startsWith('/curpage/')) { const day = u.pathname.slice(9); res.writeHead(200, { 'Content-Type': 'text/html' });
       return res.end(`<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { data: { songs: [{ id: 'p-' + day, artist: 'Boygenius', title: 'Not Strong Enough', album: { title: 'The Record' }, played_at: day + 'T09:30:00-06:00' }] } } } })}</script></html>`); }
+    if (u.pathname === '/ih/rows') { const off = +u.searchParams.get('offset'); const all = [
+        { _primaryKey: '1_1', playedAt: '2026-11-20T10:00:00Z', stationId: '1', title: 'The Pretender', artist: 'Foo Fighters', album: 'Echoes, Silence, Patience & Grace', stationName: 'Q104.3', stationFormat: 'ROCKCLASSIC', stationState: 'NY', stationPrimaryGenreName: 'Classic Rock' },
+        { _primaryKey: '2_1', playedAt: '2026-11-20T10:05:00Z', stationId: '2', title: 'Down Under', artist: 'Men at Work', album: 'Business As Usual', stationName: 'Kiss Country 99.9', stationFormat: null, stationState: 'FL', stationPrimaryGenreName: 'Country' },
+        { _primaryKey: '3_1', playedAt: '2026-11-20T10:07:00Z', stationId: '3', title: 'Grace', artist: 'IDLES', album: 'Tangk', stationName: 'ALT 92.3', stationFormat: 'ALTERNATIVE', stationState: 'NY', stationPrimaryGenreName: 'Alternative' }];
+      return json({ num_rows_total: all.length, rows: all.slice(off, off + 2).map((row, i) => ({ row_idx: off + i, row, truncated_cells: [] })) }); }
     if (u.pathname === '/rp/now_playing') return json({ time: 78, ...rp, cover: 'https://img.radioparadise.com/covers/l/1.jpg' });
     if (u.pathname === '/bbc/services/bbc_6music/segments/latest') return json({ data: [{ id: 'seg2', segment_type: 'music', titles: { primary: 'Wet Leg', secondary: 'Catch These Fists' } }, { id: 'seg1', segment_type: 'music', titles: { primary: 'IDLES', secondary: 'Grace' } }, { id: 'x', segment_type: 'speech', titles: { primary: 'News' } }] });
     res.writeHead(404); res.end('{}');
   });
   await new Promise(r => fake.listen(0, '127.0.0.1', r)); F = `http://127.0.0.1:${fake.address().port}`;
   dir = mkdtempSync(join(tmpdir(), 'cadence-st-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', CURRENT_CSV: F + '/cur', CURRENT_PAGE: F + '/curpage', CURRENT_FIRST_YEAR: '2022', CURRENT_LAST_YEAR: '2023', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', CURRENT_CSV: F + '/cur', CURRENT_PAGE: F + '/curpage', CURRENT_FIRST_YEAR: '2022', CURRENT_LAST_YEAR: '2023', IHEART_API: F + '/ih', IHEART_GAP_MS: '0', IHEART_PAGES_PER_STEP: '1', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -75,6 +80,14 @@ test('The Current: the dataset a year at a time (Minneapolis time), then its dai
   expect((await run('current')).note).toBe('The Current: 0 new plays');
   expect((await plays('mpr:current'))[0]).toMatchObject({ artist: 'Boygenius', song: 'Not Strong Enough', album: 'The Record' });
   expect((await run('current-pages')).note).toMatch(/^The Current: at \d{4}-\d\d-\d\d \(3 new\)$/);   // back from the day before yesterday
+});
+
+test('iHeart: the free sample read page by page, rock and alternative kept, once each', async () => {
+  expect((await run('iheart')).note).toBe('iHeart: 2 of 3 read (1 new rock and alternative)');
+  expect((await run('iheart')).note).toBe('iHeart: read all 3 sample plays, 1 new rock and alternative');
+  expect((await run('iheart')).note).toBe('iHeart: 2 of 3 read (0 new rock and alternative)');   // the next week's read starts over; nothing twice
+  const p = await plays('iheart:rock');
+  expect(p.map(x => x.artist).sort()).toEqual(['Foo Fighters', 'IDLES']);
 });
 
 test('the Station histories page', async ({ page }) => {

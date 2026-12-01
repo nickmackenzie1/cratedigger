@@ -1,6 +1,6 @@
 /* Station histories (user, 2026-11-30): what other stations played, kept on the NAS in stations.db: ABC Australia
    (Double J, triple j back to 2014, Unearthed, Jazz, Country, Classic), every SomaFM channel, Radio Paradise and BBC 6
-   Music. A list of stations with how much is kept, and for each one its recent plays and most-played artists. */
+   Music, plus a sample of iHeart's rock and alternative stations (Rebrowser's free dataset). A list of stations with how much is kept, and for each one its recent plays and most-played artists. */
 (() => {
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const get = async u => { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; };
@@ -33,7 +33,7 @@
             detail = `<div class="st-d"><h3>${E(cur.name)}</h3>
               <div class="kx-chips" role="tablist">${[[30, 'Month'], [365, 'Year'], [36500, 'All kept']].map(([v, l]) => `<button class="kx-chip${+S.period === v ? ' on' : ''}" data-s="period" data-v="${v}" role="tab" aria-selected="${+S.period === v}">${l}</button>`).join('')}</div>
               <h4>Most played</h4>${!top ? api.ui.skeleton(2) : top.error ? `<p class="muted">${E(top.error)}</p>` : !top.length ? '<p class="muted">Nothing yet for this stretch.</p>' : `<ol class="st-top">${top.map(t => `<li><a href="#" data-s="artist" data-a="${E(t.artist)}">${E(t.artist)}</a> <span class="muted">${t.plays.toLocaleString()}</span></li>`).join('')}</ol>`}
-              <h4>Lately</h4>${!plays ? api.ui.skeleton(3) : plays.error ? `<p class="muted">${E(plays.error)}</p>` : `<ul class="rd-pl">${plays.map(p => `<li><span class="muted">${E(time(p.at))}</span><div><b>${E(p.song || '')}</b> <span class="muted">· ${E(p.artist || '')}${p.album ? ' · ' + E(p.album) : ''}${p.year ? ' (' + p.year + ')' : ''}</span></div></li>`).join('')}</ul>`}</div>`;
+              <h4>Lately</h4>${!plays ? api.ui.skeleton(3) : plays.error ? `<p class="muted">${E(plays.error)}</p>` : `<ul class="rd-pl">${plays.map(p => `<li><span class="muted">${E(time(p.at))}</span><div><b>${E(p.song || '')}</b> <span class="muted">· ${E(p.artist || '')}${p.album ? ' · ' + E(p.album) : ''}${p.year ? ' (' + p.year + ')' : ''}${p.show && cur.id === 'iheart:rock' ? ' · on ' + E(p.show) : ''}</span></div></li>`).join('')}</ul>`}</div>`;
           }
           body = `<p class="muted">${kept.length ? `${kept.reduce((n, s) => n + s.plays, 0).toLocaleString()} plays from ${kept.length} stations · ${mb(d.bytes || 0)} on your NAS` : 'Nothing kept yet. The first plays arrive a few minutes after the NAS starts.'}</p>
             <div class="st-grid"><div class="st-list">${kept.map(row).join('')}${waiting.length ? `<details><summary class="muted">${waiting.length} more starting soon</summary>${waiting.map(row).join('')}</details>` : ''}</div>${detail}</div>`;
