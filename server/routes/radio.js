@@ -25,6 +25,15 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     }
     return send(res, 404, { error: 'Not found' });
   }
+  // KEXP segues (services/kexp-segues.js): pairs DJs played back to back more than once, and sets
+  if (p.startsWith('/api/radio/kexp-segues')) {
+    const SG = require('../services/kexp-segues'), q = Object.fromEntries(url.searchParams);
+    if (p === '/api/radio/kexp-segues/build' && req.method === 'POST') { try { return send(res, 200, await SG.build()); } catch (e) { return send(res, 502, { error: e.message }); } }
+    if (p === '/api/radio/kexp-segues') return send(res, 200, SG.list(q));
+    if (p === '/api/radio/kexp-segues/around') return send(res, 200, SG.around(q));
+    if (p === '/api/radio/kexp-segues/who') { try { return send(res, 200, await SG.occurrences(q.a1, q.s1, q.a2, q.s2)); } catch (e) { return send(res, 502, { error: e.message }); } }
+    return send(res, 404, { error: 'Not found' });
+  }
   if (req.method !== 'GET') return send(res, 405, { error: 'GET only' });
   { const m = /^\/api\/radio\/kexp-kept\/(\d+)\.mp3$/.exec(p); if (m) return require('../services/kexp-archive').serveKept(m[1], req, res); }
   if (p === '/api/radio/kexp-keep') return send(res, 200, require('../services/kexp-archive').keep());

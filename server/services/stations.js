@@ -6,7 +6,7 @@
    Sources:
      ABC Australia   music.abcradio.net.au plays/search.json: Double J, triple j (back to about May 2014), Unearthed,
                      Jazz, Country, Classic. Backfill: yes.
-     SomaFM          api.somafm.com/songs/<channel>.json: each channel's last ~20 songs. From now on.
+     SomaFM          api.somafm.com/songs/<channel>.json: each channel's last ~20 songs, indie and rock channels only. From now on.
      Radio Paradise  api.radioparadise.com now_playing (album and year). From now on.
      BBC 6 Music     rms.api.bbc.co.uk segments/latest. From now on.
    Everything is kept as fetched (artist, song, album, year, label, show, the source's own id) and matched to other
@@ -114,7 +114,10 @@ async function abcBackStep() {
 
 // ---- SomaFM: every channel's last ~20 songs ----
 async function somaRecent() {
-  let chans = []; try { chans = (await require('./radio').soma()).map(c => c.id.slice(5)); } catch {}
+  // indie and rock only (user, 2026-11-30: all 51 channels would be about 1 GB a year): channels SomaFM files under rock,
+  // indie or alternative, holiday ones left out. SOMAFM_KEEP=id,id,… in .env picks them by hand instead.
+  let chans = []; try { chans = (await require('./radio').soma()).filter(c => /\b(rock|indie|alternative)\b/i.test(c.place || '') && !/holiday|christmas|xmas/i.test(c.place + ' ' + c.name)).map(c => c.id.slice(5)); } catch {}
+  if (process.env.SOMAFM_KEEP) chans = process.env.SOMAFM_KEEP.split(',').map(x => x.trim()).filter(Boolean);
   if (process.env.SOMAFM_CHANNELS) chans = process.env.SOMAFM_CHANNELS.split(',');
   let n = 0;
   for (const c of chans.slice(0, 80)) {

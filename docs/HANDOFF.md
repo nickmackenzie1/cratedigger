@@ -160,3 +160,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   - Your own MusicBrainz mirror (musicbrainz-docker, hourly replication): only once matching is the bottleneck
     (the public API allows one call a second). Big install.
   - ListenBrainz public dumps (incl. full listens): "what people still listen to", offline.
+- Space (user, 2026-11-30, "how much data is this all using?"): kexp.db about 1 GB (full history); stations.db about
+  1–2 GB once ABC's six stations are back to 2014 (user chose all six); SomaFM kept for indie and rock channels only
+  (about 120 MB a year instead of about 1 GB for all 51; SOMAFM_KEEP in .env overrides); charts about 100–200 MB.

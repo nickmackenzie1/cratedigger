@@ -176,6 +176,9 @@
       const K = { cper: api.storage.get('cper') || 'month', wby: api.storage.get('wby') || 'artist', wper: api.storage.get('wper') || 'month', tab: api.storage.get('kTab') || 'top', by: api.storage.get('kBy') || 'artist', period: api.storage.get('kPeriod') || 'month', q: '', group: 'artist', detail: null, cache: {} };
       // what this page has already shown stays on screen when you come back; a fresh copy is asked for behind it
       // (2026-11-17: "stuff needs to be snappier")
+      const segKey = x => x.songs.map(t => t.artist + '|' + t.song).join('>');
+      const sget = qs => { const k = 'sg:' + qs; if (K.cache[k] !== undefined) return K.cache[k]; K.cache[k] = null;
+        getJson('api/radio/kexp-segues?' + qs).then(v => { K.cache[k] = v; }, e => { K.cache[k] = { error: e.message }; }).then(() => { if (api.ui.currentRoute() === 'view-kexp-history') api.ui.refresh(); }); return null; };
       const kget = (qs, key = qs) => {
         if (K.cache[key] !== undefined && K.cache[key] !== null && K.stale && K.stale.has(key)) {
           K.stale.delete(key); const had = K.cache[key];
@@ -351,7 +354,7 @@
         else if (!hist.plays) body = `<p class="muted">Your NAS starts saving KEXP's playlist a few seconds after it starts. Check back in a few minutes.</p>`;
         else if (K.detail) body = detailHtml();
         else {
-          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['search', 'Search']]);
+          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['segues', 'Segues'], ['search', 'Search']]);
           let inner = '';
           if (K.tab === 'top') {
             const rows = kget(`view=top&by=${K.by}&period=${K.period}&limit=100`);
@@ -369,6 +372,21 @@
               <p class="muted">Records at least 20 years old that KEXP's DJs played: the gems they dug out.</p>
               ${r && r.decades && r.decades.length ? `<div class="kx-dec">${r.decades.map(x => `<span title="${x.plays} plays"><i style="height:${Math.max(4, Math.round(x.plays / top * 56))}px"></i>${x.decade}s</span>`).join('')}</div>` : ''}
               ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : list(r.plays, p => rowPlay(p), 'No old records in this stretch yet.')}`;
+          } else if (K.tab === 'segues') {
+            // songs DJs played back to back more than once (services/kexp-segues.js), and sets played in the same order
+            const sv = K.segv || 'pairs', many = K.segMany !== false, r = sget(`view=${sv}&many=${many ? 1 : 0}&limit=150`);
+            const songs = x => x.songs.map(t => `<b>${E(t.song)}</b> <span class="muted">· <a href="#" data-k="artist" data-a="${E(t.artist)}">${E(t.artist)}</a></span>`).join(' <span class="kx-arrow" aria-label="then">→</span> ');
+            const yr = t => new Date(t).getFullYear();
+            const who = x => { const w = K.segWho && K.segWho.key === segKey(x) ? K.segWho : null; if (!w) return '';
+              return w.list ? `<ul class="kx-who">${w.list.map(o => `<li><span class="muted">${E(new Date(o.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</span> ${E(o.hosts || 'a KEXP DJ')}${o.program ? ` <span class="muted">(${E(o.program)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Looking…</p>'; };
+            const list2 = (r && (sv === 'sets' ? r.sets : r.pairs)) || [];
+            K.segList = list2;
+            inner = `<div class="kx-bar">${chips('segv', sv, [['pairs', 'Segues'], ['sets', 'Sets']])}${sv === 'pairs' ? `<label class="muted kx-c2"><input type="checkbox" id="kx-segmany" ${many ? 'checked' : ''}> Only ones more than one DJ did</label>` : ''}</div>
+              <p class="muted">${sv === 'sets' ? 'Three or four songs KEXP DJs played in the same order more than once.' : 'Songs KEXP DJs played back to back, more than once.'}${r && r.at ? ` Worked out ${E(new Date(r.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))} from every saved play.` : ''}</p>
+              ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : r.building ? '<p class="muted">Segues are worked out from the whole history once a week, early in the morning. Check back tomorrow.</p>'
+              : !list2.length ? '<p class="muted">None yet.</p>' : `<ol class="kx-seg">${list2.map((x, i) => `<li><div class="kx-sg">${songs(x)}</div>
+                <div class="muted kx-sm">${x.n} times${x.djs ? ` · by ${x.djs} DJ${x.djs === 1 ? '' : 's'}` : ''} · ${yr(x.first) === yr(x.last) ? yr(x.first) : `${yr(x.first)}–${yr(x.last)}`}${x.firstBy ? ` · first by ${E(x.firstBy)} in ${yr(x.first)}${x.firstShow ? ` (${E(x.firstShow)})` : ''}` : ''}
+                  <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}</div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>`}`;
           } else if (K.tab === 'new') {
             const r = kget('view=new&days=14');
             inner = !r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? `<p class="muted">This needs a month of history to compare with. It will fill in as your NAS saves more.</p>`
@@ -395,8 +413,15 @@
           else if (k === 'around') go({ type: 'around', id: b.dataset.id });
           else if (k === 'program' || k === 'dj') { if (b.dataset.v) go({ type: k, name: b.dataset.v }); }
           else if (k === 'back') go((K.stack || []).pop() || null, true);
+          else if (k === 'segv') { K.segv = b.dataset.v; api.ui.refresh(); }
+          else if (k === 'segplay') { const x = (K.segList || [])[+b.dataset.i]; if (x && window.CadencePreview) window.CadencePreview.playAll(x.songs.map(t => ({ artist: t.artist, title: t.song }))); }
+          else if (k === 'segwho') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; const key = segKey(x);
+            if (K.segWho && K.segWho.key === key) { K.segWho = null; api.ui.refresh(); return; }
+            K.segWho = { key, list: null }; api.ui.refresh();
+            const [a1, a2] = x.songs; getJson(`api/radio/kexp-segues/who?a1=${enc(a1.artist)}&s1=${enc(a1.song)}&a2=${enc(a2.artist)}&s2=${enc(a2.song)}`).then(l => { if (K.segWho && K.segWho.key === key) K.segWho.list = l; }, () => { if (K.segWho && K.segWho.key === key) K.segWho.list = []; }).then(() => api.ui.refresh()); }
         };
         const f = root.querySelector('#kx-f'); if (f) f.onsubmit = e => { e.preventDefault(); K.q = root.querySelector('#kx-q').value.trim(); api.ui.refresh(); };
+        const sm = root.querySelector('#kx-segmany'); if (sm) sm.onchange = () => { K.segMany = sm.checked; api.ui.refresh(); };
         const cb = root.querySelector('#kx-com'); if (cb) cb.onchange = () => { api.storage.set('kComments', cb.checked); api.ui.refresh(); };
       } });
       // fresh numbers each time you open it or come back to the tab (the NAS saves new plays every 5 minutes)
@@ -442,6 +467,9 @@
     .rd-pl li>span.muted{min-width:7.5em;font-size:12px}.rd-pl li>div{flex:1;min-width:0}
     .rd-follow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 14px}.rd-follow .muted{flex-basis:100%;font-size:12px;margin-left:24px}
     .kx-sum{margin:0 0 4px}
+    .kx-seg{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:10px}.kx-seg li{font-size:14px}.kx-sg{line-height:1.5}.kx-arrow{color:var(--muted);margin:0 4px}
+    .kx-sm{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}.kx-c2{font-size:13px;display:flex;gap:6px;align-items:center}
+    .kx-who{list-style:none;margin:6px 0 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:2px}
     .kx-chips{display:flex;flex-wrap:wrap;gap:4px} .kx-bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
     .kx-chip{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
     .kx-chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink,#fff)}
