@@ -61,7 +61,8 @@ export function allBuzz({ t, snaps, sig, pts, weight, communityWeight, chartSet,
       if (i === D - 1) sources[a.key] = [...week].map(name);
     }
   }
-  const top = Math.max(1e-9, ...vals.map((x) => x.score));
+  // a loop, not Math.max(...vals): with every artist from every source, vals outgrew how many arguments a call can take
+  let top = 1e-9; for (const x of vals) if (x.score > top) top = x.score;
   for (const x of vals) { x.score = +(x.score / top * 100).toFixed(1); if (x.score >= 0.5) fake.push(x); }
   const rise = riseData(fake, t, days);
   for (const r of [...rise.risers, ...rise.top]) r.sources = sources[r.key] || [];

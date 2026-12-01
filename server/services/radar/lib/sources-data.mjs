@@ -34,7 +34,7 @@ export function sourcesData(state, snaps, hide = null) {
 
   // ---- each source ----
   const list = Object.entries(SOURCES).map(([id, src]) => {
-    const rows = bySource[id] || [], latest = rows.length ? Math.max(...rows.map((r) => r.last_seen)) : 0;
+    const rows = bySource[id] || [], latest = rows.reduce((m, r) => (r.last_seen > m ? r.last_seen : m), 0);   // not Math.max(...): too many rows for one call
     const current = rows.filter((r) => r.last_seen === latest);
     const items = (CHARTS.has(id) ? current.sort((a, b) => (a.feed || "").localeCompare(b.feed || "") || (a.rank ?? 999) - (b.rank ?? 999)) : rows.slice(0, 60))
       .slice(0, 120).map((r) => ({ ...r, was: firstRank.get(id + "|" + r.uid) ?? null }));

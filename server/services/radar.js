@@ -132,7 +132,24 @@ async function data() {
   if (dataMemo.v) { dataMemo.p.catch(() => {}); return dataMemo.v; }   // old copy now, the new one is on its way
   return dataMemo.p;
 }
-async function dataFresh() { const { store, data } = await load(); return data.dashboardData(store.loadState()); }
+// built on its own thread (radar/data-worker.mjs, 2026-12-01: minutes on the main thread froze the app);
+// RADAR_DATA_INLINE=1 builds it here instead
+let dw = null, dwSeq = 0; const dwWait = new Map();
+function dataWorker() {
+  if (dw) return dw;
+  const { Worker } = require('worker_threads');
+  dw = new Worker(path.join(__dirname, 'radar', 'data-worker.mjs'));
+  dw.on('message', ({ id, v, error }) => { const w = dwWait.get(id); if (!w) return; dwWait.delete(id); if (!dwWait.size) dw.unref(); error ? w.no(new Error(error)) : w.ok(v); });
+  const fail = e => { for (const w of dwWait.values()) w.no(e instanceof Error ? e : new Error('Radar thread stopped')); dwWait.clear(); dw = null; };
+  dw.on('error', fail); dw.on('exit', () => fail(new Error('Radar thread stopped')));
+  return dw;
+}
+async function dataFresh() {
+  if (process.env.RADAR_DATA_INLINE === '1') { const { store, data } = await load(); return data.dashboardData(store.loadState()); }
+  await load();   // sets up the store's folder (RADAR_DATA) before the thread opens it
+  const w = dataWorker();
+  return new Promise((ok, no) => { const id = ++dwSeq; dwWait.set(id, { ok, no }); w.ref(); w.postMessage({ id }); });
+}
 // what you listened to (the player sends one line per song heard; nothing about you leaves the NAS)
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
 async function listen(b = {}) {

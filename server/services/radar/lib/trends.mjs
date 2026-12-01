@@ -57,8 +57,7 @@ export function subLeadTimes(artists) {
   for (const a of Object.values(artists)) {
     const seen = Object.entries(a.firstSeen || {});
     if (seen.length < 2) continue;
-    const first = Math.min(...seen.map(([, ts]) => ts));
-    const last = Math.max(...seen.map(([, ts]) => ts));
+    let first = Infinity, last = -Infinity; for (const [, ts] of seen) { if (ts < first) first = ts; if (ts > last) last = ts; }
     for (const [sub, ts] of seen) {
       const s = (stats[sub] ||= { sub, samples: 0, firsts: 0, lagHours: 0, leadHours: 0 });
       s.samples++;
