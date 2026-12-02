@@ -219,6 +219,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - `st_songs` (stations.db): plays per song per station per month, built by `stations-songs`, kept current by save().
   Trends' station numbers come from it.
 - songkey.js has `V`: bump it when the matcher changes and both song summaries are worked out again from the start.
-- Segues still do a full weekly pass (early morning, background process, own reader): the history keeps filling in
-  older plays, which changes which songs sit next to each other, so a "only new plays" version would miss segues.
-  Worth revisiting once the KEXP backfill is done.
+- Segues (2026-12-02, after the user said the KEXP backfill is done): kept in `kexp_seg` / `kexp_seg_occ`. A full
+  pass the first time and monthly (picks up show names that arrive late); every night otherwise, only plays older than
+  2 days past `seg_upto` are added. A new run is looked up in the history (artist index) and kept once done twice.
+  `POST /api/radio/kexp-segues/build?full=1` forces a full pass. A test checks nightly == full.

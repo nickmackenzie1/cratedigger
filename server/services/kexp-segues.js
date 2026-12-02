@@ -5,10 +5,11 @@
    the second started within 12 minutes of the first (airbreaks aren't saved, so a long gap means talk or a break).
    - pairs: every segue done at least twice, how often, by how many DJs, and the first time (with that show's DJ);
    - sets: three or four songs played in the same order at least twice.
-   Worked out on KEXP's reader thread (one pass over the history per list) by a weekly job in the early morning, and
-   kept in kexp_kept as 'segues' so the page opens at once. Matching is by artist and song, ignoring case and spaces. */
+   Kept in tables (kexp_seg, kexp_seg_occ; see below): a full pass on KEXP's slow reader the first time and monthly, and
+   each night in between only the new plays. The lists are kept in kexp_kept as 'segues' so the page opens at once. Matching is by artist and song, ignoring case and spaces. */
 const K = require('./kexp-log');
 const sched = require('../lib/scheduler');
+const { tick } = require('../lib/stream-text');
 
 const GAP = +process.env.KEXP_SEGUE_GAP || 720;
 const key = (c) => `lower(trim(${c}.artist)) || '|' || lower(trim(${c}.song))`;
@@ -38,27 +39,135 @@ async function occurrences(a1, s1, a2, s2, limit = 200) {
     ORDER BY p.airdate LIMIT ?`, [a1, s1, a2, s2, Math.max(1, Math.min(500, +limit || 200))]);
   return rows.map(r => ({ at: new Date(r.at * 1000).toISOString(), hosts: r.hosts || null, program: r.program || null }));
 }
-// the weekly pass: pairs, then runs of three and four
-async function build() {
-  if (!K.isOn()) return { done: true, note: 'KEXP history is off' };
-  const t0 = Date.now();
-  // on the slow reader, not the one the KEXP pages use (2026-12-01: a pass of several minutes held them up)
-  const pairs = await K.slowQuery(sql(1), [3000]);
-  const threes = await K.slowQuery(sql(2), [800]);
-  const fours = await K.slowQuery(sql(3), [300]);
-  const shape = (r, n) => ({ songs: songsOf(r, n), n: r.n, shows: r.shows, djs: r.djs, years: r.years, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString() });
-  const P = pairs.map(r => shape(r, 1));
-  // the first time each of the top pairs happened, with that show's DJ ("Cheryl Waters did this segue in 2009")
-  for (const p of P.slice(0, +process.env.KEXP_SEGUE_FIRSTS || 120)) {
-    try { const o = await occurrences(p.songs[0].artist, p.songs[0].song, p.songs[1].artist, p.songs[1].song, 1); if (o[0]) { p.firstBy = o[0].hosts; p.firstShow = o[0].program; } } catch {}
+// ---- kept as tables since 2026-12-02 (user: "KEXP backfill is done"): with the whole history in, plays only arrive at
+// the new end, so the segues can be kept up to date from the new plays alone instead of a pass over everything.
+//   kexp_seg      every run of 2, 3 or 4 songs done at least twice (id = the songs' keys joined by '>', oldest first)
+//   kexp_seg_occ  each time it was done: when (its first song), the show, its DJs and program
+// A full pass (on the slow reader) fills them the first time and then once a month, to pick up show names that arrived
+// later; every night in between, plays older than SETTLE (their shows named by then) past seg_upto are added: each
+// run ending in a new play is added to if it's known, or looked up in the history (the artist index) if it isn't, and
+// kept once it has been done twice.
+const SETTLE = process.env.KEXP_SEGUE_SETTLE != null ? +process.env.KEXP_SEGUE_SETTLE : 2 * 86400;
+const FULL_EVERY = 30 * 864e5;
+const LEN = [1, 2, 3];   // links: pairs, threes, fours
+const kOf = (a, s) => (String(a).replace(/^ +| +$/g, '') + '|' + String(s).replace(/^ +| +$/g, '')).replace(/[A-Z]/g, c => c.toLowerCase());   // = lower(trim()) in SQLite
+function tables(d) {
+  d.exec(`CREATE TABLE IF NOT EXISTS kexp_seg (id TEXT PRIMARY KEY, len INTEGER NOT NULL, songs TEXT NOT NULL) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS kexp_seg_occ (id TEXT NOT NULL, at INTEGER NOT NULL, last INTEGER, show INTEGER, hosts TEXT, program TEXT, PRIMARY KEY (id, at)) WITHOUT ROWID;`);
+}
+const meta = (k, v) => { const d = K.open(); if (v === undefined) return (d.prepare('SELECT v FROM kexp_meta WHERE k = ?').get(k) || {}).v; d.prepare('INSERT OR REPLACE INTO kexp_meta (k, v) VALUES (?, ?)').run(k, String(v)); };
+// the full pass: every repeated run with each time it was done
+function occSql(n) {
+  const lag = (i) => `LAG(k, ${i}) OVER w AS k${i}, LAG(artist, ${i}) OVER w AS a${i}, LAG(song, ${i}) OVER w AS s${i}, LAG(at, ${i}) OVER w AS t${i}, LAG(show, ${i}) OVER w AS sh${i}`;
+  const lags = Array.from({ length: n }, (_, i) => lag(i + 1)).join(', ');
+  const linked = Array.from({ length: n }, (_, i) => { const a = i + 1, b = i === 0 ? '' : String(i); const kb = b ? 'k' + b : 'k', tb = b ? 't' + b : 'at', shb = b ? 'sh' + b : 'show';
+    return `sh${a} IS ${shb} AND ${tb} - t${a} BETWEEN 20 AND ${GAP} AND k${a} != ${kb}`; }).join(' AND ');
+  const keys = Array.from({ length: n }, (_, i) => 'k' + (n - i)).concat('k');
+  const names = Array.from({ length: n }, (_, i) => `a${n - i}, s${n - i}`).join(', ');
+  return `WITH p AS (SELECT p.airdate AS at, p.artist AS artist, p.song AS song, ${key('p')} AS k, p.show_id AS show, sh.hosts AS hosts, sh.program AS program FROM kexp_plays p LEFT JOIN kexp_shows sh ON sh.id = p.show_id
+        WHERE p.artist IS NOT NULL AND p.artist != '' AND p.song IS NOT NULL AND p.song != '' AND p.airdate <= ?),
+      q AS (SELECT at, artist, song, k, show, hosts, program, ${lags} FROM p WINDOW w AS (ORDER BY at)),
+      c AS MATERIALIZED (SELECT ${keys.join(" || '>' || ")} AS id, ${names}, artist AS a0, song AS s0, t${n} AS at, at AS last, show, hosts, program FROM q WHERE ${linked})
+    SELECT * FROM c WHERE id IN (SELECT id FROM c GROUP BY id HAVING COUNT(*) >= 2)`;
+}
+const songsAt = (r, n) => Array.from({ length: n + 1 }, (_, i) => n - i).map(i => ({ artist: r['a' + i], song: r['s' + i] }));
+async function fullPass() {
+  const upto = Math.floor(Date.now() / 1000) - SETTLE, d = K.open(); tables(d);
+  const seg = new Map(), occ = [];
+  for (const n of LEN) {
+    const rows = await K.slowQuery(occSql(n), [upto]);
+    for (const r of rows) {
+      const songs = songsAt(r, n), x = seg.get(r.id);
+      // the names shown: the first spelling alphabetically, as before (MIN)
+      if (!x) seg.set(r.id, { len: n + 1, songs }); else x.songs = x.songs.map((s, i) => ({ artist: s.artist < songs[i].artist ? s.artist : songs[i].artist, song: s.song < songs[i].song ? s.song : songs[i].song }));
+      occ.push([r.id, r.at, r.last, r.show ?? null, r.hosts ?? null, r.program ?? null]);
+    }
   }
+  d.exec('BEGIN');
+  try {
+    d.exec('DELETE FROM kexp_seg; DELETE FROM kexp_seg_occ');
+    const a = d.prepare('INSERT INTO kexp_seg (id, len, songs) VALUES (?, ?, ?)'), b = d.prepare('INSERT OR IGNORE INTO kexp_seg_occ (id, at, last, show, hosts, program) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const [id, x] of seg) a.run(id, x.len, JSON.stringify(x.songs));
+    for (const o of occ) b.run(...o);
+    meta('seg_upto', upto); meta('seg_full', Date.now());
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  return { runs: seg.size, times: occ.length };
+}
+// the nightly step: runs ending in the plays that arrived since the last time
+const PLAY = `SELECT p.airdate AS at, p.artist, p.song, p.show_id AS show, sh.hosts, sh.program FROM kexp_plays p LEFT JOIN kexp_shows sh ON sh.id = p.show_id
+  WHERE p.artist IS NOT NULL AND p.artist != '' AND p.song IS NOT NULL AND p.song != ''`;
+// the names shown: the first spelling alphabetically, position by position (as the full pass does)
+const names = r => r.run.map(p => ({ artist: p.artist, song: p.song }));
+const minNames = lists => lists.reduce((m, l) => m.map((x, i) => ({ artist: x.artist < l[i].artist ? x.artist : l[i].artist, song: x.song < l[i].song ? x.song : l[i].song })));
+const links = (a, b) => (a.show ?? null) === (b.show ?? null) && b.at - a.at >= 20 && b.at - a.at <= GAP && kOf(a.artist, a.song) !== kOf(b.artist, b.song);
+// the run of n+1 plays ending at `end`, given the plays just before it (newest first), or null
+function runOf(end, before, n) {
+  const run = [end];
+  for (let i = 0; i < n; i++) { const p = before[i]; if (!p || !links(p, run[0])) return null; run.unshift(p); }
+  return { id: run.map(p => kOf(p.artist, p.song)).join('>'), run };
+}
+async function newPlays() {
+  const d = K.open(); tables(d);
+  const from = +meta('seg_upto'), upto = Math.floor(Date.now() / 1000) - SETTLE;
+  if (!(upto > from)) return { added: 0 };
+  const fresh = d.prepare(PLAY + ' AND p.airdate > ? AND p.airdate <= ? ORDER BY p.airdate').all(from, upto);
+  const prev = d.prepare(PLAY + ' AND p.airdate < ? ORDER BY p.airdate DESC LIMIT 3'), has = d.prepare('SELECT songs FROM kexp_seg WHERE id = ?'), setNames = d.prepare('UPDATE kexp_seg SET songs = ? WHERE id = ?');
+  const same = d.prepare(PLAY + ' AND p.artist = ? COLLATE NOCASE AND p.song = ? COLLATE NOCASE AND p.airdate < ? ORDER BY p.airdate');
+  const addSeg = d.prepare('INSERT OR IGNORE INTO kexp_seg (id, len, songs) VALUES (?, ?, ?)'), addOcc = d.prepare('INSERT OR IGNORE INTO kexp_seg_occ (id, at, last, show, hosts, program) VALUES (?, ?, ?, ?, ?, ?)');
+  const occOf = r => [r.id, r.run[0].at, r.run[r.run.length - 1].at, r.run[0].show ?? null, r.run[0].hosts ?? null, r.run[0].program ?? null];
+  let added = 0, found = 0;
+  for (let i = 0; i < fresh.length; i++) {
+    const end = fresh[i], before = prev.all(end.at);
+    let earlier = null;   // the same song's earlier plays, each with the plays before it (looked up once, when needed)
+    d.exec('BEGIN');
+    try {
+      for (const n of LEN) {
+        const r = runOf(end, before, n); if (!r) continue;
+        const known = has.get(r.id);
+        if (known) { addOcc.run(...occOf(r)); const m = minNames([JSON.parse(known.songs), names(r)]); if (JSON.stringify(m) !== known.songs) setNames.run(JSON.stringify(m), r.id); added++; continue; }
+        if (!earlier) earlier = same.all(end.artist.replace(/^ +| +$/g, ''), end.song.replace(/^ +| +$/g, ''), end.at).filter(p => kOf(p.artist, p.song) === kOf(end.artist, end.song)).map(p => ({ p, before: prev.all(p.at) }));
+        const past = earlier.map(e => runOf(e.p, e.before, n)).filter(x => x && x.id === r.id);
+        if (!past.length) continue;
+        addSeg.run(r.id, n + 1, JSON.stringify(minNames([...past, r].map(names))));
+        for (const x of [...past, r]) addOcc.run(...occOf(x));
+        found++; added++;
+      }
+      if (i === fresh.length - 1 || i % 200 === 199) meta('seg_upto', end.at);
+      d.exec('COMMIT');
+    } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+    if (i % 50 === 49) await tick();
+  }
+  meta('seg_upto', upto);
+  return { added, found };
+}
+// the lists the page shows, from the tables (on the slow reader), kept in kexp_kept as 'segues' so the page opens at once
+async function lists() {
+  const rows = await K.slowQuery(`SELECT s.id, s.len, s.songs, COUNT(*) AS n, COUNT(DISTINCT o.show) AS shows, COUNT(DISTINCT o.hosts) AS djs,
+      COUNT(DISTINCT strftime('%Y', o.at, 'unixepoch')) AS years, MIN(o.at) AS first, MAX(o.last) AS last,
+      (SELECT x.hosts FROM kexp_seg_occ x WHERE x.id = s.id ORDER BY x.at LIMIT 1) AS firstBy, (SELECT x.program FROM kexp_seg_occ x WHERE x.id = s.id ORDER BY x.at LIMIT 1) AS firstShow
+    FROM kexp_seg s JOIN kexp_seg_occ o ON o.id = s.id GROUP BY s.id HAVING n >= 2 ORDER BY n DESC, first`, []);
+  const shape = r => ({ songs: JSON.parse(r.songs), n: r.n, shows: r.shows, djs: r.djs, years: r.years, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString() });
+  const P = rows.filter(r => r.len === 2).slice(0, 3000).map(r => ({ ...shape(r), ...(r.firstBy ? { firstBy: r.firstBy } : {}), ...(r.firstShow ? { firstShow: r.firstShow } : {}) }));
+  const fours = rows.filter(r => r.len === 4).slice(0, 300).map(shape), threes = rows.filter(r => r.len === 3).slice(0, 800).map(shape);
   // a run of three that's part of a repeated run of four shows once, as the four
-  const F = fours.map(r => shape(r, 3)), inFour = new Set();
-  for (const f of F) for (let i = 0; i < 2; i++) inFour.add(f.songs.slice(i, i + 3).map(s => (s.artist + '|' + s.song).toLowerCase()).join('>') + '#' + f.n);
-  const T = threes.map(r => shape(r, 2)).filter(t => !inFour.has(t.songs.map(s => (s.artist + '|' + s.song).toLowerCase()).join('>') + '#' + t.n));
-  const v = { at: Date.now(), ms: Date.now() - t0, pairs: P, sets: [...F, ...T].sort((a, b) => b.n - a.n || b.songs.length - a.songs.length).slice(0, 600) };
+  const inFour = new Set();
+  for (const f of fours) for (let i = 0; i < 2; i++) inFour.add(f.songs.slice(i, i + 3).map(s => (s.artist + '|' + s.song).toLowerCase()).join('>') + '#' + f.n);
+  const T = threes.filter(t => !inFour.has(t.songs.map(s => (s.artist + '|' + s.song).toLowerCase()).join('>') + '#' + t.n));
+  return { pairs: P, sets: [...fours, ...T].sort((a, b) => b.n - a.n || b.songs.length - a.songs.length).slice(0, 600) };
+}
+// the job: a full pass the first time, after a change here, or once a month; otherwise only the new plays
+const SEGV = '2';
+async function build({ full = false } = {}) {
+  if (!K.isOn()) return { done: true, note: 'KEXP history is off' };
+  const t0 = Date.now(); K.open(); tables(K.open());
+  const whole = full || meta('seg_v') !== SEGV || !meta('seg_upto') || Date.now() - (+meta('seg_full') || 0) > FULL_EVERY;
+  let what;
+  if (whole) { const r = await fullPass(); meta('seg_v', SEGV); what = `went through the whole history (${r.runs.toLocaleString('en-CA')} runs done more than once)`; }
+  else { const r = await newPlays(); what = `added the new plays (${r.added} times, ${r.found} new runs)`; }
+  const v = { at: Date.now(), ms: Date.now() - t0, ...(await lists()) };
   K.open().prepare('INSERT OR REPLACE INTO kexp_kept (k, at, v) VALUES (?, ?, ?)').run('segues', Date.now(), JSON.stringify(v));
-  return { done: true, note: `KEXP segues: ${P.length} pairs, ${v.sets.length} sets (${Math.round(v.ms / 1000)} s)` };
+  return { done: true, note: `KEXP segues: ${v.pairs.length} pairs, ${v.sets.length} sets; ${what} (${Math.round(v.ms / 1000)} s)` };
 }
 function kept() { try { const r = K.open().prepare("SELECT v FROM kexp_kept WHERE k = 'segues'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } }
 // for the page: the pairs (all, or only ones more than one show did, so a DJ's weekly opener doesn't lead) and the sets
@@ -77,6 +186,6 @@ function around({ artist, song } = {}) {
 }
 
 if (K.isOn() && (!process.env.CI || process.env.KEXP_SEGUES)) {
-  sched.add('kexp-segues', build, { label: 'KEXP: segues and sets', heavy: true, quiet: true, hours: [2, 6], every: 7 * 864e5, first: +process.env.KEXP_SEGUES_DELAY || 10 * 60e3, retry: 6 * 3600e3 });
+  sched.add('kexp-segues', () => build(), { label: 'KEXP: segues and sets', heavy: true, quiet: true, hours: [2, 6], every: 864e5, first: +process.env.KEXP_SEGUES_DELAY || 10 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { build, list, around, occurrences, kept, sql };
+module.exports = { build, fullPass, newPlays, list, around, occurrences, kept, sql, occSql };

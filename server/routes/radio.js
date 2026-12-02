@@ -50,7 +50,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   // KEXP segues (services/kexp-segues.js): pairs DJs played back to back more than once, and sets
   if (p.startsWith('/api/radio/kexp-segues')) {
     const SG = require('../services/kexp-segues'), q = Object.fromEntries(url.searchParams);
-    if (p === '/api/radio/kexp-segues/build' && req.method === 'POST') { try { return send(res, 200, await SG.build()); } catch (e) { return send(res, 502, { error: e.message }); } }
+    if (p === '/api/radio/kexp-segues/build' && req.method === 'POST') { try { return send(res, 200, await SG.build({ full: url.searchParams.get('full') === '1' })); } catch (e) { return send(res, 502, { error: e.message }); } }
     if (p === '/api/radio/kexp-segues') return send(res, 200, SG.list(q));
     if (p === '/api/radio/kexp-segues/around') return send(res, 200, SG.around(q));
     if (p === '/api/radio/kexp-segues/who') { try { return send(res, 200, await SG.occurrences(q.a1, q.s1, q.a2, q.s2)); } catch (e) { return send(res, 502, { error: e.message }); } }

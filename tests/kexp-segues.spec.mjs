@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { createServer as netServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,4 +67,41 @@ test('the Segues tab on KEXP history', async ({ page }) => {
   await page.locator('.kx-chip[data-v=sets]').click();
   await expect(page.locator('.kx-seg li').first()).toContainText('Mykonos');
   expect(errs).toEqual([]);
+});
+
+test('nightly, only the new plays: the same segues as going through the whole history again', () => {
+  const d2 = mkdtempSync(join(tmpdir(), 'cadence-seginc-'));
+  const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const K = require('./server/services/kexp-log.js'), d = K.open(), SG = require('./server/services/kexp-segues.js');
+    d.prepare("INSERT OR REPLACE INTO kexp_shows (id, program, hosts) VALUES (1, 'The Afternoon Show', 'Cheryl Waters'), (2, 'The Morning Show', 'John Richards'), (3, 'Midday', 'Kevin Cole')").run();
+    const ins = d.prepare('INSERT INTO kexp_plays (id, airdate, artist, song, show_id) VALUES (?, ?, ?, ?, ?)'); let id = 0;
+    const play = (start, sid, songs) => songs.forEach(([a, s], i) => ins.run(++id, start + i * 240, a, s, sid));
+    const day = 86400, now = Math.floor(Date.now() / 1000);
+    play(now - 400 * day, 1, [['Radiohead', 'Reckoner'], ['Bon Iver', 'Skinny Love'], ['Fleet Foxes', 'Mykonos']]);
+    play(now - 300 * day, 2, [['Radiohead', 'Reckoner'], ['Bon Iver', 'Skinny Love']]);
+    play(now - 200 * day, 3, [['Alvvays', 'Archie, Marry Me'], ['Big Thief', 'Not']]);   // once so far
+    (async () => {
+      await SG.build({ full: true });
+      d.prepare("UPDATE kexp_meta SET v = ? WHERE k = 'seg_upto'").run(now - 4 * day);   // as if that pass was four days ago
+      // new plays (since then): the known pair again, the once-only pair a second time (now a segue), and a new set of three twice
+      play(now - 3 * day, 3, [['Radiohead', 'Reckoner'], ['bon iver', 'Skinny Love']]);
+      play(now - 2.5 * day, 1, [['alvvays', 'Archie, Marry Me'], ['Big Thief', 'Not'], ['Wet Leg', 'Chaise Longue']]);
+      play(now - 1.5 * day, 2, [['Alvvays', 'Archie, Marry Me'], ['Big Thief', 'Not'], ['Wet Leg', 'Chaise Longue']]);
+      const inc = await SG.build();
+      const a = SG.kept();
+      await SG.build({ full: true });
+      const b = SG.kept();
+      const strip = v => JSON.stringify({ pairs: v.pairs, sets: v.sets });
+      console.log(JSON.stringify({ note: inc.note, same: strip(a) === strip(b), a: { pairs: a.pairs.length, sets: a.sets.length }, b: { pairs: b.pairs.length, sets: b.sets.length },
+        rk: a.pairs.find(p => p.songs[0].song === 'Reckoner'), alv: a.pairs.find(p => p.songs[0].song === 'Archie, Marry Me') }));
+    })().catch(e => { console.error(e); process.exit(1); });
+  `], { env: { ...process.env, DATA_DIR: d2, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_SEGUE_SETTLE: '86400', KEXP_API: 'http://127.0.0.1:9' }, encoding: 'utf8' });
+  rmSync(d2, { recursive: true, force: true });
+  expect(out.status, out.stderr).toBe(0);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  expect(r.note).toMatch(/added the new plays/);
+  expect(r.rk).toMatchObject({ n: 3, djs: 3, firstBy: 'Cheryl Waters' });
+  expect(r.alv).toMatchObject({ n: 3, djs: 3 });
+  expect(r.a).toEqual(r.b);
+  expect(r.same).toBe(true);
 });
