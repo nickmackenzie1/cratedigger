@@ -11,6 +11,7 @@ const problems = require('./lib/problems');
 const sched = require('./lib/scheduler');
 const KEY = process.env.MUSIC_KEY || '';
 problems.watchCrashes('Background work');
+require('./services/db-tidy');                         // the write-ahead logs folded in and cut back
 require('./services/kexp-log');
 require('./services/kexp-archive');
 require('./services/kexp-segues');
@@ -37,7 +38,9 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, { error: e.message }); else res.destroy();
   }
 });
-setInterval(() => { try { if (process.send) process.send({ beat: Date.now(), running: sched.list().filter(j => j.state === 'running').map(j => j.label || j.name) }); } catch {} }, 5000).unref();
+// the music side went away mid-send (it was restarted): not a crash
+process.on('error', () => {});
+setInterval(() => { try { if (process.send && process.connected) process.send({ beat: Date.now(), running: sched.list().filter(j => j.state === 'running').map(j => j.label || j.name) }); } catch {} }, 5000).unref();
 server.listen(0, '127.0.0.1', () => { if (process.send) process.send({ port: server.address().port }); console.log('Background work running (collectors, imports, rebuilds)'); });
 process.on('disconnect', () => process.exit(0));
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));

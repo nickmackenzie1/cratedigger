@@ -430,7 +430,7 @@ if (!process.env.CI && process.env.ARTIST_WARM !== '0') {
       for (const r of S.pagesToRefresh(55 * 60e3, 40)) { if (r.name) { await artist(r.name, { fresh: true }).catch(() => {}); await new Promise(f => setTimeout(f, 3000).unref()); } }
     } catch (e) { console.error('artist warm', e.message); }
   };
-  sched.add('artist-warm', warm, { api: true, label: 'Artist pages: keeping recent ones fresh', heavy: true, quiet: true, every: 3600e3, first: 120e3 });
+  sched.add('artist-warm', warm, { label: 'Artist pages: keeping recent ones fresh', heavy: true, quiet: true, every: 3600e3, first: 120e3 });
 }
 // ListenBrainz similar artists for the ones you like (For you's links), a few a second, every 6 hours
 if (!process.env.CI && process.env.RADAR_LB_SIMILAR !== '0') {

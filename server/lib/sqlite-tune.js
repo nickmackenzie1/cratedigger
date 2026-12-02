@@ -5,11 +5,12 @@
 //   cache_size     pages kept in memory per connection (negative = KB)
 //   mmap_size      read through the OS file cache instead of copying pages (big win on a NAS disk)
 //   temp_store     sorts and temporary indexes in memory
+//   journal_size_limit  the write-ahead log shrinks back to 64 MB after a checkpoint (2026-12-02: kexp.db's had grown to ~1 GB)
 //   optimize       refresh the planner's statistics where they're stale, sampling only (analysis_limit), so it
 //                  keeps choosing the right index as tables grow; cheap, and again hourly from storage upkeep
 function tune(db, { cacheMB = 16, mmapMB = 256, busyMs = 5000 } = {}) {
   try { db.exec(`PRAGMA busy_timeout=${busyMs | 0}`); } catch {}
-  for (const p of ['synchronous=NORMAL', `cache_size=${-Math.round(cacheMB * 1024)}`, `mmap_size=${Math.round(mmapMB * 1024 * 1024)}`, 'temp_store=MEMORY', 'analysis_limit=400', 'optimize=0x10002']) {
+  for (const p of ['synchronous=NORMAL', `cache_size=${-Math.round(cacheMB * 1024)}`, `mmap_size=${Math.round(mmapMB * 1024 * 1024)}`, 'temp_store=MEMORY', 'analysis_limit=400', 'journal_size_limit=67108864', 'optimize=0x10002']) {
     try { db.exec(`PRAGMA ${p}`); } catch (e) { /* an older SQLite without one of these: carry on */ }
   }
   return db;

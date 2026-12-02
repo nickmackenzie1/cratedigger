@@ -126,17 +126,32 @@ function songsStep() {
   } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
   return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.STATIONS_SONGS_GAP || 1000, (Date.now() - t0) * 4) };
 }
-// the plays per station, counted once on a thread of its own, then kept by the trigger (in the same transaction, so
-// nothing is missed or counted twice)
+// the plays per station, counted once (2026-12-02: no long lock). A short write starts the trigger and notes the
+// highest id so far; the plays up to it are counted on a thread of its own with no lock (they can't change), and a
+// second short write adds them in. Saves never wait behind the count.
 function countsStep() {
   const d = open(); if (meta('counts_ready') === '1') return Promise.resolve({ done: true });
+  let base = meta('counts_base');
+  if (base == null) {
+    d.exec('BEGIN IMMEDIATE');
+    try { d.exec('DELETE FROM st_counts'); d.exec(COUNTS_TRIGGER); base = String((d.prepare('SELECT MAX(id) AS m FROM st_plays').get() || {}).m || 0); meta('counts_base', base); d.exec('COMMIT'); }
+    catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+  }
   const { Worker } = require('worker_threads');
   return new Promise((ok, no) => {
-    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file: FILE, sql: ['BEGIN IMMEDIATE', 'DELETE FROM st_counts',
-      'INSERT INTO st_counts (station, n, first, last) SELECT station, COUNT(*), MIN(at), MAX(at) FROM st_plays GROUP BY station', COUNTS_TRIGGER,
-      "INSERT OR REPLACE INTO st_meta (k, v) VALUES ('counts_ready', '1')", 'COMMIT'] } });
-    w.once('message', m => { w.terminate(); m.error ? no(new Error(m.error)) : ok({ done: true, note: 'plays per station counted; kept as they arrive from now on' }); });
+    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-reader.js'), { workerData: { file: FILE, cacheMB: 8, mmapMB: 64 } });
+    w.once('message', m => {
+      w.terminate(); if (m.error) return no(new Error(m.error));
+      d.exec('BEGIN');
+      try {
+        const up = d.prepare('INSERT INTO st_counts (station, n, first, last) VALUES (?, ?, ?, ?) ON CONFLICT(station) DO UPDATE SET n = n + excluded.n, first = MIN(first, excluded.first), last = MAX(last, excluded.last)');
+        for (const r of m.rows) up.run(r.station, r.n, r.first, r.last);
+        meta('counts_ready', '1'); d.exec('COMMIT');
+      } catch (e) { try { d.exec('ROLLBACK'); } catch {} return no(e); }
+      ok({ done: true, note: 'plays per station counted; kept as they arrive from now on' });
+    });
     w.once('error', e => { w.terminate(); no(e); });
+    w.postMessage({ id: 1, sql: 'SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays WHERE id <= ? GROUP BY station', params: [+base] });
   });
 }
 function save(station, rows) {
@@ -155,7 +170,7 @@ function save(station, rows) {
 async function getJson(url) {
   if (TEST()) { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
   const { safeFetch } = require('../lib/net');
-  const r = await safeFetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'CrateDigger/1 (self-hosted music app; personal use)' }, timeout: 15000 }, 4 * 1024 * 1024);
+  const r = await safeFetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'CrateDigger/1 (self-hosted music app; personal use)' }, timeout: 15000 }, 16 * 1024 * 1024);   // ABC's longer windows passed 4 MB (2026-12-02)
   return JSON.parse(r.buf.toString('utf8'));
 }
 

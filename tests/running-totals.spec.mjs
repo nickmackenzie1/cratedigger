@@ -11,7 +11,7 @@ test('station counts and the station song summary match the plays, including pla
   const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
     const S = require('./server/services/stations.js'), d = S.open(), SK = require('./server/lib/songkey');
     // as if the history was there before the running totals: no trigger, not counted yet
-    d.exec("DROP TRIGGER IF EXISTS st_counts_ai; DELETE FROM st_meta WHERE k = 'counts_ready'; DELETE FROM st_counts");
+    d.exec("DROP TRIGGER IF EXISTS st_counts_ai; DELETE FROM st_meta WHERE k IN ('counts_ready', 'counts_base'); DELETE FROM st_counts");
     const day = Date.UTC(2026, 5, 1) / 1000, rows = n => Array.from({ length: n }, (_, i) => ({ at: day + i * 600, artist: i % 2 ? 'Alvvays' : 'alvvays', song: i % 3 ? 'Belinda Says' : 'Belinda Says (Radio Edit)' }));
     S.save('abc:doublej', rows(70)); S.save('soma:indiepop', rows(30).map(r => ({ ...r, at: r.at + 7 })));
     (async () => {

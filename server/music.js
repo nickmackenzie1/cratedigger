@@ -11,6 +11,7 @@ const { NEXT, send } = require('./lib/http');
 const problems = require('./lib/problems');
 const KEY = process.env.MUSIC_KEY || '';
 problems.watchCrashes('Music side');
+require('./services/db-tidy');                        // write-ahead logs kept small (runs in the background work process)
 const K = require('./services/kexp-log');             // keeps KEXP's play history (and steps aside while you use Radar)
 require('./services/kexp-archive');                   // saves the KEXP shows you keep
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
@@ -47,7 +48,8 @@ const server = http.createServer(async (req, res) => {
 });
 // a heartbeat to the main app every 5 s (2026-12-01): if this side gets stuck (something holding up its event loop),
 // the beats stop and the main app restarts it, noting which background jobs were running
-setInterval(() => { try { if (process.send) process.send({ beat: Date.now(), running: require('./lib/scheduler').list().filter(j => j.state === 'running').map(j => j.label || j.id) }); } catch {} }, 5000).unref();
+process.on('error', () => {});   // the main app went away mid-send: it's restarting us anyway
+setInterval(() => { try { if (process.send && process.connected) process.send({ beat: Date.now(), running: require('./lib/scheduler').list().filter(j => j.state === 'running').map(j => j.label || j.id) }); } catch {} }, 5000).unref();
 server.listen(0, '127.0.0.1', () => { if (process.send) process.send({ port: server.address().port }); console.log('Music side running (Radar, Radio, KEXP)'); });
 // the main server went away: so do we
 process.on('disconnect', () => process.exit(0));

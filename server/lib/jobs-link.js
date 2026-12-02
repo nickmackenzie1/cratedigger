@@ -40,7 +40,7 @@ if (SPLIT && ROLE === 'jobs') setInterval(() => {
   if (!process.send) return;
   const out = {};
   for (const [name, obj] of shared) { let t; try { t = JSON.stringify(obj); } catch { continue; } if (sent.get(name) !== t) { sent.set(name, t); out[name] = JSON.parse(t); } }
-  if (Object.keys(out).length) try { process.send({ state: out }); } catch {}
+  if (Object.keys(out).length && process.connected) try { process.send({ state: out }); } catch {}
 }, +process.env.JOBS_SHARE_MS || 1000).unref();
 function takeState(s) {
   for (const [name, v] of Object.entries(s || {})) {
@@ -55,7 +55,7 @@ function takeState(s) {
 function on(ev, fn) { if (!handlers.has(ev)) handlers.set(ev, []); handlers.get(ev).push(fn); }
 function fire(ev, data) { for (const fn of handlers.get(ev) || []) try { fn(data); } catch (e) { console.error('jobs-link', ev, e.message); } }
 function emit(ev, data) {
-  if (SPLIT && ROLE === 'jobs') { try { if (process.send) process.send({ event: ev, data }); } catch {} return; }
+  if (SPLIT && ROLE === 'jobs') { try { if (process.send && process.connected) process.send({ event: ev, data }); } catch {} return; }
   fire(ev, data);
 }
 
@@ -72,6 +72,7 @@ function start() {
     stdio: 'inherit',
   });
   const me = child; lastBeat = Date.now(); running = [];
+  me.on('error', () => {});   // a message to a process that just stopped: the exit handler starts it again
   me.on('message', m => {
     if (!m || me !== child) return;
     if (m.beat) { lastBeat = Date.now(); running = m.running || []; }

@@ -349,10 +349,23 @@ function save(plays) {
 // the only one adding plays), then added to by save() in the same transaction as the plays, so every process reads the
 // same number without counting a 1 GB table again.
 function playsKept() { try { const v = meta('plays_n'); return v == null ? null : +v; } catch { return null; } }
+// 2026-12-02: the first version counted inside a write lock on the main thread. On the NAS (1.2 GB of plays) that took
+// minutes, so every other KEXP write failed with "database is locked", the background work process stopped answering
+// and was restarted, and it started counting again: the NAS's disk never rested. Now the count is done on the slow
+// reader thread with no lock (only plays up to the highest id at the start, which can't change: the history is all in
+// and new plays get higher ids), and the few plays newer than that are added in a short write at the end.
+let counting = null;
 function countPlaysOnce() {
-  if (playsKept() != null) return;
-  const d = open(); d.exec('BEGIN IMMEDIATE');
-  try { meta('plays_n', d.prepare('SELECT COUNT(*) AS n FROM kexp_plays').get().n); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
+  if (playsKept() != null) return Promise.resolve({ done: true });
+  if (counting) return counting;
+  const d = open(), top = (d.prepare('SELECT MAX(id) AS m FROM kexp_plays').get() || {}).m || 0;
+  counting = slowQuery('SELECT COUNT(*) AS n FROM kexp_plays WHERE id <= ?', [top]).then(rows => {
+    const n = (rows[0] || {}).n || 0;
+    d.exec('BEGIN');
+    try { meta('plays_n', n + d.prepare('SELECT COUNT(*) AS n FROM kexp_plays WHERE id > ?').get(top).n); d.exec('COMMIT'); } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+    return { done: true, note: `${n.toLocaleString('en-CA')} plays counted; kept as they arrive from now on` };
+  }).finally(() => { counting = null; });
+  return counting;
 }
 // the backfill's save: 200 plays per transaction with a pause between, so a request never waits behind a whole page
 async function saveGently(plays, size = 200) {
@@ -481,12 +494,13 @@ function start() {
   sched.add('kexp-move', async () => {
     try { open(); await moveOld(); } catch (e) { state.moving = false; state.error = 'KEXP: moving history to kexp.db: ' + e.message; throw e; }
     // the history is where it belongs: the rest can start
-    sched.add('kexp-new', async () => { try { countPlaysOnce(); await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
+    sched.add('kexp-new', async () => { try { countPlaysOnce().catch(() => {}); await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
       { label: 'KEXP: new plays', every: EVERY, first: 0 });
     sched.add('kexp-backfill', backfillJob, { label: 'KEXP: filling in the past', heavy: true, quiet: true, every: STEP, first: STEP });
     sched.add('kexp-fts', ftsStep, { label: 'KEXP: search index', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_FTS_DELAY || 90e3, retry: 60e3 });
     sched.add('kexp-monthly', buildMonthlyStep, { label: 'KEXP: plays per month', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_MONTHLY_DELAY || 75e3, retry: 60e3 });
     sched.add('kexp-lists', warmLists, { label: 'KEXP: Top and Winners lists, made ahead', heavy: true, quiet: true, every: 5 * 60e3, first: +process.env.KEXP_LISTS_DELAY || 45e3, retry: 5 * 60e3 });
+    sched.add('kexp-count', () => countPlaysOnce(), { label: 'KEXP: counting the plays, once', heavy: true, quiet: true, every: 3600e3, first: 5 * 60e3, retry: 30 * 60e3 });
     sched.add('kexp-songs', buildSongsStep, { label: 'KEXP: song summary', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_SONGS_DELAY || 100e3, retry: 60e3 });
     sched.add('kexp-artists', buildArtistsStep, { label: 'KEXP: artist summary', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_ARTISTS_DELAY || 60e3, retry: 60e3 });
     return { done: true };
@@ -755,4 +769,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

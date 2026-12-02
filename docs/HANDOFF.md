@@ -245,3 +245,17 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (copyrighted); its word counts are fine. Ignore the repo's credentials.dict.
 - **kelvingakuo/fycharts** (Spotify Charts Top 200 / Viral 50): dead since April 2021 (Cloudflare on
   spotifycharts.com; the site is now charts.spotify.com behind a login). Not usable as is.
+
+## 2026-12-02: the lock-up after 0.11 (fixed in 0.12.1)
+- Cause: 0.11.1's first KEXP play count ran inside a write lock on the background process's main thread. On the NAS
+  (kexp.db 1.2 GB + 970 MB write-ahead log) it took minutes: every KEXP/station write failed "database is locked",
+  the watchdog killed the background process after 90 s, and the restart counted again, keeping the disk busy so the
+  pages timed out. Also: the station counts held stations.db's lock while grouping; EPIPE crash on restart.
+- Fixes: count on the slow reader with no lock (plays up to the highest id; newer ones added in a short write);
+  station counts the same way (trigger first, base id, count, short add); `db-tidy` job folds and truncates the
+  write-ahead logs every 3 h (journal_size_limit 64 MB in sqlite-tune); artist warm-up moved to the background
+  process; ABC responses up to 16 MB.
+- Lesson: on this NAS (1.75 GB RAM, slow disk) no COUNT/GROUP BY over a big table inside a write transaction or on a
+  process's main thread, ever.
+- The user asked about nugs.net: no public API; unofficial downloaders use a paid login (out under the Downloads rule).
+  Live Music Archive (archive.org) is the free alternative, already in the backlog.
