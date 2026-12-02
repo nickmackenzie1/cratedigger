@@ -259,3 +259,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   process's main thread, ever.
 - The user asked about nugs.net: no public API; unofficial downloaders use a paid login (out under the Downloads rule).
   Live Music Archive (archive.org) is the free alternative, already in the backlog.
+- **nugs.net with your own login (user, 2026-12-02: "if i have login, i should be able to download from nugs"):**
+  backlog. Only what nugs itself lets your account download (shows you bought, offered as downloads on the site),
+  fetched with your login and kept on the NAS. Not ripping the subscription streams: that's what the Downloads rule
+  leaves out for Deezer and Tidal. Needs a look at how nugs serves account downloads before building.
