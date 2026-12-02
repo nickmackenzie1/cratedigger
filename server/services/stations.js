@@ -108,7 +108,7 @@ function addToSongs(rows) {
     ON CONFLICT(k, station, month) DO UPDATE SET plays = plays + excluded.plays`);
   for (const x of m.values()) up.run(x.k, x.station, x.month, x.artist, x.song, x.plays);
 }
-const SONGS_CHUNK = +process.env.STATIONS_SONGS_CHUNK || 5000;
+let SONGS_CHUNK = +process.env.STATIONS_SONGS_CHUNK || 1000;   // shrinks on a slow disk, like KEXP's
 function songsStep() {
   const s = songsState(), d = open();
   if (meta('songs_keyv') !== SK.V) {
@@ -124,7 +124,9 @@ function songsStep() {
     meta('songs_cursor', last); if (done) meta('songs_done', '1');
     d.exec('COMMIT'); s.cursor = last; s.done = done;
   } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
-  return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.STATIONS_SONGS_GAP || 1000, (Date.now() - t0) * 4) };
+  const took = Date.now() - t0;
+  if (!process.env.STATIONS_SONGS_CHUNK) SONGS_CHUNK = took > 2000 ? Math.max(100, SONGS_CHUNK >> 1) : took < 400 ? Math.min(5000, SONGS_CHUNK * 2) : SONGS_CHUNK;
+  return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.STATIONS_SONGS_GAP || 1000, took * 4) };
 }
 // the plays per station, counted once (2026-12-02: no long lock). A short write starts the trigger and notes the
 // highest id so far; the plays up to it are counted on a thread of its own with no lock (they can't change), and a

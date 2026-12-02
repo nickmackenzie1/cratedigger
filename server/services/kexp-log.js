@@ -178,7 +178,8 @@ function addToSongs(rows) {
       last_at = MAX(last_at, excluded.last_at)`);
   for (const [k, x] of m) up.run(k, x.artist, x.song, x.plays, x.first, x.last);
 }
-const SCHUNK = +process.env.KEXP_SONGS_CHUNK || 5000;
+// steps shrink on a slow disk (2026-12-02: 5000 plays took 22.8 s on the NAS, holding the background process up)
+let SCHUNK = +process.env.KEXP_SONGS_CHUNK || 1000;
 function buildSongsStep() {
   if (movePending()) return { again: 30e3 };
   const s = songsState(), d = open();
@@ -196,6 +197,7 @@ function buildSongsStep() {
     d.exec('COMMIT'); s.cursor = last; s.done = done;
   } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
   const took = Date.now() - t0; slowNote('song summary step', took);
+  if (!process.env.KEXP_SONGS_CHUNK) SCHUNK = took > 2000 ? Math.max(100, SCHUNK >> 1) : took < 400 ? Math.min(5000, SCHUNK * 2) : SCHUNK;
   return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.KEXP_SONGS_GAP || 1000, took * 4) };
 }
 // ---- kexp_monthly: plays per artist per month (2026-11-17), for Winners, the yearly Top artists and the year-by-year
