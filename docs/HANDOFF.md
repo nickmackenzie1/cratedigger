@@ -263,3 +263,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   backlog. Only what nugs itself lets your account download (shows you bought, offered as downloads on the site),
   fetched with your login and kept on the NAS. Not ripping the subscription streams: that's what the Downloads rule
   leaves out for Deezer and Tidal. Needs a look at how nugs serves account downloads before building.
+
+## 2026-12-02 morning: the NAS stopped answering (0.12.3)
+- The user couldn't reach the NAS at all the morning after 0.12.1. Likely: the first full segue pass (2–6 am) pulled
+  every repeated run into the background process and sorted in RAM (temp_store=MEMORY everywhere) on a 1.75 GB NAS.
+  Not proven (no logs from inside the outage).
+- Fixes: segue full pass is pure SQL on a worker with a temp table on disk; temp_store=FILE for every connection;
+  container `mem_limit` 900m (MEM_LIMIT in .env) so only Stereo restarts if it runs out; background process heap
+  capped at 384 MB (JOBS_MAX_MB).

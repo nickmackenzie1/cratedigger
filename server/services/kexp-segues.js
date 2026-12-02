@@ -71,28 +71,31 @@ function occSql(n) {
     SELECT * FROM c WHERE id IN (SELECT id FROM c GROUP BY id HAVING COUNT(*) >= 2)`;
 }
 const songsAt = (r, n) => Array.from({ length: n + 1 }, (_, i) => n - i).map(i => ({ artist: r['a' + i], song: r['s' + i] }));
-async function fullPass() {
+// 2026-12-02: the first version pulled every repeated run into the background process's memory and sorted in RAM
+// (temp_store=MEMORY); on the NAS (1.75 GB) the first night's pass used so much memory the whole NAS stopped
+// answering. Now it's all SQL on a thread of its own: the linked runs go to a temporary table on disk, the repeated ones
+// are copied across, and nothing large ever comes into JavaScript.
+function fullPass() {
   const upto = Math.floor(Date.now() / 1000) - SETTLE, d = K.open(); tables(d);
-  const seg = new Map(), occ = [];
+  const sql = ['PRAGMA temp_store = FILE', 'PRAGMA cache_size = -8192', 'BEGIN', 'DELETE FROM kexp_seg', 'DELETE FROM kexp_seg_occ'];
   for (const n of LEN) {
-    const rows = await K.slowQuery(occSql(n), [upto]);
-    for (const r of rows) {
-      const songs = songsAt(r, n), x = seg.get(r.id);
-      // the names shown: the first spelling alphabetically, as before (MIN)
-      if (!x) seg.set(r.id, { len: n + 1, songs }); else x.songs = x.songs.map((s, i) => ({ artist: s.artist < songs[i].artist ? s.artist : songs[i].artist, song: s.song < songs[i].song ? s.song : songs[i].song }));
-      occ.push([r.id, r.at, r.last, r.show ?? null, r.hosts ?? null, r.program ?? null]);
-    }
+    const pos = Array.from({ length: n }, (_, i) => n - i);
+    const names = pos.map(i => `json_object('artist', MIN(a${i}), 'song', MIN(s${i}))`).concat(`json_object('artist', MIN(a0), 'song', MIN(s0))`).join(', ');
+    sql.push('DROP TABLE IF EXISTS temp.seg_c',
+      `CREATE TEMP TABLE seg_c AS ${occSql(n).replace('p.airdate <= ?', 'p.airdate <= ' + upto).replace(/\n\s*SELECT \* FROM c WHERE id IN \(SELECT id FROM c GROUP BY id HAVING COUNT\(\*\) >= 2\)\s*$/, ' SELECT * FROM c')}`,
+      'CREATE INDEX temp.seg_c_id ON seg_c(id)',
+      `INSERT INTO kexp_seg (id, len, songs) SELECT id, ${n + 1}, json_array(${names}) FROM seg_c GROUP BY id HAVING COUNT(*) >= 2`,
+      'INSERT OR IGNORE INTO kexp_seg_occ (id, at, last, show, hosts, program) SELECT c.id, c.at, c.last, c.show, c.hosts, c.program FROM seg_c c JOIN kexp_seg s ON s.id = c.id',
+      'DROP TABLE temp.seg_c');
   }
-  d.exec('BEGIN');
-  try {
-    d.exec('DELETE FROM kexp_seg; DELETE FROM kexp_seg_occ');
-    const a = d.prepare('INSERT INTO kexp_seg (id, len, songs) VALUES (?, ?, ?)'), b = d.prepare('INSERT OR IGNORE INTO kexp_seg_occ (id, at, last, show, hosts, program) VALUES (?, ?, ?, ?, ?, ?)');
-    for (const [id, x] of seg) a.run(id, x.len, JSON.stringify(x.songs));
-    for (const o of occ) b.run(...o);
-    meta('seg_upto', upto); meta('seg_full', Date.now());
-    d.exec('COMMIT');
-  } catch (e) { d.exec('ROLLBACK'); throw e; }
-  return { runs: seg.size, times: occ.length };
+  sql.push(`INSERT OR REPLACE INTO kexp_meta (k, v) VALUES ('seg_upto', '${upto}'), ('seg_full', '${Date.now()}')`, 'COMMIT');
+  const { Worker } = require('worker_threads');
+  return new Promise((ok, no) => {
+    const w = new Worker(require('path').join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file: K.FILE, sql } });
+    w.once('message', m => { w.terminate(); if (m.error) return no(new Error(m.error));
+      const c = d.prepare('SELECT (SELECT COUNT(*) FROM kexp_seg) AS runs, (SELECT COUNT(*) FROM kexp_seg_occ) AS times').get(); ok(c); });
+    w.once('error', e => { w.terminate(); no(e); });
+  });
 }
 // the nightly step: runs ending in the plays that arrived since the last time
 const PLAY = `SELECT p.airdate AS at, p.artist, p.song, p.show_id AS show, sh.hosts, sh.program FROM kexp_plays p LEFT JOIN kexp_shows sh ON sh.id = p.show_id
