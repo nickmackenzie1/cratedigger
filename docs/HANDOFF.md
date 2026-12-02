@@ -199,3 +199,14 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   backups/ weekly (2 kept); deploy.sh waits up to 5 minutes for a new version (90 s rolled good updates back).
   Next (the plan agreed with the user): a separate jobs process, one writer per database, a song key column on
   plays, running totals, and a job log file.
+
+## 2026-12-01: background work in its own process (stage 1 of "do 1 and 2")
+- `server/jobs.js`, started and watched by music.js (`lib/jobs-link.js`): heartbeat every 5 s, restarted after 90 s of
+  silence or a crash. Every scheduler job runs there except `{ api: true }` ones (Downloads, artist warm-up, Radar scans).
+- Imports, rebuilds and "run it now" (`archive/run`, `trends/build`, `charts/import`, `kexp-segues/build`,
+  `pitchfork/import`, `discogs/sync`, `records/build`) are passed to it, so each database has one writer.
+- Small in-memory state the pages show (KEXP backfill progress, CFRC live title) is copied across every second
+  (`share()`); Radar's data cache is cleared across with `emit('radar-bust')`.
+- Job log: `DATA_DIR/logs/jobs.log` (1 MB, one old copy), shown on the Job log page.
+- KEXP's play count is now a running total in `kexp_meta.plays_n` (counted once, then added to as plays are saved).
+- `MUSIC_JOBS=inline` puts everything back in one music process.

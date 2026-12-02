@@ -108,7 +108,7 @@ sched.add('radar-scan', async () => {
   const started = Date.now() - s.lastScan >= SCAN_EVERY ? scan() : s.lastScan && Date.now() - s.lastDigest >= DIGEST_EVERY ? digestNow() : false;
   if (!started) return { note: 'nothing due' };
   await jobDone; return { note: job ? null : 'done' };
-}, { label: 'Music Radar: scans and the weekly digest', heavy: true, quiet: true, every: 10 * 60e3 });
+}, { api: true, label: 'Music Radar: scans and the weekly digest', heavy: true, quiet: true, every: 10 * 60e3 });   // api: its progress shows on the Radar page; the scan itself runs on a thread
 
 // Koito's address for a "Your listening" link (the address only; its token stays on the NAS)
 function koitoLink() {
@@ -141,10 +141,14 @@ async function raw(name, offset = 0, limit = 50) {
 // feedback), or 15 minutes at most (2026-11-18: it was 60 s, so browsing the music pages rebuilt it every minute).
 let dataMemo = { at: 0, v: null, p: null };
 let dataGen = 0;   // a rebuild that started before a change doesn't get kept after it
-function bust() { dataGen++; dataMemo = { at: 0, v: null, p: null }; }
+function bust() { dataGen++; dataMemo = { at: 0, v: null, p: null }; link.emit('radar-bust'); }
 // soften(): something changed in the background (a listen, hometowns or similar artists arriving). The page keeps the
 // copy it has and the NAS works out the new one quietly, so nobody waits for it (2026-11-24). bust() is for your own changes.
-function soften() { dataMemo.at = 0; }
+function soften() { dataMemo.at = 0; link.emit('radar-soften'); }
+// changes made by the background work process (lib/jobs-link.js) reach the pages' copy here
+const link = require('../lib/jobs-link');
+link.on('radar-bust', () => { dataGen++; dataMemo = { at: 0, v: null, p: null }; });
+link.on('radar-soften', () => { dataMemo.at = 0; });
 const DATA_KEEP = +process.env.RADAR_DATA_KEEP_MS || 15 * 60e3;
 async function data() {
   if (dataMemo.v && Date.now() - dataMemo.at < DATA_KEEP) return dataMemo.v;
@@ -210,7 +214,7 @@ async function releases() { return (await exLib()).releases(); }
 // getting music (services/getmusic.js): picks up after a restart; new singles from artists you follow (only when that's
 // switched on in Downloads), better copies for songs that came from YouTube or SoundCloud, and keeping yt-dlp current
 {
-  const G = require('./getmusic'); G.resume();
+  const G = require('./getmusic'); if (sched.ROLE !== 'jobs') G.resume();   // Downloads belong to the music process
   if (!process.env.CI) {
     sched.add('get-singles', async () => {
       if (!G.settingsOn || !G.settingsOn()) return undefined;
@@ -218,11 +222,11 @@ async function releases() { return (await exLib()).releases(); }
       const follows = new Set((store.getKv('follows', []) || []).map(f => f.key));
       const n = G.newSingles(((await releases()).thisWeek || []).filter(r => follows.has(X.norm(r.artist)) && r.date <= new Date().toISOString().slice(0, 10)));
       return n ? { note: `Getting ${n} new single${n === 1 ? '' : 's'} from artists you follow` } : undefined;
-    }, { label: 'Downloads: new singles from artists you follow', quiet: true, every: 12 * 3600e3, first: 20 * 60e3, retry: 3600e3 });
+    }, { api: true, label: 'Downloads: new singles from artists you follow', quiet: true, every: 12 * 3600e3, first: 20 * 60e3, retry: 3600e3 });
     sched.add('get-better', async () => { const n = G.upgradeSome(); return n ? { note: `Looking for better copies of ${n} songs` } : undefined; },
-      { label: 'Downloads: better copies of songs from YouTube or SoundCloud', quiet: true, every: 24 * 3600e3, first: 40 * 60e3, retry: 3600e3 });
+      { api: true, label: 'Downloads: better copies of songs from YouTube or SoundCloud', quiet: true, every: 24 * 3600e3, first: 40 * 60e3, retry: 3600e3 });
     sched.add('ytdlp-update', async () => (await G.updateYtdlp()) ? { note: 'yt-dlp brought up to date' } : undefined,
-      { label: 'Downloads: keep yt-dlp up to date', quiet: true, every: 7 * 86400e3, first: 90 * 60e3, retry: 6 * 3600e3 });
+      { api: true, label: 'Downloads: keep yt-dlp up to date', quiet: true, every: 7 * 86400e3, first: 90 * 60e3, retry: 6 * 3600e3 });
   }
 }
 async function mix({ week, again } = {}) {
@@ -426,7 +430,7 @@ if (!process.env.CI && process.env.ARTIST_WARM !== '0') {
       for (const r of S.pagesToRefresh(55 * 60e3, 40)) { if (r.name) { await artist(r.name, { fresh: true }).catch(() => {}); await new Promise(f => setTimeout(f, 3000).unref()); } }
     } catch (e) { console.error('artist warm', e.message); }
   };
-  sched.add('artist-warm', warm, { label: 'Artist pages: keeping recent ones fresh', heavy: true, quiet: true, every: 3600e3, first: 120e3 });
+  sched.add('artist-warm', warm, { api: true, label: 'Artist pages: keeping recent ones fresh', heavy: true, quiet: true, every: 3600e3, first: 120e3 });
 }
 // ListenBrainz similar artists for the ones you like (For you's links), a few a second, every 6 hours
 if (!process.env.CI && process.env.RADAR_LB_SIMILAR !== '0') {

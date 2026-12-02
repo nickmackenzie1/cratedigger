@@ -26,9 +26,18 @@ const jobs = new Map();
 let lastUse = 0, heavyNow = null, timer = null;
 // which process this is (each has its own scheduler and its own saved choices)
 const ROLE = process.env.CADENCE_PROC || (/music\.js$/.test((require.main && require.main.filename) || '') ? 'music' : 'app');
+// Since 2026-12-01 the music side is two processes (user: "do 1 and 2"): 'music' answers the pages and 'jobs' does the
+// background work, so a slow job can't hold a page up. Each job is registered in only one of them: the 'jobs' process
+// takes every job except those marked { api: true } (Downloads' and the artist-page warm-up, whose progress and caches
+// live with the pages), which stay in 'music'. MUSIC_JOBS=inline (or a single music process with no jobs process) runs
+// them all in 'music', as before.
+const SPLIT = (ROLE === 'music' || ROLE === 'jobs') && process.env.MUSIC_JOBS !== 'inline';
+const mine = o => !SPLIT || (ROLE === 'music' ? !!o.api : !o.api);
 const PREFS = () => require('path').join(process.env.DATA_DIR || '/data', `jobs-${ROLE}.json`);
+// the jobs process starts from the music side's saved choices (paused jobs, changed timings) the first time
+const PREFS_FALLBACK = () => require('path').join(process.env.DATA_DIR || '/data', 'jobs-music.json');
 let prefs = null;
-const loadPrefs = () => { if (!prefs) { try { prefs = JSON.parse(require('fs').readFileSync(PREFS(), 'utf8')); } catch { prefs = {}; } prefs.paused = prefs.paused || []; prefs.every = prefs.every || {}; } return prefs; };
+const loadPrefs = () => { if (!prefs) { try { prefs = JSON.parse(require('fs').readFileSync(PREFS(), 'utf8')); } catch { try { prefs = ROLE === 'jobs' ? JSON.parse(require('fs').readFileSync(PREFS_FALLBACK(), 'utf8')) : {}; } catch { prefs = {}; } } prefs.paused = prefs.paused || []; prefs.every = prefs.every || {}; } return prefs; };
 const savePrefs = () => { try { require('fs').writeFileSync(PREFS(), JSON.stringify(prefs, null, 1)); } catch (e) { console.error('jobs: could not save choices:', e.message); } };
 
 const touch = () => { lastUse = Date.now(); };
@@ -37,6 +46,7 @@ const ms = (v, d) => { const x = typeof v === 'function' ? v() : v; return Numbe
 const inHours = ([from, to], h = new Date().getHours()) => from <= to ? h >= from && h < to : h >= from || h < to;
 
 function add(name, fn, o = {}) {
+  if (!mine(o)) return;
   const j = { name, label: o.label || name, fn, every: o.every ?? 3600e3, retry: o.retry, heavy: !!o.heavy, quiet: !!o.quiet, hours: o.hours || null,
     next: Date.now() + ms(o.first ?? o.every, 3600e3), running: false, waiting: null, runs: 0, fails: 0, last: null, stopped: false,
     base: o.every ?? 3600e3, paused: false, force: false, history: [] };
@@ -67,11 +77,11 @@ function run(j) {
   const t0 = Date.now();
   let p; try { p = Promise.resolve(j.fn()); } catch (e) { p = Promise.reject(e); }
   p.then(r => {
-    j.runs++; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j);
+    j.runs++; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
     if (r && r.done) { j.stopped = true; j.finished = Date.now(); }
     j.next = Date.now() + (r && r.again != null ? ms(r.again, 0) : ms(j.every, 3600e3));
   }, e => {
-    j.runs++; j.fails++; j.last = { at: t0, ms: Date.now() - t0, ok: false, error: String(e && e.message || e).slice(0, 300) }; keep(j);
+    j.runs++; j.fails++; j.last = { at: t0, ms: Date.now() - t0, ok: false, error: String(e && e.message || e).slice(0, 300) }; keep(j); logRun(j);
     j.next = Date.now() + ms(j.retry ?? j.every, 60e3);
     console.error(`job ${j.label}: ${j.last.error}`);
     if (j.fails % 5 === 1) try { require('./problems').record('error', `Background job "${j.label}" failed: ${j.last.error}`, { stack: e && e.stack }); } catch {}
@@ -81,6 +91,31 @@ function run(j) {
     const wait = Math.max(0, Math.min(j.next - Date.now(), TICK));
     if (wait < TICK) setTimeout(tick, wait).unref(); else setImmediate(tick);
   });
+}
+
+// The job log (2026-12-01): a plain file, DATA_DIR/logs/jobs.log, one line per run worth noting (anything that took a
+// second or more, said something, or failed), from every process, 1 MB then rolled over (one old copy kept). Jobs that
+// run in small steps every second would fill it, so the same job saying the same thing within 10 minutes is one line.
+const LOG_MAX = 1024 * 1024, logLast = new Map();
+const LOG_FILE = () => require('path').join(process.env.DATA_DIR || '/data', 'logs', 'jobs.log');
+function logRun(j) {
+  try {
+    const L = j.last; if (L.ok && L.ms < 1000 && !L.note) return;
+    const what = L.ok ? (L.note || 'done') : 'failed: ' + L.error, prev = logLast.get(j.name);
+    if (L.ok && prev && prev.what === what && L.at - prev.at < 10 * 60e3) { prev.n++; return; }
+    const fs = require('fs'), f = LOG_FILE();
+    fs.mkdirSync(require('path').dirname(f), { recursive: true });
+    try { if (fs.statSync(f).size > LOG_MAX) fs.renameSync(f, f + '.1'); } catch {}
+    const extra = prev && prev.n ? { also: prev.n } : {};
+    fs.appendFileSync(f, JSON.stringify({ at: new Date(L.at).toISOString(), where: ROLE, job: j.name, label: j.label, ok: L.ok, ms: L.ms, what: String(what).slice(0, 300), ...extra }) + '\n');
+    logLast.set(j.name, { what, at: L.at, n: 0 });
+  } catch { /* never let logging break a job */ }
+}
+// the newest lines first (both files), for the Job log page
+function readLog(limit = 300) {
+  const fs = require('fs'), f = LOG_FILE(), out = [];
+  for (const file of [f, f + '.1']) { let t = ''; try { t = fs.readFileSync(file, 'utf8'); } catch { continue; } const ls = t.trim().split('\n'); for (let i = ls.length - 1; i >= 0 && out.length < limit; i--) { try { out.push(JSON.parse(ls[i])); } catch {} } if (out.length >= limit) break; }
+  return out;
 }
 
 // the last few runs, for the Background work page. Jobs that run every second in small steps (backfills, indexes)
@@ -117,4 +152,4 @@ function control(name, { action, every } = {}, where = 'app') {
   return item(j, where);
 }
 
-module.exports = { add, stop, soon, touch, inUse, list, control, _tick: tick, QUIET_MS };
+module.exports = { ROLE, SPLIT, mine, readLog, add, stop, soon, touch, inUse, list, control, _tick: tick, QUIET_MS };

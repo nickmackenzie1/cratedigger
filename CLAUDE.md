@@ -32,6 +32,9 @@ one belongs in both repos; keep the two copies the same unless a change is music
   `Cadence.registerPlugin({id, name, setup(api)})`. Themes: `CadenceThemes.register({...})`.
 - `server.js` + `server/`: Node 22, no npm dependencies. Storage is `node:sqlite`. The music side (Radar, Radio, KEXP,
   Downloads) runs in its own process (`server/music.js`, proxied by `server/lib/music-proxy.js`).
+  Its background work (collectors, imports, rebuilds) runs in a third process, `server/jobs.js`, started and watched by
+  music.js through `server/lib/jobs-link.js`; jobs marked `{ api: true }` (Downloads, artist warm-up, Radar scans) stay
+  in music.js. Each run worth noting goes to `DATA_DIR/logs/jobs.log` (the Job log page).
 - `public/sw.js`: offline app shell. It never caches `/api/*`, login, or audio/video.
 - Outbound fetches go through `safeFetch` (public hosts only); addresses the user types for services on their own
   network (slskd, SABnzbd, NZBGet) are fetched directly.

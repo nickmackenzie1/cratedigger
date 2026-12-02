@@ -32,8 +32,7 @@ test('CFRC: each track logged once as it starts, shows kept apart, history alway
   const plays = async () => (await (await fetch(B + '/api/radio/history?id=cfrc')).json());
   await expect.poll(async () => (await plays()).plays.map(p => p.raw), { timeout: 10000 }).toEqual(['The Tragically Hip - Bobcaygeon', 'Alvvays - Belinda Says']);
   const h = await plays(); expect(h.follow).toBe(true); expect(h.plays[0]).toMatchObject({ artist: 'The Tragically Hip', song: 'Bobcaygeon' });
-  const live = await (await fetch(B + '/api/radio/live')).json();
-  expect(live[0]).toMatchObject({ id: 'cfrc', connected: true, show: 'CFRC 101.9fm - Frisson Radio (Syndicated)', now: { song: 'Bobcaygeon' } });
+  await expect.poll(async () => (await (await fetch(B + "/api/radio/live")).json())[0], { timeout: 10000 }).toMatchObject({ id: 'cfrc', connected: true, show: 'CFRC 101.9fm - Frisson Radio (Syndicated)', now: { song: 'Bobcaygeon' } });
   expect((await (await fetch(B + '/api/radio/now?id=cfrc')).json())).toMatchObject({ song: 'Bobcaygeon' });
   // the feed drops: it comes back and carries on
   for (const c of clients) c.destroy(); clients = [];

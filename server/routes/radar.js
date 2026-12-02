@@ -44,12 +44,18 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
     catch (e) { return send(res, e.status === 401 || e.status === 403 ? 502 : 502, { error: /Discogs/.test(e.message) ? e.message : 'Discogs: ' + e.message }); }
   }
   if (p === '/api/radar/find' && req.method === 'GET') return send(res, 200, await radar.find(url.searchParams.get('q')));   // artist suggestions as you type
-  if (p === '/api/radar/jobs' && req.method === 'GET') return send(res, 200, require('../lib/scheduler').list('music'));
+  // the music side's jobs: those of the music process and of the background work process (lib/jobs-link.js); ?here=1
+  // is the music process asking the background work process for its own
+  const here = url.searchParams.get('here') === '1';
+  if (p === '/api/radar/jobs' && req.method === 'GET') return send(res, 200, here ? require('../lib/scheduler').list('music') : await require('../lib/jobs-link').jobsList());
+  if (p === '/api/radar/jobs/log' && req.method === 'GET') return send(res, 200, require('../lib/scheduler').readLog(Math.min(1000, Math.max(1, +url.searchParams.get('limit') || 300))));
   if (p.startsWith('/api/radar/jobs/')) {
     const m = /^\/api\/radar\/jobs\/([\w.:-]{1,60})$/.exec(p);
     if (m && req.method === 'POST') { let b = {}; try { b = JSON.parse(await readBody(req, 4096) || '{}'); } catch {}
-      try { const r = require('../lib/scheduler').control(m[1], b, 'music'); return r ? send(res, 200, r) : send(res, 404, { error: 'No such job' }); }
-      catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); } }
+      try {
+        if (here) { const r = require('../lib/scheduler').control(m[1], b, 'music'); return r ? send(res, 200, r) : send(res, 404, { error: 'No such job' }); }
+        const r = await require('../lib/jobs-link').control(m[1], b); return send(res, r.status, r.body);
+      } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); } }
   }
   if (p === '/api/radar/status' && req.method === 'GET') return send(res, 200, radar.status());
   if (p === '/api/radar/settings' && req.method === 'POST') { const b = await body(); radar.settings({ on: !!b.on }); return send(res, 200, radar.status()); }

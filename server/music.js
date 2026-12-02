@@ -20,6 +20,8 @@ require('./services/charts');                         // Billboard Hot 100 and 2
 require('./services/trends');                          // trend lists, worked out weekly
 require('./services/records');                        // Your records: its background jobs
 const routes = [require('./routes/radar'), require('./routes/radio')];
+const link = require('./lib/jobs-link');   // the background work process (server/jobs.js): started here, watched here
+link.start();
 
 const busy = new Map(); let seq = 0, tick = Date.now();
 setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now(); if (lag >= 3000) { const m = `music side stuck for ${(lag / 1000).toFixed(1)}s${busy.size ? ' while serving ' + [...new Set(busy.values())].slice(0, 5).join(', ') : ''}${(() => { try { const r = require('./lib/scheduler').list().filter(j => j.state === 'running').map(j => j.label || j.id); return r.length ? ' (running: ' + r.join('; ') + ')' : busy.size ? '' : ' (background work)'; } catch { return ''; } })()}`; console.log('! ' + m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
@@ -29,12 +31,13 @@ const server = http.createServer(async (req, res) => {
   if (process.env.MUSIC_TEST_HANG === '1' && req.url === '/api/radio/test-hang') { const end = Date.now() + 60000; while (Date.now() < end) {} return; }
   if (!KEY || req.headers['x-cadence-music'] !== KEY) { res.writeHead(403); return res.end(); }
   const id = ++seq, t = Date.now(), url = new URL(req.url, 'http://x'), p = url.pathname.replace(/^.*?\/api\//, '/api/');
-  busy.set(id, p); if (req.headers['x-cadence-active'] || /\/stream$/.test(p)) require('./lib/scheduler').touch();   // you, not an open tab's automatic checks (see auth.js)
+  busy.set(id, p); if (req.headers['x-cadence-active'] || /\/stream$/.test(p)) { require('./lib/scheduler').touch(); link.touch(); }   // you, not an open tab's automatic checks (see auth.js)
   res.on('close', () => {
     busy.delete(id); const ms = Date.now() - t;
     if (ms > 2000 && !/\/stream$/.test(p)) { console.log(`slow: ${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`); problems.record('slow', `${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`, { path: p, ms }); }
   });
   try {
+    if (link.forJobs(req, p)) return await link.proxy(req, res, p + url.search);   // imports, rebuilds, "run it now": the background work process
     for (const route of routes) if (await route(req, res, { url, p, leaf: p }) !== NEXT) return;
     send(res, 404, { error: 'Not found' });
   } catch (e) {

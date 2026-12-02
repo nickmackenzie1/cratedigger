@@ -24,7 +24,7 @@ const BACK_DAYS = BD == null || BD === '' || /^all$/i.test(BD) ? Infinity : +BD;
 const PAGE = 200, BPAGE = Math.max(50, Math.min(1000, +process.env.KEXP_BACKFILL_PAGE || 1000));
 
 const FTS_COVERS = r => `((SELECT v FROM kexp_meta WHERE k = 'fts_done') = '1' OR ${r}.id <= CAST(COALESCE((SELECT v FROM kexp_meta WHERE k = 'fts_cursor'), '0') AS INTEGER))`;
-let db = null, state = { running: false, error: null, lastCheck: 0, backfill: 'waiting' };
+let db = null; const state = require('../lib/jobs-link').share('kexp', { running: false, error: null, lastCheck: 0, backfill: 'waiting' });
 function open() {
   if (db) return db;
   const { DatabaseSync } = require('node:sqlite');
@@ -78,7 +78,7 @@ function open() {
 // quiet night: the data/kexp-moved marker tells storage.js reclaim() to drop them and compact the file between 2 and
 // 5 am. Nothing else writes KEXP history until the move is done (so the artist summary's cursor stays right).
 const MARKER = path.join(DATA_DIR, 'kexp-moved');
-const MOVE = { pending: false, total: 0, moved: 0, checked: false };
+const MOVE = require('../lib/jobs-link').share('kexp-move', { pending: false, total: 0, moved: 0, checked: false });
 function movePending() {
   if (MOVE.checked) return MOVE.pending;
   MOVE.checked = true;
@@ -101,7 +101,7 @@ function moveOld() {
       if (m.moved != null) MOVE.moved = m.moved;
       if (m.slow) slowNote('move to kexp.db (in the background)', m.slow);
       if (m.done) {
-        finished = true; MOVE.pending = false; state.moving = false; countCache = { at: 0, n: 0, shows: 0 }; ART.ready = false;
+        finished = true; MOVE.pending = false; state.moving = false; countCache = { at: 0, n: 0, shows: 0 }; ART.ready = false; try { open().prepare("DELETE FROM kexp_meta WHERE k = 'plays_n'").run(); } catch {}
         console.log(`KEXP: history moved to kexp.db (${MOVE.moved.toLocaleString('en-CA')} plays); cadence.db drops its old copy on a quiet night`);
         resolve();
       }
@@ -117,7 +117,7 @@ function moveOld() {
 // and kept up to date as plays are saved: save() adds a play only if the builder has already passed its id, so
 // nothing is counted twice while it builds.
 const AKEY = a => String(a || '').trim().toLowerCase();
-const ART = { cursor: null, done: false, ready: false };
+const ART = require('../lib/jobs-link').share('kexp-art', { cursor: null, done: false, ready: false });
 function artistsState() { if (!ART.ready) { ART.cursor = +(meta('artists_cursor') || 0); ART.done = meta('artists_done') === '1'; ART.ready = true; } return ART; }
 const artistsCover = id => { const a = artistsState(); return a.done || id <= a.cursor; };
 function addToArtists(rows) {
@@ -153,7 +153,7 @@ function buildArtistsStep() {
 }
 // ---- kexp_monthly: plays per artist per month (2026-11-17), for Winners, the yearly Top artists and the year-by-year
 // race. Built like kexp_artists (its own cursor), kept current by save() for plays the builder has passed.
-const MON = { cursor: null, done: false, ready: false };
+const MON = require('../lib/jobs-link').share('kexp-mon', { cursor: null, done: false, ready: false });
 function monthlyState() { if (!MON.ready) { MON.cursor = +(meta('monthly_cursor') || 0); MON.done = meta('monthly_done') === '1'; MON.ready = true; } return MON; }
 const monthlyCover = id => { const m = monthlyState(); return m.done || id <= m.cursor; };
 const monthOf = sec => { const d = new Date(sec * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -291,10 +291,20 @@ function save(plays) {
     for (const p of plays) { const r = row(p); if (r && ins.run(...r).changes) { n++; if (artistsCover(r[0])) added.push({ artist: r[2], airdate: r[1], rotation: r[7] }); if (monthlyCover(r[0])) addedM.push({ artist: r[2], airdate: r[1] }); } }
     if (added.length) addToArtists(added);
     if (addedM.length) addToMonthly(addedM);
+    if (n) d.prepare("UPDATE kexp_meta SET v = CAST(v AS INTEGER) + ? WHERE k = 'plays_n'").run(n);   // the running total
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   if (countCache.at) countCache.n += n;   // keep the kept count right without recounting
   return n;
+}
+// How many plays are kept, as a running total in kexp_meta (2026-12-01): counted once (in the background work process,
+// the only one adding plays), then added to by save() in the same transaction as the plays, so every process reads the
+// same number without counting a 1 GB table again.
+function playsKept() { try { const v = meta('plays_n'); return v == null ? null : +v; } catch { return null; } }
+function countPlaysOnce() {
+  if (playsKept() != null) return;
+  const d = open(); d.exec('BEGIN IMMEDIATE');
+  try { meta('plays_n', d.prepare('SELECT COUNT(*) AS n FROM kexp_plays').get().n); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
 }
 // the backfill's save: 200 plays per transaction with a pause between, so a request never waits behind a whole page
 async function saveGently(plays, size = 200) {
@@ -386,6 +396,8 @@ async function status() {
   if (!ON) return { on: false };
   try {
     const d = open();
+    const kept = playsKept();
+    if (kept != null) countCache = { at: Date.now(), n: kept, busy: false };   // the running total: nothing to count
     if (!countCache.at) { try { const x = await rq1('SELECT COUNT(*) AS n FROM kexp_plays', []); countCache = { at: Date.now(), n: x.n, busy: false }; } catch (e) {} }   // the first time: wait for it (off the main thread)
     // the count is worked out on the reader thread; until then (and while it refreshes) the last known number shows
     if (Date.now() - countCache.at > 10 * 60e3 && !countCache.busy) {
@@ -421,7 +433,7 @@ function start() {
   sched.add('kexp-move', async () => {
     try { open(); await moveOld(); } catch (e) { state.moving = false; state.error = 'KEXP: moving history to kexp.db: ' + e.message; throw e; }
     // the history is where it belongs: the rest can start
-    sched.add('kexp-new', async () => { try { await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
+    sched.add('kexp-new', async () => { try { countPlaysOnce(); await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
       { label: 'KEXP: new plays', every: EVERY, first: 0 });
     sched.add('kexp-backfill', backfillJob, { label: 'KEXP: filling in the past', heavy: true, quiet: true, every: STEP, first: STEP });
     sched.add('kexp-fts', ftsStep, { label: 'KEXP: search index', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_FTS_DELAY || 90e3, retry: 60e3 });
@@ -682,7 +694,7 @@ async function tables() {
   const out = [];
   for (const { name } of list) {
     let count = null;
-    if (name === 'kexp_plays') { if (!countCache.at) try { countCache = { ...countCache, at: Date.now(), n: (await rq1('SELECT COUNT(*) AS n FROM kexp_plays', [])).n }; } catch {} count = countCache.n; }
+    if (name === 'kexp_plays') { const k = playsKept(); if (k != null) countCache = { ...countCache, at: Date.now(), n: k }; if (!countCache.at) try { countCache = { ...countCache, at: Date.now(), n: (await rq1('SELECT COUNT(*) AS n FROM kexp_plays', [])).n }; } catch {} count = countCache.n; }
     else count = d.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get().n;
     out.push({ name, count, bytes: name === 'kexp_plays' ? fileBytes() : null, file: 'kexp.db', columns: d.prepare(`PRAGMA table_info(${name})`).all().map(c => c.name) });
   }
