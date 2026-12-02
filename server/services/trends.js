@@ -51,14 +51,17 @@ async function build() {
     // on a thread of its own, keyed there; only songs the lists can use come back (2026-12-01)
     const charted = d.prepare("SELECT k FROM ch_songs WHERE chart = 'hot100'").all().map(r => r.k);
     const rows = await new Promise((ok, no) => { const { Worker } = require('worker_threads');
-      const w = new Worker(path.join(__dirname, '..', 'lib', 'kexp-songs-worker.js'), { workerData: { file: K().FILE, since: TWO_YEARS(), charted } });
+      const w = new Worker(path.join(__dirname, '..', 'lib', 'kexp-songs-worker.js'), { workerData: { file: K().FILE, since: TWO_YEARS(), charted, summary: K().songsReady() } });
       w.once('message', m => { w.terminate(); m.error ? no(new Error(m.error)) : ok(m.rows); }); w.once('error', no); });
     kexp = await fill(d, 'tr_kexp', rows, (c, r) => ({ ...c, plays: c.plays + r.plays, first: Math.min(c.first, r.first), last: Math.max(c.last, r.last), recent: c.recent + r.recent }),
       ['k', 'a', 's', 'plays', 'first', 'last', 'recent']);
   }
   try {
     const ST = require('./stations');
-    const rows = await readOnce(ST.FILE, `SELECT MIN(artist) AS a, MIN(song) AS s, COUNT(*) AS plays, COUNT(DISTINCT station) AS stations FROM st_plays
+    // the song summary (stations.js st_songs, by month) when it's built; otherwise two years of plays, grouped
+    const rows = ST.songsReady()
+      ? await readOnce(ST.FILE, `SELECT MIN(artist) AS a, MIN(song) AS s, SUM(plays) AS plays, COUNT(DISTINCT station) AS stations FROM st_songs WHERE month >= ? GROUP BY k`, [new Date(TWO_YEARS() * 1000).toISOString().slice(0, 7)])
+      : await readOnce(ST.FILE, `SELECT MIN(artist) AS a, MIN(song) AS s, COUNT(*) AS plays, COUNT(DISTINCT station) AS stations FROM st_plays
       WHERE at >= ? AND artist IS NOT NULL AND song IS NOT NULL GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE`, [TWO_YEARS()]);
     radio = await fill(d, 'tr_radio', rows, (c, r) => ({ ...c, plays: c.plays + r.plays, stations: Math.max(c.stations, r.stations) }), ['k', 'a', 's', 'plays', 'stations']);
   } catch (e) { if (!/no such table/.test(e.message)) throw e; }

@@ -42,6 +42,7 @@ function open() {
     CREATE INDEX IF NOT EXISTS kexp_artists_first ON kexp_artists(first_at);
     CREATE TABLE IF NOT EXISTS kexp_monthly (month TEXT NOT NULL, key TEXT NOT NULL, artist TEXT, plays INTEGER NOT NULL, PRIMARY KEY (month, key)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS kexp_kept (k TEXT PRIMARY KEY, at INTEGER NOT NULL, v TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS kexp_songs (k TEXT PRIMARY KEY, artist TEXT, song TEXT, plays INTEGER NOT NULL, first_at INTEGER, last_at INTEGER) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS kexp_shows (id INTEGER PRIMARY KEY, program TEXT, tags TEXT, hosts TEXT, start INTEGER, tagline TEXT, image TEXT);
     CREATE INDEX IF NOT EXISTS kexp_plays_show ON kexp_plays(show_id);`);
   // full-text search (2026-11-17): an FTS5 index over artist, song and album, filled in by ftsStep() in id order and
@@ -150,6 +151,52 @@ function buildArtistsStep() {
   } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
   const took = Date.now() - t0; slowNote('artist summary step', took);
   return a.done ? { done: true, note: 'artist summary ready' } : { again: Math.max(+process.env.KEXP_ARTISTS_GAP || 1000, took * 4) };
+}
+// ---- kexp_songs: one row per song, keyed with the shared song matcher (2026-12-01, "running totals instead of
+// re-counting"): plays, first and last play. Built like kexp_artists (its own cursor, songs_cursor / songs_done), kept
+// current by save(), and worked out again from the start when the matcher changes (songs_keyv = songkey V). Trends
+// reads it instead of grouping every play.
+const SKEY = require('../lib/songkey');
+const SONGS = require('../lib/jobs-link').share('kexp-songs', { cursor: null, done: false, ready: false });
+function songsState() {
+  if (!SONGS.ready) { const same = meta('songs_keyv') === SKEY.V; SONGS.cursor = same ? +(meta('songs_cursor') || 0) : 0; SONGS.done = same && meta('songs_done') === '1'; SONGS.ready = true; }
+  return SONGS;
+}
+const songsCover = id => { const s = songsState(); return s.done || id <= s.cursor; };
+const songsReady = () => { try { return meta('songs_keyv') === SKEY.V && meta('songs_done') === '1'; } catch { return false; } };
+function addToSongs(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    if (!r.artist || !r.song) continue;
+    const k = SKEY.songKey(r.artist, r.song); if (!k || k.startsWith('|') || k.endsWith('|')) continue;
+    const x = m.get(k) || { artist: r.artist, song: r.song, plays: 0, first: r.airdate, last: r.airdate }; m.set(k, x);
+    x.plays++; if (r.airdate < x.first) x.first = r.airdate; if (r.airdate >= x.last) { x.last = r.airdate; x.artist = r.artist; x.song = r.song; }
+  }
+  const up = open().prepare(`INSERT INTO kexp_songs (k, artist, song, plays, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(k) DO UPDATE SET plays = plays + excluded.plays, first_at = MIN(first_at, excluded.first_at),
+      artist = CASE WHEN excluded.last_at >= last_at THEN excluded.artist ELSE artist END, song = CASE WHEN excluded.last_at >= last_at THEN excluded.song ELSE song END,
+      last_at = MAX(last_at, excluded.last_at)`);
+  for (const [k, x] of m) up.run(k, x.artist, x.song, x.plays, x.first, x.last);
+}
+const SCHUNK = +process.env.KEXP_SONGS_CHUNK || 5000;
+function buildSongsStep() {
+  if (movePending()) return { again: 30e3 };
+  const s = songsState(), d = open();
+  if (meta('songs_keyv') !== SKEY.V) {   // first time, or the matcher changed: start again
+    d.exec('BEGIN'); try { d.exec('DELETE FROM kexp_songs'); meta('songs_cursor', 0); meta('songs_done', '0'); meta('songs_keyv', SKEY.V); d.exec('COMMIT'); } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+    s.cursor = 0; s.done = false;
+  }
+  if (s.done) return { done: true };
+  const t0 = Date.now(), rows = d.prepare('SELECT id, artist, song, airdate FROM kexp_plays WHERE id > ? ORDER BY id LIMIT ?').all(s.cursor, SCHUNK);
+  d.exec('BEGIN');
+  try {
+    addToSongs(rows);
+    const last = rows.length ? rows[rows.length - 1].id : s.cursor, done = rows.length < SCHUNK;
+    meta('songs_cursor', last); if (done) meta('songs_done', '1');
+    d.exec('COMMIT'); s.cursor = last; s.done = done;
+  } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+  const took = Date.now() - t0; slowNote('song summary step', took);
+  return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.KEXP_SONGS_GAP || 1000, took * 4) };
 }
 // ---- kexp_monthly: plays per artist per month (2026-11-17), for Winners, the yearly Top artists and the year-by-year
 // race. Built like kexp_artists (its own cursor), kept current by save() for plays the builder has passed.
@@ -287,10 +334,11 @@ function save(plays) {
   const d = open(), ins = d.prepare('INSERT OR IGNORE INTO kexp_plays VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
   let n = 0; const added = []; d.exec('BEGIN');
   try {
-    const addedM = [];
-    for (const p of plays) { const r = row(p); if (r && ins.run(...r).changes) { n++; if (artistsCover(r[0])) added.push({ artist: r[2], airdate: r[1], rotation: r[7] }); if (monthlyCover(r[0])) addedM.push({ artist: r[2], airdate: r[1] }); } }
+    const addedM = [], addedS = [];
+    for (const p of plays) { const r = row(p); if (r && ins.run(...r).changes) { n++; if (songsCover(r[0])) addedS.push({ artist: r[2], song: r[3], airdate: r[1] }); if (artistsCover(r[0])) added.push({ artist: r[2], airdate: r[1], rotation: r[7] }); if (monthlyCover(r[0])) addedM.push({ artist: r[2], airdate: r[1] }); } }
     if (added.length) addToArtists(added);
     if (addedM.length) addToMonthly(addedM);
+    if (addedS.length) addToSongs(addedS);
     if (n) d.prepare("UPDATE kexp_meta SET v = CAST(v AS INTEGER) + ? WHERE k = 'plays_n'").run(n);   // the running total
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
@@ -439,6 +487,7 @@ function start() {
     sched.add('kexp-fts', ftsStep, { label: 'KEXP: search index', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_FTS_DELAY || 90e3, retry: 60e3 });
     sched.add('kexp-monthly', buildMonthlyStep, { label: 'KEXP: plays per month', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_MONTHLY_DELAY || 75e3, retry: 60e3 });
     sched.add('kexp-lists', warmLists, { label: 'KEXP: Top and Winners lists, made ahead', heavy: true, quiet: true, every: 5 * 60e3, first: +process.env.KEXP_LISTS_DELAY || 45e3, retry: 5 * 60e3 });
+    sched.add('kexp-songs', buildSongsStep, { label: 'KEXP: song summary', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_SONGS_DELAY || 100e3, retry: 60e3 });
     sched.add('kexp-artists', buildArtistsStep, { label: 'KEXP: artist summary', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_ARTISTS_DELAY || 60e3, retry: 60e3 });
     return { done: true };
   }, { label: 'KEXP: moving history to kexp.db', heavy: true, first: +process.env.KEXP_LOG_DELAY || 15e3, retry: 60e3 });
@@ -706,4 +755,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

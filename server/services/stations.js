@@ -55,6 +55,12 @@ const OTHER = [
 ];
 
 let db = null;
+// Running totals (2026-12-01, "keep running totals instead of re-counting"): plays per station, kept by a trigger on
+// every insert, so the Station histories list never counts millions of rows. Counted once (countsStep) when the
+// history was already there.
+const COUNTS_TRIGGER = `CREATE TRIGGER IF NOT EXISTS st_counts_ai AFTER INSERT ON st_plays BEGIN
+  INSERT INTO st_counts (station, n, first, last) VALUES (new.station, 1, new.at, new.at)
+    ON CONFLICT(station) DO UPDATE SET n = n + 1, first = MIN(first, excluded.first), last = MAX(last, excluded.last); END`;
 function open() {
   if (db) return db;
   const { DatabaseSync } = require('node:sqlite');
@@ -68,18 +74,80 @@ function open() {
     CREATE UNIQUE INDEX IF NOT EXISTS st_plays_same ON st_plays(station, at, artist, song) WHERE src_id IS NULL;
     CREATE INDEX IF NOT EXISTS st_plays_at ON st_plays(station, at);
     CREATE INDEX IF NOT EXISTS st_plays_artist ON st_plays(artist COLLATE NOCASE);
-    CREATE TABLE IF NOT EXISTS st_meta (k TEXT PRIMARY KEY, v TEXT);`);
+    CREATE TABLE IF NOT EXISTS st_meta (k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS st_counts (station TEXT PRIMARY KEY, n INTEGER NOT NULL, first INTEGER, last INTEGER) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS st_songs (k TEXT NOT NULL, station TEXT NOT NULL, month TEXT NOT NULL, artist TEXT, song TEXT, plays INTEGER NOT NULL, PRIMARY KEY (k, station, month)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS st_songs_month ON st_songs(month);`);
+  // an empty history: the running totals can start straight away (otherwise countsStep counts what's there once)
+  try { if (!db.prepare("SELECT 1 FROM st_meta WHERE k = 'counts_ready'").get() && !db.prepare('SELECT 1 FROM st_plays LIMIT 1').get()) { db.exec('BEGIN IMMEDIATE'); try { db.exec(COUNTS_TRIGGER); db.exec("INSERT OR REPLACE INTO st_meta (k, v) VALUES ('counts_ready', '1')"); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } } } catch (e) { console.warn('stations: counts', e.message); }
   return db;
 }
 const meta = (k, v) => { const d = open(); if (v === undefined) return (d.prepare('SELECT v FROM st_meta WHERE k = ?').get(k) || {}).v ?? null; d.prepare('INSERT INTO st_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, String(v)); };
 const clip = (s, n) => (s == null || s === '' ? null : String(s).trim().slice(0, n));
+// ---- st_songs: plays per song per station per month, keyed with the shared song matcher (2026-12-01), so Trends
+// reads a summary instead of grouping two years of plays. Built once in id order (songs_cursor / songs_done), kept
+// current by save() for plays the builder has passed, and worked out again when the matcher changes (songs_keyv).
+const SK = require('../lib/songkey');
+const SONGS = require('../lib/jobs-link').share('st-songs', { cursor: 0, done: false, ready: false });
+function songsState() {
+  if (!SONGS.ready) { const same = meta('songs_keyv') === SK.V; SONGS.cursor = same ? +(meta('songs_cursor') || 0) : 0; SONGS.done = same && meta('songs_done') === '1'; SONGS.ready = true; }
+  return SONGS;
+}
+const songsCover = id => { const s = songsState(); return s.done || id <= s.cursor; };
+const songsReady = () => { try { return meta('songs_keyv') === SK.V && meta('songs_done') === '1'; } catch { return false; } };
+const monthOf = sec => new Date(sec * 1000).toISOString().slice(0, 7);
+function addToSongs(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    if (!r.artist || !r.song) continue;
+    const k = SK.songKey(r.artist, r.song); if (!k || k.startsWith('|') || k.endsWith('|')) continue;
+    const id = k + '\t' + r.station + '\t' + monthOf(r.at), x = m.get(id);
+    if (x) x.plays++; else m.set(id, { k, station: r.station, month: monthOf(r.at), artist: r.artist, song: r.song, plays: 1 });
+  }
+  const up = open().prepare(`INSERT INTO st_songs (k, station, month, artist, song, plays) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(k, station, month) DO UPDATE SET plays = plays + excluded.plays`);
+  for (const x of m.values()) up.run(x.k, x.station, x.month, x.artist, x.song, x.plays);
+}
+const SONGS_CHUNK = +process.env.STATIONS_SONGS_CHUNK || 5000;
+function songsStep() {
+  const s = songsState(), d = open();
+  if (meta('songs_keyv') !== SK.V) {
+    d.exec('BEGIN'); try { d.exec('DELETE FROM st_songs'); meta('songs_cursor', 0); meta('songs_done', '0'); meta('songs_keyv', SK.V); d.exec('COMMIT'); } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+    s.cursor = 0; s.done = false;
+  }
+  if (s.done) return { done: true };
+  const t0 = Date.now(), rows = d.prepare('SELECT id, station, at, artist, song FROM st_plays WHERE id > ? ORDER BY id LIMIT ?').all(s.cursor, SONGS_CHUNK);
+  d.exec('BEGIN');
+  try {
+    addToSongs(rows);
+    const last = rows.length ? rows[rows.length - 1].id : s.cursor, done = rows.length < SONGS_CHUNK;
+    meta('songs_cursor', last); if (done) meta('songs_done', '1');
+    d.exec('COMMIT'); s.cursor = last; s.done = done;
+  } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+  return s.done ? { done: true, note: 'song summary ready' } : { again: Math.max(+process.env.STATIONS_SONGS_GAP || 1000, (Date.now() - t0) * 4) };
+}
+// the plays per station, counted once on a thread of its own, then kept by the trigger (in the same transaction, so
+// nothing is missed or counted twice)
+function countsStep() {
+  const d = open(); if (meta('counts_ready') === '1') return Promise.resolve({ done: true });
+  const { Worker } = require('worker_threads');
+  return new Promise((ok, no) => {
+    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file: FILE, sql: ['BEGIN IMMEDIATE', 'DELETE FROM st_counts',
+      'INSERT INTO st_counts (station, n, first, last) SELECT station, COUNT(*), MIN(at), MAX(at) FROM st_plays GROUP BY station', COUNTS_TRIGGER,
+      "INSERT OR REPLACE INTO st_meta (k, v) VALUES ('counts_ready', '1')", 'COMMIT'] } });
+    w.once('message', m => { w.terminate(); m.error ? no(new Error(m.error)) : ok({ done: true, note: 'plays per station counted; kept as they arrive from now on' }); });
+    w.once('error', e => { w.terminate(); no(e); });
+  });
+}
 function save(station, rows) {
   const d = open(), ins = d.prepare('INSERT OR IGNORE INTO st_plays (station, at, artist, song, album, year, label, show, src_id, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  let n = 0;
+  let n = 0; const added = [];
   d.exec('BEGIN');
   try {
     for (const r of rows) { if (!r || !r.at || !(r.artist || r.song)) continue;
-      if (ins.run(station, Math.round(r.at), clip(r.artist, 300), clip(r.song, 300), clip(r.album, 300), +r.year || null, clip(r.label, 200), clip(r.show, 200), clip(r.src, 80), r.extra ? JSON.stringify(r.extra).slice(0, 2000) : null).changes) n++; }
+      const x = ins.run(station, Math.round(r.at), clip(r.artist, 300), clip(r.song, 300), clip(r.album, 300), +r.year || null, clip(r.label, 200), clip(r.show, 200), clip(r.src, 80), r.extra ? JSON.stringify(r.extra).slice(0, 2000) : null);
+      if (x.changes) { n++; if (songsCover(+x.lastInsertRowid)) added.push({ station, at: Math.round(r.at), artist: clip(r.artist, 300), song: clip(r.song, 300) }); } }
+    if (added.length) addToSongs(added);
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   return n;
@@ -318,14 +386,15 @@ function refreshCounts() {
   w.postMessage({ id: 1, sql: 'SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays GROUP BY station', params: [] });
 }
 function stations() {
-  const d = open(); refreshCounts();
-  const rows = counts.rows;
+  const d = open(), ready = meta('counts_ready') === '1';
+  if (!ready) refreshCounts();
+  const rows = ready ? d.prepare('SELECT station, n, first, last FROM st_counts').all() : counts.rows;
   const by = new Map(rows.map(r => [r.station, r]));
   const somaNames = new Map(); try { for (const c of require('./radio').somaCached() || []) somaNames.set('soma:' + c.id.slice(5), c.name); } catch {}
   const list = [...ABC_STATIONS, ...OTHER, ...rows.filter(r => r.station.startsWith('soma:')).map(r => ({ id: r.station, name: somaNames.get(r.station) || 'SomaFM ' + r.station.slice(5), place: 'SomaFM' }))]
     .map(s => { const r = by.get(s.id) || {}; return { id: s.id, name: s.name, place: s.place, plays: r.n || 0, first: r.first ? new Date(r.first * 1000).toISOString() : null, last: r.last ? new Date(r.last * 1000).toISOString() : null,
       backfill: s.id === 'mpr:current' ? currentBack() : s.since ? (meta(s.id + ':back_done') === '1' ? 'done' : meta(s.id + ':back') ? new Date(+meta(s.id + ':back') * 1000).toISOString().slice(0, 10) : 'waiting') : null, error: meta(s.id + ':error') || null }; });
-  return { counting: !counts.at, file: 'stations.db', bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })(), list };
+  return { counting: !ready && !counts.at, file: 'stations.db', bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })(), list };
 }
 function plays(station, { limit = 50, before = null } = {}) {
   const d = open(), n = Math.max(1, Math.min(500, +limit || 50));
@@ -358,6 +427,8 @@ async function backupStep() {
   return { done: true, note: `Station histories copied to backups (${mb} MB)` };
 }
 if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !== '0')) {
+  sched.add('stations-counts', countsStep, { label: 'Station histories: plays per station, counted once', heavy: true, quiet: true, every: 3600e3, first: 2 * 60e3, retry: 30 * 60e3 });
+  sched.add('stations-songs', songsStep, { label: 'Station histories: song summary', heavy: true, quiet: true, every: 1000, first: +process.env.STATIONS_SONGS_DELAY || 4 * 60e3, retry: 60e3 });
   sched.add('stations-backup', backupStep, { label: 'Station histories: weekly backup', heavy: true, quiet: true, hours: [2, 6], every: 7 * 864e5, first: 6 * 3600e3, retry: 6 * 3600e3 });
   sched.add('stations-abc', abcRecent, { label: 'Station histories: ABC (Double J, triple j…), recent plays', every: 30 * 60e3, first: 60e3, retry: 15 * 60e3 });
   sched.add('stations-abc-back', abcBackStep, { label: 'Station histories: ABC, filling in back to 2014', quiet: true, every: 6 * 3600e3, first: 3 * 60e3, retry: 30 * 60e3 });
@@ -370,4 +441,4 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-bbc', bbcRecent, { label: 'Station histories: BBC 6 Music', every: 5 * 60e3, first: 2 * 60e3, retry: 10 * 60e3 });
 }
 
-module.exports = { backupStep, refreshCounts, ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
+module.exports = { songsStep, songsReady, countsStep, backupStep, refreshCounts, ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };

@@ -210,3 +210,15 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - Job log: `DATA_DIR/logs/jobs.log` (1 MB, one old copy), shown on the Job log page.
 - KEXP's play count is now a running total in `kexp_meta.plays_n` (counted once, then added to as plays are saved).
 - `MUSIC_JOBS=inline` puts everything back in one music process.
+
+## 2026-12-01: running totals (stage 2 of "do 1 and 2")
+- `kexp_songs` (kexp.db): one row per song, keyed with songkey, built in steps (`kexp-songs` job) and kept current by
+  save(). Trends reads it plus only the last two years of plays, instead of grouping every play.
+- `st_counts` (stations.db): plays per station kept by a trigger (counted once by `stations-counts` for an existing
+  history). The Station histories list reads it directly.
+- `st_songs` (stations.db): plays per song per station per month, built by `stations-songs`, kept current by save().
+  Trends' station numbers come from it.
+- songkey.js has `V`: bump it when the matcher changes and both song summaries are worked out again from the start.
+- Segues still do a full weekly pass (early morning, background process, own reader): the history keeps filling in
+  older plays, which changes which songs sit next to each other, so a "only new plays" version would miss segues.
+  Worth revisiting once the KEXP backfill is done.

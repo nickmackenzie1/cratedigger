@@ -33,6 +33,7 @@
     // Garfunkel, Lil Nas X), so they stay joined
     return [...new Set(s.split(/\s*(?:,|\bfeat\.?|\bfeaturing\b|\bft\.?|\bwith\b|\/)\s*/i).map(x => tidy(x.replace(/^the\s+/, ''))).filter(Boolean))];
   }
-  const API = { songKey, artistKey, titleKey, artistsOf };
+  // V: bump when a change to the matcher changes keys, so tables keyed with it are worked out again (kexp_songs, st_songs)
+  const API = { V: '1', songKey, artistKey, titleKey, artistsOf };
   if (typeof module === 'object' && module.exports) module.exports = API; else root.CadenceSongKey = API;
 })(typeof window !== 'undefined' ? window : globalThis);

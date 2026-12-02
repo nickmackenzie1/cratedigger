@@ -91,6 +91,33 @@ test('the per-artist summary matches the plays, including plays saved while it w
   expect(r.first).toBe(r.firstReal);
 });
 
+test('the per-song summary (running totals, keyed with the song matcher) matches the plays, and so does the play count', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cadence-kexpsongs-'));
+  const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const K = require('./server/services/kexp-log.js'), d = K.open(), SK = require('./server/lib/songkey');
+    const ins = d.prepare('INSERT INTO kexp_plays VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    const mk = (id, artist, song, t) => K.row({ id, play_type: 'trackplay', airdate: new Date(t).toISOString(), artist, song });
+    // two spellings of one song, and another song
+    for (let i = 1; i <= 120; i++) ins.run(...mk(i * 2, 'Alvvays', i % 2 ? 'Archie, Marry Me' : 'Archie, Marry Me (Remastered)', Date.UTC(2020, 0, 1) + i * 36e5));
+    for (let i = 1; i <= 30; i++) ins.run(...mk(1000 + i * 2, 'Big Thief', 'Not', Date.UTC(2021, 0, 1) + i * 36e5));
+    K.buildSongsStep();                                     // the first chunk only (KEXP_SONGS_CHUNK)
+    K._save([{ id: 1, play_type: 'trackplay', airdate: new Date(Date.UTC(2019, 0, 1)).toISOString(), artist: 'alvvays', song: 'archie, marry me' },
+      { id: 99999, play_type: 'trackplay', airdate: new Date().toISOString(), artist: 'Big Thief', song: 'Not' }]);
+    for (let i = 0; i < 10; i++) K.buildSongsStep();
+    const row = k => d.prepare('SELECT plays, first_at, last_at FROM kexp_songs WHERE k = ?').get(k);
+    console.log(JSON.stringify({ ready: K.songsReady(), archie: row(SK.songKey('Alvvays', 'Archie, Marry Me')), not: row(SK.songKey('Big Thief', 'Not')),
+      firstReal: d.prepare("SELECT MIN(airdate) t FROM kexp_plays WHERE artist = 'Alvvays' COLLATE NOCASE").get().t, songs: d.prepare('SELECT COUNT(*) n FROM kexp_songs').get().n }));
+  `], { env: { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_SONGS_CHUNK: '50', KEXP_API: 'http://127.0.0.1:9' }, encoding: 'utf8' });
+  rmSync(dir, { recursive: true, force: true });
+  expect(out.status, out.stderr).toBe(0);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  expect(r.ready).toBe(true);
+  expect(r.songs).toBe(2);                    // the remaster is the same song
+  expect(r.archie.plays).toBe(121);           // nothing missed, nothing counted twice
+  expect(r.archie.first_at).toBe(r.firstReal);
+  expect(r.not.plays).toBe(31);
+});
+
 test('plays per month, the year-by-year race, and lists kept ready (served at once, made again in the background)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cadence-kexpmon-'));
   const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
