@@ -223,3 +223,25 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   pass the first time and monthly (picks up show names that arrive late); every night otherwise, only plays older than
   2 days past `seg_upto` are added. A new run is looked up in the history (artist index) and kept once done twice.
   `POST /api/radio/kexp-segues/build?full=1` forces a full pass. A test checks nightly == full.
+
+## 2026-12-02: the House look (lifesuite-hub docs/DESIGN.md)
+- User: "add the House look as a new theme and make it the default. Don't rewrite core.css's base styles, and don't
+  change or remove any existing theme." `public/plugins/house.js`: the `house` theme (DESIGN.md tokens for light and
+  dark, Jost + IBM Plex Mono in vendor/themes/fonts, square corners, hairlines, centred titles and tabs, mono section
+  labels, top bar and foot added by its enhance()) and a small plugin that switches to it once (and to dark), only if
+  the theme was still the old default. Other themes were checked against screenshots: unchanged.
+- The app is called **Stereo** (DESIGN.md, Names): index.html, the manifest, the sign-in page. CRATE DIGGER stays as
+  character (under the name in the House theme, the foot, and in sentences inside the app).
+- Suggested for DESIGN.md (not invented here): room number for Stereo (shown only once the Hub gives one); the frame
+  vs. themes; sidebar navigation for apps with many pages; buttons sentence case vs. the Hub's mono capitals.
+
+## Ideas (user, 2026-12-02)
+- **zhao1701/spotify-song-lyric-analysis**: Billboard Year-End Hot 100 1960–2017 (5,566 songs, from Wikipedia's tables)
+  with Spotify audio features for 5,396 (tempo, key, mode, energy, danceability, valence, acousticness, loudness,
+  length) and lyrics. No licence file in the repo (personal use, credited and linked, like Pitchfork). Spotify closed
+  audio features to new apps in Nov 2024, so this frozen copy is worth keeping. Possible: `ch_yearend` in charts.db
+  (year-end ranks), song facts on song/artist pages ("118 BPM · A minor", credited to Spotify via the dataset),
+  "how the hits changed 1960–2017" in Trends, tempo/key for segue-sequenced playlists. Leave out the lyrics text
+  (copyrighted); its word counts are fine. Ignore the repo's credentials.dict.
+- **kelvingakuo/fycharts** (Spotify Charts Top 200 / Viral 50): dead since April 2021 (Cloudflare on
+  spotifycharts.com; the site is now charts.spotify.com behind a login). Not usable as is.

@@ -1,6 +1,6 @@
 {
-  "name": "CRATE DIGGER",
-  "short_name": "CRATE DIGGER",
+  "name": "Stereo",
+  "short_name": "Stereo",
   "description": "Music discovery on your NAS: Radar, downloads, radio, KEXP and podcasts",
   "start_url": "./",
   "display": "standalone",

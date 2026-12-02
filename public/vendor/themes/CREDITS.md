@@ -33,3 +33,4 @@ Cadence's themes borrow fonts, techniques and code from these open-source projec
 | Bootswatch (26 palettes) | [Bootswatch](https://github.com/thomaspark/bootswatch) by Thomas Park | MIT | palettes read from each theme's CSS |
 | Bulma | [Bulma](https://github.com/jgthms/bulma) by Jeremy Thomas | MIT | colours, radius, box shadow read from its CSS |
 | Classic player | [Aldrich](https://fonts.google.com/specimen/Aldrich) by Matthew Desmond, [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) by Carrois | OFL 1.1 (`fonts/OFL-Aldrich.txt`, `fonts/OFL-ShareTechMono.txt`) | time display and LCD text |
+| House | [Jost](https://github.com/indestructible-type/Jost) by indestructible type*, [IBM Plex Mono](https://github.com/IBM/plex) by IBM, via [Fontsource](https://fontsource.org) | SIL OFL 1.1 (`fonts/LICENSE-Jost.txt`, `fonts/LICENSE-IBMPlexMono.txt`) | the House look (lifesuite-hub docs/DESIGN.md): titles and labels |

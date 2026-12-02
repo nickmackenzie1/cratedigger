@@ -154,7 +154,7 @@ test('an artist nobody knows still gets a calm page', async ({ page }) => {
 test('CRATE DIGGER opens on Radar; the sidebar lists the music pages; Artists remembers who you looked up', async ({ page }) => {
   await page.goto(B + '/');
   await expect(page.locator('#view h1')).toHaveText('Music Radar');
-  await expect(page.locator('#side-head .brand')).toContainText('CRATE DIGGER');
+  await expect(page.locator('#side-head .brand')).toContainText('Stereo');
   await expect(page.locator('#side-head .space-sw')).toHaveCount(0);                    // no Work / Life here
   const side = page.locator('#side-main nav').first().locator('a');
   await expect(side).toHaveText(['Music Radar', 'Friday mix', 'Your records', 'Radio', 'KEXP history', 'KEXP through the years', 'Station histories', 'Charts', 'Trends', 'Want to hear', 'Downloads', 'Shows', 'Said the Gramophone', 'Artists', 'Your year']);
