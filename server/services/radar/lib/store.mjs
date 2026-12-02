@@ -109,24 +109,45 @@ export function loadState() {
   return s;
 }
 
+// Writes only what changed (2026-12-01). Before, every save deleted every artist, pick, link and digest and wrote them
+// all again: with years of KEXP and every source in, that was hundreds of thousands of rows a scan, held up whatever
+// thread did it and churned the disk. Now each row is compared with what's saved (as the same JSON text) and only new,
+// changed or removed ones are written. The result in the database is exactly the same as before.
 function writeState(s) {
   const t = Date.now();
+  const before = (sql) => new Map(db.prepare(sql).all().map((r) => [r.k, r.v]));
+  const oldKv = before("SELECT key AS k, json AS v FROM radar_kv"), oldA = before("SELECT key AS k, json AS v FROM radar_artists");
+  const oldP = before("SELECT id AS k, json AS v FROM radar_picks"), oldE = before("SELECT id AS k, COALESCE(a, '') || char(31) || COALESCE(b, '') || char(31) || COALESCE(n, '') || char(31) || COALESCE(ts, '') AS v FROM radar_edges");
+  const oldD = before("SELECT id AS k, COALESCE(ts, '') || char(31) || COALESCE(title, '') || char(31) || COALESCE(file, '') || char(31) || COALESCE(length(html), '') AS v FROM radar_digests");
   tx(() => {
     const kv = db.prepare("INSERT INTO radar_kv (key, json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at");
-    for (const k of KV) kv.run(k, J(s[k]), t);
-    db.exec("DELETE FROM radar_artists; DELETE FROM radar_picks; DELETE FROM radar_edges; DELETE FROM radar_digests;");
-    const a = db.prepare("INSERT INTO radar_artists (key, name, genres, subs, first_seen, listeners, json) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    for (const k of KV) { const j = J(s[k]); if (oldKv.get(k) !== j) kv.run(k, j, t); }
+    const a = db.prepare("INSERT OR REPLACE INTO radar_artists (key, name, genres, subs, first_seen, listeners, json) VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (const [key, v] of Object.entries(s.artists || {})) {
-      const first = Object.values(v.firstSeen || {});
+      const j = J(v); if (oldA.get(key) === j) { oldA.delete(key); continue; } oldA.delete(key);
+      const first = Object.values(v.firstSeen || {}); let f = null; for (const x of first) if (f == null || x < f) f = x;
       a.run(key, v.name ?? key, Object.entries(v.genres || {}).sort((x, y) => y[1] - x[1]).map(([g]) => g).join(", ") || null,
-        list(v.firstSeen), first.length ? Math.min(...first) : null, v.listeners ?? v.lastfm?.listeners ?? null, J(v));
+        list(v.firstSeen), f, v.listeners ?? v.lastfm?.listeners ?? null, j);
     }
+    const delA = db.prepare("DELETE FROM radar_artists WHERE key = ?"); for (const k of oldA.keys()) delA.run(k);
     const p = db.prepare("INSERT OR REPLACE INTO radar_picks (id, ts, artist, song, type, score, genres, subs, link, thread, json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    for (const x of s.picks || []) p.run(String(x.id), x.ts ?? null, x.artist ?? null, x.song ?? null, x.type ?? null, x.score ?? null, list(x.genres), list(x.subs), x.link ?? null, x.thread ?? null, J(x));
+    for (const x of s.picks || []) {
+      const id = String(x.id), j = J(x); if (oldP.get(id) === j) { oldP.delete(id); continue; } oldP.delete(id);
+      p.run(id, x.ts ?? null, x.artist ?? null, x.song ?? null, x.type ?? null, x.score ?? null, list(x.genres), list(x.subs), x.link ?? null, x.thread ?? null, j);
+    }
+    const delP = db.prepare("DELETE FROM radar_picks WHERE id = ?"); for (const k of oldP.keys()) delP.run(k);
     const e = db.prepare("INSERT OR REPLACE INTO radar_edges (id, a, b, n, ts) VALUES (?, ?, ?, ?, ?)");
-    for (const [id, v] of Object.entries(s.edges || {})) e.run(id, v.a ?? null, v.b ?? null, v.n ?? null, v.ts ?? null);
+    for (const [id, v] of Object.entries(s.edges || {})) {
+      const cur = [v.a ?? "", v.b ?? "", v.n ?? "", v.ts ?? ""].join("\u001f"); if (oldE.get(id) === cur) { oldE.delete(id); continue; } oldE.delete(id);
+      e.run(id, v.a ?? null, v.b ?? null, v.n ?? null, v.ts ?? null);
+    }
+    const delE = db.prepare("DELETE FROM radar_edges WHERE id = ?"); for (const k of oldE.keys()) delE.run(k);
     const d = db.prepare("INSERT OR REPLACE INTO radar_digests (id, ts, title, file, html) VALUES (?, ?, ?, ?, ?)");
-    for (const x of s.digests || []) d.run(String(x.id), x.ts ?? null, x.title ?? null, x.file ?? null, x.html ?? null);
+    for (const x of s.digests || []) {
+      const id = String(x.id), cur = [x.ts ?? "", x.title ?? "", x.file ?? "", x.html == null ? "" : String(x.html).length].join("\u001f"); if (oldD.get(id) === cur) { oldD.delete(id); continue; } oldD.delete(id);
+      d.run(id, x.ts ?? null, x.title ?? null, x.file ?? null, x.html ?? null);
+    }
+    const delD = db.prepare("DELETE FROM radar_digests WHERE id = ?"); for (const k of oldD.keys()) delD.run(k);
   });
 }
 

@@ -192,3 +192,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (Pitchfork re-keys its saved reviews once). Trends page: sleepers, afterlife, forgotten number ones, "KEXP heard it
   first" (with the DJ), chart lifespans by decade, your shelf vs the Billboard 200; Canada vs US waits for RPM.
   Still on their own matching: KEXP history pages and the station histories (they key at query time for Trends).
+- Stability, 2026-12-01 (the app froze for minutes; the NAS log showed Radar): Radar's front page (data-worker.mjs) and
+  its scan and source checks (scan-worker.mjs) run on threads of their own; Radar saves only changed rows (writeState);
+  Math.max(...bigList) overflows fixed; music requests answer "busy" after 30 s and a watchdog restarts a stuck music
+  side; the slowdown log names the running job; Station histories counts on its own thread; stations.db is copied to
+  backups/ weekly (2 kept); deploy.sh waits up to 5 minutes for a new version (90 s rolled good updates back).
+  Next (the plan agreed with the user): a separate jobs process, one writer per database, a song key column on
+  plays, running totals, and a job log file.

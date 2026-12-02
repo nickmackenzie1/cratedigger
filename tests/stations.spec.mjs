@@ -94,6 +94,14 @@ test('iHeart: the free sample read page by page, kept by genre (no country, talk
   expect(await plays('iheart:classic')).toEqual([]);                                             // country isn't kept
 });
 
+test('the weekly backup: a copy in backups/ that opens, once a day', async () => {
+  expect((await run('backup')).note).toMatch(/^Station histories copied to backups \(\d+ MB\)$/);
+  expect((await run('backup')).note).toBe('Station histories: already copied today');
+  const { readdirSync } = await import('node:fs'); const { DatabaseSync } = await import('node:sqlite');
+  const f = readdirSync(join(dir, 'backups')).find(x => /^stations-.*\.db$/.test(x)); expect(f).toBeTruthy();
+  const b = new DatabaseSync(join(dir, 'backups', f)); expect(b.prepare("SELECT COUNT(*) AS n FROM st_plays WHERE station = 'abc:doublej'").get().n).toBeGreaterThan(0); b.close();
+});
+
 test('the Station histories page', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(B + '/#view-stations'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });

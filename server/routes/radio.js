@@ -20,7 +20,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     if (p === '/api/radio/archive/top') return send(res, 200, ST.top(id, { days: url.searchParams.get('days') }));
     if (p === '/api/radio/archive/artist') return send(res, 200, ST.artistPlays(url.searchParams.get('name')));
     if (p === '/api/radio/archive/run' && req.method === 'POST') {   // tests and "check now": run one source's recent job (and, for ABC, one backfill step)
-      const what = url.searchParams.get('what'); const fn = { abc: ST.abcRecent, 'abc-back': ST.abcBackStep, soma: ST.somaRecent, rp: ST.rpRecent, bbc: ST.bbcRecent, current: ST.currentRecent, 'current-csv': ST.currentCsvStep, 'current-pages': ST.currentPagesBackStep, iheart: ST.iheartStep }[what];
+      const what = url.searchParams.get('what'); const fn = { abc: ST.abcRecent, 'abc-back': ST.abcBackStep, soma: ST.somaRecent, rp: ST.rpRecent, bbc: ST.bbcRecent, current: ST.currentRecent, 'current-csv': ST.currentCsvStep, 'current-pages': ST.currentPagesBackStep, iheart: ST.iheartStep, backup: ST.backupStep }[what];
       if (!fn) return send(res, 404, { error: 'Not found' }); try { return send(res, 200, await fn()); } catch (e) { return send(res, 502, { error: e.message }); }
     }
     return send(res, 404, { error: 'Not found' });

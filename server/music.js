@@ -14,15 +14,15 @@ problems.watchCrashes('Music side');
 const K = require('./services/kexp-log');             // keeps KEXP's play history (and steps aside while you use Radar)
 require('./services/kexp-archive');                   // saves the KEXP shows you keep
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
-require('./services/stations');
-require('./services/pitchfork');
-require('./services/charts');
-require('./services/trends');                          // trend lists, worked out weekly                          // Billboard Hot 100 and 200 (charts.db)                      // Pitchfork reviews (downloaded once)                       // other stations' play histories (stations.db)
+require('./services/stations');                       // other stations' play histories (stations.db)
+require('./services/pitchfork');                      // Pitchfork reviews (downloaded once)
+require('./services/charts');                         // Billboard Hot 100 and 200 (charts.db)
+require('./services/trends');                          // trend lists, worked out weekly
 require('./services/records');                        // Your records: its background jobs
 const routes = [require('./routes/radar'), require('./routes/radio')];
 
 const busy = new Map(); let seq = 0, tick = Date.now();
-setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now(); if (lag >= 3000) { const m = `music side stuck for ${(lag / 1000).toFixed(1)}s${busy.size ? ' while serving ' + [...new Set(busy.values())].slice(0, 5).join(', ') : ' (background work)'}`; console.log('! ' + m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
+setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now(); if (lag >= 3000) { const m = `music side stuck for ${(lag / 1000).toFixed(1)}s${busy.size ? ' while serving ' + [...new Set(busy.values())].slice(0, 5).join(', ') : ''}${(() => { try { const r = require('./lib/scheduler').list().filter(j => j.state === 'running').map(j => j.label || j.id); return r.length ? ' (running: ' + r.join('; ') + ')' : busy.size ? '' : ' (background work)'; } catch { return ''; } })()}`; console.log('! ' + m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
 
 const server = http.createServer(async (req, res) => {
   // tests only: hold up the event loop, as a stuck job would

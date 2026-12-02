@@ -343,7 +343,22 @@ function artistPlays(name) {
     .map(r => ({ ...r, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString() }));
 }
 
+// a weekly copy of stations.db in backups/ (2026-12-01): some of this history can't be fetched again (CFRC's live feed,
+// SomaFM, Radio Paradise, 6 Music and the iHeart sample only exist here). Made on a thread of its own; the two newest kept.
+async function backupStep() {
+  const dir = path.join(DATA_DIR, 'backups'); fs.mkdirSync(dir, { recursive: true }); open();
+  const out = path.join(dir, `stations-${new Date().toISOString().slice(0, 10)}.db`);
+  if (fs.existsSync(out)) return { done: true, note: 'Station histories: already copied today' };
+  const { Worker } = require('worker_threads');
+  await new Promise((ok, no) => { const w = new Worker(path.join(__dirname, '..', 'lib', 'backup-worker.js'), { workerData: { file: FILE, out } });
+    w.once('message', m => (m && m.error ? no(new Error(m.error)) : ok())); w.once('error', no); });
+  const old = fs.readdirSync(dir).filter(f => /^stations-\d{4}-\d\d-\d\d\.db$/.test(f)).sort().slice(0, -2);
+  for (const f of old) try { fs.unlinkSync(path.join(dir, f)); } catch {}
+  let mb = 0; try { mb = Math.round(fs.statSync(out).size / 1048576); } catch {}
+  return { done: true, note: `Station histories copied to backups (${mb} MB)` };
+}
 if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !== '0')) {
+  sched.add('stations-backup', backupStep, { label: 'Station histories: weekly backup', heavy: true, quiet: true, hours: [2, 6], every: 7 * 864e5, first: 6 * 3600e3, retry: 6 * 3600e3 });
   sched.add('stations-abc', abcRecent, { label: 'Station histories: ABC (Double J, triple j…), recent plays', every: 30 * 60e3, first: 60e3, retry: 15 * 60e3 });
   sched.add('stations-abc-back', abcBackStep, { label: 'Station histories: ABC, filling in back to 2014', quiet: true, every: 6 * 3600e3, first: 3 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-soma', somaRecent, { label: 'Station histories: SomaFM channels', every: 20 * 60e3, first: 90e3, retry: 20 * 60e3 });
@@ -355,4 +370,4 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-bbc', bbcRecent, { label: 'Station histories: BBC 6 Music', every: 5 * 60e3, first: 2 * 60e3, retry: 10 * 60e3 });
 }
 
-module.exports = { ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
+module.exports = { backupStep, refreshCounts, ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };

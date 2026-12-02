@@ -83,10 +83,11 @@ clear_stale(){
     docker rm -f "$c" >/dev/null 2>&1 && log "removed a leftover container from a stopped update ($c)"
   done
 }
-# wait for the new container to answer (up to ~90s)
+# wait for the new container to answer (up to ~5 minutes: 2026-12-01, a busy NAS took longer than the old 90 s, so
+# good updates were rolled back and marked bad)
 healthy(){
   i=0
-  while [ $i -lt 45 ]; do
+  while [ $i -lt 150 ]; do
     docker exec cratedigger wget -qO- http://127.0.0.1:8484/healthz >/dev/null 2>&1 && return 0
     i=$((i+1)); sleep 2
   done
