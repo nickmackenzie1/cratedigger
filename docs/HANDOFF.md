@@ -271,3 +271,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - Fixes: segue full pass is pure SQL on a worker with a temp table on disk; temp_store=FILE for every connection;
   container `mem_limit` 900m (MEM_LIMIT in .env) so only Stereo restarts if it runs out; background process heap
   capped at 384 MB (JOBS_MAX_MB).
+- **Manual Play (manualplay.com, user, 2026-12-03):** an iPhone/Mac app that turns the RSS feeds of writers and
+  magazines you pick into a plain list of the releases they wrote about, playable, with credits; no ranking, no mixes.
+  Radar already reads ~40 blog feeds (hard-coded in radar/lib/sources.mjs) but blends them into one ranking. Ideas:
+  add your own feed in Radar's Sources; a "Writers" view: per feed, newest first, each release they wrote about with
+  a link back to the post and a play button (real, credited, no model text beyond Radar's existing name extraction).
