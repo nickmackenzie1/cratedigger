@@ -276,3 +276,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Radar already reads ~40 blog feeds (hard-coded in radar/lib/sources.mjs) but blends them into one ranking. Ideas:
   add your own feed in Radar's Sources; a "Writers" view: per feed, newest first, each release they wrote about with
   a link back to the post and a play button (real, credited, no model text beyond Radar's existing name extraction).
+
+## 2026-12-04: Radio history and Station histories, together
+- User (on the box): "history is not working when I select them in the radio stations; is Station histories showing
+  the radio stations we choose to save also". A Radio station's page now also shows what Station histories collected
+  for it (Radio Paradise, SomaFM channels: radio.js ARCHIVE_ID), and the stations you keep a history of on Radio
+  (radio_follow) are listed first in Station histories, as `kept:<id>`, with their plays, top artists and recent plays.
+- The NAS's kept-station history (radio_plays in its cadence.db) wasn't brought to the box; the user didn't want a
+  manual import.

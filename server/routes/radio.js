@@ -15,9 +15,11 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   // station histories (services/stations.js, data/stations.db): ABC, SomaFM, Radio Paradise, 6 Music
   if (p.startsWith('/api/radio/archive')) {
     const ST = require('../services/stations'), id = url.searchParams.get('id');
-    if (p === '/api/radio/archive') return send(res, 200, ST.stations());
-    if (p === '/api/radio/archive/plays') return send(res, 200, ST.plays(id, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
-    if (p === '/api/radio/archive/top') return send(res, 200, ST.top(id, { days: url.searchParams.get('days') }));
+    // stations you keep a history of on Radio (radio_plays) are listed too, as kept:<station>
+    const kid = id && id.startsWith('kept:') ? id.slice(5) : null;
+    if (p === '/api/radio/archive') return send(res, 200, { ...ST.stations(), kept: radio.kept() });
+    if (p === '/api/radio/archive/plays') return send(res, 200, kid ? radio.keptPlays(kid, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }) : ST.plays(id, { limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
+    if (p === '/api/radio/archive/top') return send(res, 200, kid ? radio.keptTop(kid, { days: url.searchParams.get('days') }) : ST.top(id, { days: url.searchParams.get('days') }));
     if (p === '/api/radio/archive/artist') return send(res, 200, ST.artistPlays(url.searchParams.get('name')));
     if (p === '/api/radio/archive/run' && req.method === 'POST') {   // tests and "check now": run one source's recent job (and, for ABC, one backfill step)
       const what = url.searchParams.get('what'); const fn = { abc: ST.abcRecent, 'abc-back': ST.abcBackStep, soma: ST.somaRecent, rp: ST.rpRecent, bbc: ST.bbcRecent, current: ST.currentRecent, 'current-csv': ST.currentCsvStep, 'current-pages': ST.currentPagesBackStep, iheart: ST.iheartStep, backup: ST.backupStep }[what];

@@ -291,11 +291,24 @@ function artistCounts(stations, sinceSec, limit = 300) {
     return hist().prepare(`SELECT MIN(artist) AS artist, station, COUNT(*) AS n FROM radio_plays WHERE station IN (${stations.map(() => '?').join(',')}) AND at > ? AND artist IS NOT NULL AND artist != '' GROUP BY artist COLLATE NOCASE, station ORDER BY n DESC LIMIT ?`).all(...stations, Math.floor(sinceSec), limit);
   } catch (e) { return []; }
 }
+// a Radio station whose plays Station histories also collects (stations.db), by its id there (2026-12-04: picking
+// Radio Paradise on Radio showed "nothing saved yet" while Station histories had weeks of its plays)
+const ARCHIVE_ID = { rp: 'rp:main', somaindie: 'soma:indiepop' };
+const archiveId = id => ARCHIVE_ID[id] || (/^soma:[a-z0-9_-]+$/i.test(id) ? id : /^(abc|bbc|mpr):/.test(id) ? id : null);
 function history(id, limit = 50) {
   const n = Math.max(1, Math.min(500, +limit || 50));
   let list = [];
   if (id === 'kexp') { try { list = require('./kexp-log').recent({ limit: n }).map(p => ({ at: p.at, artist: p.artist, song: p.song, album: p.album })); } catch { list = []; } }
-  else list = hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), n).map(r => ({ ...r, at: new Date(r.at * 1000).toISOString() }));
+  else {
+    list = hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), n).map(r => ({ ...r, at: new Date(r.at * 1000).toISOString() }));
+    const aid = archiveId(String(id));
+    if (aid) try {
+      // both, newest first; the same song within two minutes is one play
+      const more = require('./stations').plays(aid, { limit: n }), seen = new Set(list.map(p => (p.song || p.raw || '').toLowerCase() + '|' + Math.round(Date.parse(p.at) / 120000)));
+      for (const p of more) { const k = (p.song || '').toLowerCase() + '|' + Math.round(Date.parse(p.at) / 120000); if (!seen.has(k)) { seen.add(k); list.push({ at: p.at, artist: p.artist, song: p.song, album: p.album }); } }
+      list.sort((a, b) => (a.at < b.at ? 1 : -1)); list = list.slice(0, n);
+    } catch { /* Station histories off or not ready: just this station's own */ }
+  }
   const f = id === 'kexp' ? null : hist().prepare('SELECT since FROM radio_follow WHERE station = ?').get(String(id));
   return { station: id, follow: id === 'kexp' ? 'kexp' : !!f, since: f ? new Date(f.since * 1000).toISOString() : null, plays: list };
 }
@@ -369,6 +382,25 @@ function startLive() {
     listen(p);
   }
 }
+// the stations you keep a history of, for Station histories (2026-12-04, user: "is station history showing the radio
+// stations we choose to save also"): each with how many plays are kept and since when
+function kept() {
+  try {
+    return hist().prepare(`SELECT f.station AS id, f.name, f.since, COUNT(p.id) AS plays, MIN(p.at) AS first, MAX(p.at) AS last FROM radio_follow f
+      LEFT JOIN radio_plays p ON p.station = f.station GROUP BY f.station ORDER BY f.name COLLATE NOCASE`).all()
+      .map(r => ({ id: r.id, name: r.name || r.id, plays: r.plays, first: r.first ? new Date(r.first * 1000).toISOString() : null, last: r.last ? new Date(r.last * 1000).toISOString() : null, since: r.since ? new Date(r.since * 1000).toISOString() : null }));
+  } catch { return []; }
+}
+function keptPlays(id, { limit = 60, before = null } = {}) {
+  const n = Math.max(1, Math.min(500, +limit || 60));
+  const rows = before ? hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), +before, n)
+    : hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), n);
+  return rows.map(r => ({ at: new Date(r.at * 1000).toISOString(), artist: r.artist, song: r.song || (!r.artist ? r.raw : null) }));
+}
+function keptTop(id, { days = 30, limit = 30 } = {}) {
+  const since = Math.floor(Date.now() / 1000) - Math.max(1, Math.min(36500, +days || 30)) * 86400;
+  return hist().prepare(`SELECT MIN(artist) AS artist, COUNT(*) AS plays FROM radio_plays WHERE station = ? AND at >= ? AND artist IS NOT NULL AND artist != '' GROUP BY artist COLLATE NOCASE ORDER BY plays DESC LIMIT ?`).all(String(id), since, Math.max(1, Math.min(100, +limit || 30)));
+}
 const liveStatus = () => Object.entries(LIVE_PUB).map(([id, s]) => ({ id, now: s.v, show: s.show, at: s.at ? new Date(s.at).toISOString() : null, connected: !!s.connected }));
 const FOLLOW_EVERY = +process.env.RADIO_FOLLOW_EVERY || 120e3;
 if (process.env.RADIO_HISTORY === '1' || (!process.env.CI && process.env.RADIO_HISTORY !== '0')) {
@@ -420,4 +452,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { kept, keptPlays, keptTop, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
