@@ -44,6 +44,8 @@ Push to `main` → CI (Playwright) → if green, fast-forwarded to `stable` and 
 every 5 minutes, from `/volume1/docker/cratedigger`. Container `cratedigger`, ports 8585 (http) and 8545 (https) on the NAS
 (THING has 8484/8443). `tls.sh` copies THING's certificate authority from `../cadence/.mkcert-ca` so phones that trust THING
 trust this too. Check `deploy.log` on the NAS when something doesn't arrive.
+Each promotion to `stable` also publishes the image as `ghcr.io/nickmackenzie1/cratedigger:stable` (and `:v<version>`), for
+machines that pull instead of build (the TV box, via Arcane).
 
 ## Tests
 - `npm run typecheck` (seconds, runs first in CI).
