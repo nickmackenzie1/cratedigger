@@ -401,6 +401,31 @@ function keptTop(id, { days = 30, limit = 30 } = {}) {
   const since = Math.floor(Date.now() / 1000) - Math.max(1, Math.min(36500, +days || 30)) * 86400;
   return hist().prepare(`SELECT MIN(artist) AS artist, COUNT(*) AS plays FROM radio_plays WHERE station = ? AND at >= ? AND artist IS NOT NULL AND artist != '' GROUP BY artist COLLATE NOCASE ORDER BY plays DESC LIMIT ?`).all(String(id), since, Math.max(1, Math.min(100, +limit || 30)));
 }
+// bringing the kept-station history over from another machine (2026-12-04, moving from the NAS to the box): copy the
+// old machine's cadence.db (and its -wal, if there is one) into data/ as old-cadence.db; its kept stations and their
+// plays are added once (nothing twice, nothing on this machine replaced), then the file is renamed .imported.
+function importOld() {
+  const fs = require('fs'), f = path.join(DATA, 'old-cadence.db');
+  if (!fs.existsSync(f)) return { done: true };
+  const d = hist(); d.exec(`ATTACH DATABASE '${f.replace(/'/g, "''")}' AS old`);
+  try {
+    const has = t => !!d.prepare("SELECT 1 FROM old.sqlite_master WHERE type = 'table' AND name = ?").get(t);
+    let follows = 0, playsN = 0;
+    d.exec('BEGIN');
+    try {
+      if (has('radio_follow')) follows = d.prepare(`INSERT INTO radio_follow (station, name, url, since) SELECT station, name, url, since FROM old.radio_follow WHERE true
+        ON CONFLICT(station) DO UPDATE SET since = MIN(COALESCE(since, excluded.since), COALESCE(excluded.since, since)), url = COALESCE(url, excluded.url)`).run().changes;
+      if (has('radio_plays')) playsN = d.prepare(`INSERT INTO radio_plays (station, at, artist, song, raw) SELECT o.station, o.at, o.artist, o.song, o.raw FROM old.radio_plays o
+        WHERE NOT EXISTS (SELECT 1 FROM radio_plays p WHERE p.station = o.station AND p.at = o.at AND p.raw IS o.raw) ORDER BY o.at`).run().changes;
+      d.exec('COMMIT');
+    } catch (e) { d.exec('ROLLBACK'); throw e; }
+    d.exec('DETACH DATABASE old');
+    for (const x of ['', '-wal', '-shm']) try { if (fs.existsSync(f + x)) fs.renameSync(f + x, f + '.imported' + x); } catch {}
+    return { done: true, note: `brought over ${follows} kept stations and ${playsN.toLocaleString('en-CA')} of their plays from old-cadence.db` };
+  } catch (e) { try { d.exec('DETACH DATABASE old'); } catch {} throw e; }
+}
+// checks every minute until the file shows up (then it's done for good)
+require('../lib/scheduler').add('radio-import', () => (require('fs').existsSync(path.join(DATA, 'old-cadence.db')) ? importOld() : { again: 60e3 }), { label: 'Radio: bringing kept-station history over from old-cadence.db', every: 60e3, first: 20e3, retry: 600e3 });
 const liveStatus = () => Object.entries(LIVE_PUB).map(([id, s]) => ({ id, now: s.v, show: s.show, at: s.at ? new Date(s.at).toISOString() : null, connected: !!s.connected }));
 const FOLLOW_EVERY = +process.env.RADIO_FOLLOW_EVERY || 120e3;
 if (process.env.RADIO_HISTORY === '1' || (!process.env.CI && process.env.RADIO_HISTORY !== '0')) {
@@ -452,4 +477,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { kept, keptPlays, keptTop, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

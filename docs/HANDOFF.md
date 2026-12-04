@@ -282,5 +282,5 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   the radio stations we choose to save also". A Radio station's page now also shows what Station histories collected
   for it (Radio Paradise, SomaFM channels: radio.js ARCHIVE_ID), and the stations you keep a history of on Radio
   (radio_follow) are listed first in Station histories, as `kept:<id>`, with their plays, top artists and recent plays.
-- The NAS's kept-station history (radio_plays in its cadence.db) wasn't brought to the box; the user didn't want a
-  manual import.
+- The NAS's kept-station history: copy its cadence.db (and -wal) into data/ as old-cadence.db; the `radio-import`
+  job adds the kept stations and their plays once, then renames the file .imported.
