@@ -10,7 +10,13 @@
 # - Builds the new image first; if the build fails or the new version doesn't start, the old one keeps running
 # - Never touches data/; keeps your own lines in .env
 set -eu
-export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+# the box (2026-12-03): Bazzite runs rootless Podman, with no `docker` command. Podman takes the same commands, so
+# `docker` below means podman there; compose goes through `podman compose`. PROJECT names the compose project
+# (on the box: stereo, the folder Arcane shows it under).
+ENGINE=docker
+if ! command -v docker >/dev/null 2>&1 && command -v podman >/dev/null 2>&1; then docker(){ podman "$@"; }; ENGINE=podman; fi
+PROJECT="${PROJECT:-cratedigger}"
 DIR="${CADENCE_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 cd "$DIR"
 # `git reset --hard` below can rewrite this very file while sh is still reading it: run from a copy instead
@@ -45,8 +51,9 @@ fi
 # (.dockerignore keeps the context to the app's own files, not data/.)
 LOW=""; command -v nice >/dev/null 2>&1 && LOW="nice -n 19"
 command -v ionice >/dev/null 2>&1 && LOW="$LOW ionice -c 2 -n 7"
-if docker compose version >/dev/null 2>&1; then dc(){ docker compose -p cratedigger "$@"; }; dcb(){ $LOW docker compose -p cratedigger build "$@"; }
-else dc(){ docker-compose -p cratedigger "$@"; }; dcb(){ $LOW docker-compose -p cratedigger build "$@"; }; fi
+if [ "$ENGINE" = podman ]; then dc(){ podman compose -p "$PROJECT" "$@"; }; dcb(){ $LOW podman compose -p "$PROJECT" build "$@"; }
+elif docker compose version >/dev/null 2>&1; then dc(){ docker compose -p "$PROJECT" "$@"; }; dcb(){ $LOW docker compose -p "$PROJECT" build "$@"; }
+else dc(){ docker-compose -p "$PROJECT" "$@"; }; dcb(){ $LOW docker-compose -p "$PROJECT" build "$@"; }; fi
 
 # make sure the app is up (self-heal if the container was stopped or deleted)
 ensure_running(){

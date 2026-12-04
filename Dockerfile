@@ -1,4 +1,5 @@
-FROM node:22-alpine
+# the full name, so Podman (on the box) never has to ask which registry "node" comes from
+FROM docker.io/library/node:22-alpine
 # ffmpeg pulls the audio out and writes the tags for Downloads (yt-dlp itself is a standalone program CRATE DIGGER keeps
 # up to date in data/bin, so no Python here)
 RUN apk add --no-cache su-exec ffmpeg
