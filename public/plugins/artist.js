@@ -324,7 +324,12 @@
         const setup = `<details class="sh-set" ${noKey ? 'open' : ''}><summary>Where the shows come from</summary>
           <p class="muted">Kingston Live needs nothing. The other two are free, each with its own key in the NAS <code>.env</code> (the NAS picks up a changed .env on its next update check):</p>
           <ul><li>${k.kingstonlive ? api.ui.icon('circle-check') : api.ui.icon('circle')}<div><b>${api.ui.logo('kingstonlive.ca')}Kingston Live</b>: the volunteer-run listings for Kingston${k.kingstonlive ? ' (used when Kingston is inside your circle)' : ' (turned off with KINGSTONLIVE=0)'}</div></li><li>${k.ticketmaster ? api.ui.icon('circle-check') : api.ui.icon('circle')}<div><b>${api.ui.logo('ticketmaster.ca')}Ticketmaster</b>: every concert near you. Sign up at <a href="https://developer.ticketmaster.com" target="_blank" rel="noopener">developer.ticketmaster.com</a>, open My Apps, copy the Consumer Key, and add <code>TICKETMASTER_API_KEY=…</code></div></li>
-            <li>${k.bandsintown ? api.ui.icon('circle-check') : api.ui.icon('circle')}<div><b>${api.ui.logo('bandsintown.com')}Bandsintown</b>: tour dates for the artists you care about, including smaller venues. Bandsintown gives app IDs on request; add <code>BANDSINTOWN_APP_ID=…</code></div></li></ul></details>`;
+            <li>${k.bandsintown ? api.ui.icon('circle-check') : api.ui.icon('circle')}<div><b>${api.ui.logo('bandsintown.com')}Bandsintown</b>: tour dates for the artists you care about, including smaller venues. Bandsintown gives app IDs on request; add <code>BANDSINTOWN_APP_ID=…</code></div></li></ul><div class="sh-vp"><b>Venue pages</b>
+            <p class="muted">A venue's own events page, for places Kingston Live and Ticketmaster miss. Ollama (or Claude) reads the page and lists its shows, only as the page writes them; it reads it again when the page changes. Needs Ollama or Claude in Settings → Connections.</p>
+            ${(d.venueStatus || []).length ? `<ul class="sh-vpl">${d.venueStatus.map((v, i) => `<li><div><b>${E(v.name)}</b> <a class="muted" href="${E(v.url)}" target="_blank" rel="noopener">${E(v.url.replace(/^https?:\/\//, '').slice(0, 60))}</a>
+              <div class="muted">${v.error ? "Couldn't read it last time: " + E(v.error) : v.at ? `${v.shows} show${v.shows === 1 ? '' : 's'} · read ${E(new Date(v.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}` : 'Not read yet'}</div></div>
+              <button class="btn sm ghost" data-vpdel="${i}">Remove</button></li>`).join('')}</ul>` : ''}
+            <form class="sh-vpadd"><input class="inp" name="n" placeholder="Venue name" maxlength="80" required><input class="inp" name="u" type="url" placeholder="Its events page, https://…" required><button class="btn">Add</button></form></div></details>`;
         el.innerHTML = `<div class="sg sh">
           <div class="sh-bar"><label>Around ${E(c.place)}, within <select class="inp" id="sh-km">${dist.map(([v, l]) => `<option value="${v}" ${c.radiusKm === v ? 'selected' : ''}>${l}</option>`).join('')}${dist.some(x => x[0] === c.radiusKm) ? '' : `<option selected value="${c.radiusKm}">${c.radiusKm} km</option>`}</select></label>
             ${!noKey ? `<button class="linkish" id="sh-again">${api.ui.icon('refresh-cw')}Check again</button>` : ''}</div>
@@ -333,10 +338,15 @@
           <h3>By artists you care about</h3>
           ${d.matches.length ? `<ul class="sh-l">${d.matches.map(e => showRow(e, true)).join('')}</ul>` : '<p class="muted">Nobody from your lists is playing nearby right now. Shows by artists in Want to hear, climbing on Radar, played a lot on KEXP, or that you look up will show here.</p>'}
           ${(d.local || []).length ? `<h3>${api.ui.logo('kingstonlive.ca')}Kingston Live</h3><ul class="sh-l sh-kl">${d.local.map(e => showRow(e, false)).join('')}</ul>` : ''}
+          ${(d.venues || []).length ? `<h3>From venue pages</h3><ul class="sh-l sh-kl">${d.venues.map(e => showRow(e, false)).join('')}</ul>` : ''}
           ${d.nearby.length ? `<details class="sh-more"><summary>Everything else nearby (${d.nearby.length})</summary><ul class="sh-l">${d.nearby.map(e => showRow(e, false)).join('')}</ul></details>` : ''}
           ${setup}`}</div>`;
         const km = el.querySelector('#sh-km'); if (km) km.onchange = () => { SH.d = null; api.ui.refresh(); shLoad({ settings: { radiusKm: +km.value } }); };
         const ag = el.querySelector('#sh-again'); if (ag) ag.onclick = () => { api.ui.toast('Checking for shows'); shLoad({ refresh: true }); };
+        const vps = () => (d.venueStatus || []).map(v => ({ name: v.name, url: v.url }));
+        const vf = el.querySelector('.sh-vpadd'); if (vf) vf.onsubmit = e => { e.preventDefault(); const n = vf.n.value.trim(), u = vf.u.value.trim(); if (!n || !/^https?:\/\//i.test(u)) return;
+          api.ui.toast('Added. Reading the page now'); shLoad({ settings: { venues: vps().concat([{ name: n, url: u }]) } }); setTimeout(() => shLoad({ refresh: true }), 60e3); };
+        el.querySelectorAll('[data-vpdel]').forEach(b => b.onclick = () => { const l = vps(); l.splice(+b.dataset.vpdel, 1); shLoad({ settings: { venues: l } }); });
       } });
 
       // Artists: open any artist by name, the ones you looked at lately, and the ones in Want to hear
@@ -669,6 +679,7 @@
         .ap-spark{color:var(--accent);margin-top:2px} .ap-relplay{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px} .ap-relplay .btn{display:inline-flex;gap:4px;align-items:center;font-size:12px;padding:3px 8px}
         .pv-btns{display:inline-flex;gap:2px;vertical-align:middle} .pv-b{background:none;border:0;padding:3px;border-radius:var(--r-s);cursor:pointer;color:var(--muted);display:inline-flex}
         .pv-b:hover{background:var(--accent-soft);color:var(--accent)} .pv-b.on{color:var(--accent)} .pv-b svg{width:16px;height:16px} .pv-busy{opacity:.4}
+        .sh-vp{margin-top:12px;display:flex;flex-direction:column;gap:6px}.sh-vpl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.sh-vpl li{display:flex;gap:10px;align-items:center;justify-content:space-between}.sh-vpadd{display:flex;gap:6px;flex-wrap:wrap}.sh-vpadd .inp{flex:1;min-width:160px}
         .sh-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:2px 0 14px}.sh-bar .inp{width:auto;display:inline-block;margin-left:4px}
         .sh-l{list-style:none;padding:0;margin:8px 0 16px;display:flex;flex-direction:column;gap:10px}.sh-l li{display:flex;gap:12px;align-items:flex-start;font-size:14px}
         .sh-l li>div{flex:1;min-width:0;display:flex;flex-direction:column}.sh-l .muted{font-size:12px}.sh-d{min-width:9em;color:var(--muted);font-size:13px}

@@ -202,6 +202,7 @@ async function writerPicksStep() {
   return posts.length === per ? { again: 60e3, note: `${done} posts read, ${found} records found` } : { note: done ? `${done} posts read, ${found} records found` : 'nothing new to read' };
 }
 sched.add('writer-picks', writerPicksStep, { label: 'Writers: the records each blog post is about (Ollama or Claude, once per post)', quiet: true, every: 3 * 3600e3, first: +process.env.WRITERS_DELAY || 8 * 60e3, retry: 3600e3 });
+sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { label: 'Shows: reading venue pages (Ollama or Claude, when a page changes)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_PAGES_DELAY || 10 * 60e3, retry: 3600e3 });
 async function writers(q = {}) { const { store } = await load(); return store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null }); }
 
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
@@ -627,7 +628,7 @@ async function heardFor(name) {
 }
 async function shows(input = {}) {
   const S = await showsLib(), { store } = await load();
-  if (input.settings) S.saveShowsCfg(input.settings);
+  if (input.settings) { S.saveShowsCfg(input.settings); if (input.settings.venues) S.readVenuePages().catch(e => console.error('venue pages', e.message)); }   // a page added: read it now
   const interest = [];
   const add = (name, why) => { if (name) interest.push({ name: String(name).slice(0, 120), why }); };
   for (const f of store.getKv('follows', []) || []) add(f.name, 'You follow them');

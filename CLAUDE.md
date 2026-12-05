@@ -1,6 +1,6 @@
 # CRATE DIGGER
 
-Music discovery on the user's Synology NAS: Music Radar, Downloads, Radio, KEXP, artist pages, Want to hear, Shows,
+Music discovery on the user's TV box (was the Synology NAS): Music Radar, Downloads, Radio, KEXP, artist pages, Want to hear, Shows, Writers,
 Said the Gramophone, Podcasts and the shared player. Split out of THING (repo nickmackenzie1/cadence) on 2026-11-25 and
 built on THING's core: `public/core.js` is now music-only, set up by `window.CADENCE_APP` in index.html (the sidebar
 lists the views; always the Life space). Written on screen as **CRATE DIGGER**, in capitals like THING.

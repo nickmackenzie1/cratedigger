@@ -322,3 +322,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   next scan (it used to send every headline to the AI on every scan). The `writer-picks` job has the AI read each new
   post once (last 60 days) for every record in it; names not in the post are dropped. The page: posts newest first,
   per writer or all, the writer's own headline linked back, each record with play, artist page, Want to hear.
+- Shows from venue pages: Shows → "Where the shows come from" → Venue pages (name + events page address, up to 15).
+  The `venue-pages` job (twice a day, and straight away when one is added) fetches each page (safeFetch, public only),
+  and the AI lists its shows only when the page has changed (or after a week); acts not on the page and dates not
+  written there are dropped (radar/lib/shows.mjs checkEvents). Listed as "From venue pages", linked to the page.

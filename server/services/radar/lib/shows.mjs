@@ -5,6 +5,8 @@
 // "Artists you care about": Want to hear, artists you opened lately (sent by the page), climbing on Radar,
 // KEXP's most played this year, and Said the Gramophone favourites.
 import { httpJson, httpText } from "./http.mjs";
+import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { getKv, setKv } from "./store.mjs";
 import { norm } from "./extract.mjs";
 
@@ -17,6 +19,9 @@ export function saveShowsCfg(c = {}) {
   const cur = showsCfg(), r = Math.round(Number(c.radiusKm));
   const next = { ...cur, radiusKm: r >= 10 && r <= 1000 ? r : cur.radiusKm };
   if (c.place && Number.isFinite(+c.lat) && Number.isFinite(+c.lon)) Object.assign(next, { place: String(c.place).slice(0, 80), lat: +c.lat, lon: +c.lon });
+  // venue pages (2026-12-05): [{ name, url }], public web pages only, up to 15
+  if (Array.isArray(c.venues)) next.venues = c.venues.map((v) => ({ name: String(v && v.name || "").trim().slice(0, 80), url: String(v && v.url || "").trim().slice(0, 400) }))
+    .filter((v) => v.name && /^https?:\/\/[^\s]+$/i.test(v.url)).slice(0, 15);
   setKv("showsCfg", next); cache = null; return next;
 }
 export const keys = () => ({ ticketmaster: !!process.env.TICKETMASTER_API_KEY, bandsintown: !!process.env.BANDSINTOWN_APP_ID, kingstonlive: process.env.KINGSTONLIVE !== "0" });
@@ -111,6 +116,71 @@ export function kingstonLive(xml) {
   return out;
 }
 
+// ---- Venue pages (user, 2026-12-05: "Ollama… local shows"): a venue's own events page, which has no feed and no tidy
+// layout. The page is fetched (public addresses only), turned into text, and the AI lists its shows once; asked again
+// only when the page changes (or after a week). Only what's on the page is kept: an act whose name isn't in the text is
+// dropped, and so is a date whose month and day aren't written there. Shown as the venue's listing, linked to its page.
+const require_ = createRequire(import.meta.url);
+const MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const squash = (x) => String(x || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+export function pageText(html) {
+  return dec(String(html).replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(?:p|li|div|h\d|tr|article|section|time|span)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim().slice(0, 15000);
+}
+// is this date written on the page? (its month by name, or as numbers with the day)
+function dateOnPage(date, hay) {
+  const m = String(date).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return false;
+  const mo = +m[2], d = +m[3], name = MON[mo - 1];
+  const dayRe = new RegExp(`(^|[^\\d])0?${d}(st|nd|rd|th)?([^\\d]|$)`);
+  return (hay.includes(name.slice(0, 3)) && dayRe.test(hay)) || hay.includes(`${m[1]}-${m[2]}-${m[3]}`) || new RegExp(`(^|\\D)0?${mo}[/.-]0?${d}(\\D|$)|(^|\\D)0?${d}[/.-]0?${mo}(\\D|$)`).test(hay);
+}
+export function checkEvents(list, text, today = new Date().toISOString().slice(0, 10)) {
+  const hay = squash(text), last = new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10), out = [];
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || "") || e.date < today || e.date > last || !dateOnPage(e.date, hay)) continue;
+    const acts = (Array.isArray(e.acts) ? e.acts : []).map((a) => String(a || "").trim()).filter((a) => a.length > 1 && a.length < 80 && hay.includes(squash(a))).slice(0, 8);
+    if (!acts.length) continue;
+    const time = /^\d{1,2}:\d{2}$/.test(e.time || "") ? e.time.padStart(5, "0") : null;
+    const title = e.title && hay.includes(squash(e.title)) ? String(e.title).trim().slice(0, 160) : null;
+    out.push({ date: e.date, time, acts, title });
+  }
+  return out;
+}
+const VENUE_PROMPT = (name, today) => `Below is the text of ${name}'s events page. Today is ${today}. List every upcoming concert or music event on it. `
+  + 'Copy each act\'s name exactly as the page writes it. Give the date as YYYY-MM-DD (work out the year from the page and today) '
+  + 'and the start time as HH:MM in 24-hour time if the page gives one. Leave out events that aren\'t music. Reply with JSON only: '
+  + '[{"date":"2026-12-12","time":"20:00","acts":["…"],"title":"the event\'s name as written, if it has one"}], [] if none.\n\n';
+export async function readVenuePages({ force = false } = {}) {
+  const ai = await import("./ai.mjs");
+  const cfg = showsCfg(), venues = cfg.venues || [];
+  if (!venues.length) return { note: "no venue pages" };
+  if (!ai.hasAI()) return { again: 3600e3, note: "needs Ollama or Claude" };
+  const saved = getKv("venuePages", {}) || {}, next = {}, today = new Date().toISOString().slice(0, 10);
+  let read = 0, shows = 0;
+  for (const v of venues) {
+    const was = saved[v.url] || null;
+    try {
+      const html = process.env.VENUE_PAGES_DIRECT === "1" ? await httpText(v.url) : (await require_("../../../lib/net").safeFetch(v.url, { headers: { "User-Agent": "Mozilla/5.0 (Stereo; music listings for personal use)" }, timeout: 15000 })).buf.toString("utf8");
+      const text = pageText(html), hash = createHash("sha1").update(text).digest("hex");
+      if (!force && was && was.hash === hash && Date.now() - was.at < 7 * 864e5 && !was.error) { next[v.url] = { ...was, name: v.name }; shows += was.events.length; continue; }
+      let list = [];
+      try { list = ai.parseJson(await ai.askAI(VENUE_PROMPT(v.name, today) + text, 2500, "venue-pages")); } catch (e) { if (/Ollama|HTTP|fetch|ECONN|timed? ?out/i.test(e.message)) throw e; }
+      const events = checkEvents(list, text, today);
+      next[v.url] = { name: v.name, hash, at: Date.now(), events, by: ai.aiName(), error: null }; read++; shows += events.length;
+    } catch (e) { next[v.url] = { ...(was || { events: [] }), name: v.name, error: String(e.message).slice(0, 160), tried: Date.now() }; }
+  }
+  setKv("venuePages", next); cache = null;
+  return { note: `${read} page${read === 1 ? "" : "s"} read, ${shows} show${shows === 1 ? "" : "s"} listed` };
+}
+// the venue pages' shows, as Shows rows
+function venueShows() {
+  const saved = getKv("venuePages", {}) || {}, out = [];
+  for (const [url, p] of Object.entries(saved)) for (const e of p.events || [])
+    out.push({ id: `vp:${url}|${e.date}|${e.acts[0]}`, artists: e.acts, title: e.title, date: e.date, time: e.time, venue: p.name, city: null, url, km: null, genre: null, price: null, from: p.name });
+  return out;
+}
+export const venueStatus = () => { const saved = getKv("venuePages", {}) || {}; return (showsCfg().venues || []).map((v) => { const p = saved[v.url] || {}; return { ...v, at: p.at || null, shows: (p.events || []).length, error: p.error || null }; }); };
+
 // ---- Bandsintown: one artist's upcoming dates (cached a day per artist), kept when near home ----
 const bitCache = new Map();
 async function bandsintown(name, cfg) {
@@ -138,7 +208,7 @@ export async function shows(interest = [], { force = false } = {}) {
   const why = new Map();
   for (const it of interest) { const n = norm(it.name); if (n && !why.has(n)) why.set(n, { name: it.name, why: it.why }); }
   const nearKingston = km(cfg.lat, cfg.lon, KINGSTON.lat, KINGSTON.lon) <= cfg.radiusKm;
-  if (!k.ticketmaster && !k.bandsintown && !(k.kingstonlive && nearKingston)) return { keys: k, cfg, matches: [], local: [], nearby: [], note: "needs a key" };
+  if (!k.ticketmaster && !k.bandsintown && !(k.kingstonlive && nearKingston) && !(cfg.venues || []).length) return { keys: k, cfg, venueStatus: venueStatus(), matches: [], local: [], venues: [], nearby: [], note: "needs a key" };
   if (force || !cache || Date.now() - cache.at > 12 * 3600e3 || cache.radius !== cfg.radiusKm || cache.lat !== cfg.lat) {
     if (!running) running = (async () => {
       const errors = []; let list = [];
@@ -151,7 +221,7 @@ export async function shows(interest = [], { force = false } = {}) {
     })().finally(() => { running = null; });
     await running;
   }
-  let list = cache.list.slice();
+  let list = cache.list.slice().concat(venueShows());
   // Bandsintown for the first 40 artists you care about (slowly: about one request a second, a day's cache each)
   if (k.bandsintown) {
     for (const { name } of [...why.values()].slice(0, 40)) {
@@ -169,6 +239,7 @@ export async function shows(interest = [], { force = false } = {}) {
     all.push(hit ? { ...e, match: hit } : e);
   }
   // Kingston Live gets its own full list (user, 2026-11-16: "just show all artists from kingston live"); the rest stay folded
-  const kl = (e) => String(e.id).startsWith("kl:");
-  return { keys: k, cfg, checked: cache.at, errors: cache.errors, matches: all.filter((e) => e.match), local: all.filter((e) => !e.match && kl(e)), nearby: all.filter((e) => !e.match && !kl(e)).slice(0, 150) };
+  const kl = (e) => String(e.id).startsWith("kl:"), vp = (e) => String(e.id).startsWith("vp:");
+  return { keys: k, cfg, venueStatus: venueStatus(), checked: cache.at, errors: cache.errors, matches: all.filter((e) => e.match), local: all.filter((e) => !e.match && kl(e)),
+    venues: all.filter((e) => !e.match && vp(e)), nearby: all.filter((e) => !e.match && !kl(e) && !vp(e)).slice(0, 150) };
 }
