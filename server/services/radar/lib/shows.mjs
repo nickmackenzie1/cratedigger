@@ -156,8 +156,10 @@ export async function readVenuePages({ force = false } = {}) {
   if (!venues.length) return { note: "no venue pages" };
   if (!ai.hasAI()) return { again: 3600e3, note: "needs Ollama or Claude" };
   const saved = getKv("venuePages", {}) || {}, next = {}, today = new Date().toISOString().slice(0, 10);
-  let read = 0, shows = 0;
+  let read = 0, shows = 0, i = 0;
+  const sched = require_("../../../lib/scheduler");
   for (const v of venues) {
+    sched.progress("venue-pages", { done: i++, total: venues.length, unit: "pages", what: `reading ${v.name}` });
     const was = saved[v.url] || null;
     try {
       const html = process.env.VENUE_PAGES_DIRECT === "1" ? await httpText(v.url) : (await require_("../../../lib/net").safeFetch(v.url, { headers: { "User-Agent": "Mozilla/5.0 (Stereo; music listings for personal use)" }, timeout: 15000 })).buf.toString("utf8");
@@ -170,6 +172,7 @@ export async function readVenuePages({ force = false } = {}) {
       next[v.url] = { name: v.name, hash, at: Date.now(), events, by: ai.aiName(), error: null }; read++; shows += events.length;
     } catch (e) { next[v.url] = { ...(was || { events: [] }), name: v.name, error: String(e.message).slice(0, 160), tried: Date.now() }; }
   }
+  sched.progress("venue-pages", { done: venues.length, total: venues.length, unit: "pages", what: `${shows} shows listed` });
   setKv("venuePages", next); cache = null;
   return { note: `${read} page${read === 1 ? "" : "s"} read, ${shows} show${shows === 1 ? "" : "s"} listed` };
 }

@@ -77,6 +77,7 @@
             <div class="jb-all">${live ? `<button class="btn ghost" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost" id="jb-re">${ic('refresh-cw')} Refresh</button></div>
           </div>
           <p class="muted jb-intro">Heavy jobs take turns, one at a time, and most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.</p>
+          <div id="jb-q">${queueHtml()}</div>
           ${usageHtml()}
           ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
           ${checksHtml()}
@@ -107,6 +108,48 @@
       const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', 'writer-picks': 'Writers: reading blog posts', 'venue-pages': 'Shows: reading venue pages', other: 'Other' };
       const num = n => (n || 0).toLocaleString();
       const aiLabel = a => { const [who, m] = String(a).split(/:(.*)/); return (who === 'ollama' ? 'Ollama' : who === 'claude' ? 'Claude' : who) + (m ? ` (${m})` : ''); };
+      // ---- The queue (user, 2026-12-05: "what's queued, what's currently working, percentage etc, like a BitTorrent
+      // screen. I love information"): what the AI is on this second, then every job that's working, waiting its turn,
+      // part-way through a backlog, or coming up, in that order, with progress, speed and roughly how long is left.
+      // Refreshed every 2 seconds while the page is open (only this panel, so the rest of the page stays as it is). ----
+      const Q = { now: [], t: 0 };
+      const secs = ms => ms < 60e3 ? Math.max(1, Math.round(ms / 1000)) + ' s' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : (ms / 3600e3).toFixed(1) + ' h';
+      const leftTxt = ms => ms == null ? '' : ms < 60e3 ? 'under a minute left' : ms < 3600e3 ? `about ${Math.round(ms / 60e3)} min left` : ms < 86400e3 ? `about ${+(ms / 3600e3).toFixed(1)} h left` : `about ${Math.round(ms / 86400e3)} days left`;
+      const rateTxt = (p) => p.rate == null ? '' : `${p.rate >= 10 ? Math.round(p.rate).toLocaleString() : p.rate.toFixed(1)} ${p.unit || 'done'}/min`;
+      function qRow(j, kind) {
+        const p = j.progress, pct = p && p.total ? Math.min(100, Math.floor(p.done / p.total * 1000) / 10) : null;
+        const [t1, t2] = title(j);
+        const st = kind === 'run' ? `<span class="jq-st jq-run">${ic('loader')} Working · ${secs(Date.now() - (j.runAt || Date.now()))}</span>`
+          : kind === 'wait' ? `<span class="jq-st">${ic('hourglass')} ${E(j.waiting || 'Waiting its turn')}</span>`
+          : kind === 'backlog' ? `<span class="jq-st">${ic('layers')} Part-way, next go ${E(until(j.next))}</span>`
+          : `<span class="jq-st">${ic('clock')} ${E(until(j.next))}</span>`;
+        return `<div class="jq-r jq-${kind}"><div class="jq-n"><b>${E(t2 ? t2.charAt(0).toUpperCase() + t2.slice(1) : t1)}</b><span class="muted">${E(t2 ? t1 : '')}</span></div>${st}
+          ${pct != null ? `<div class="jq-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i><span>${pct}%</span></div>` : kind === 'run' ? '<div class="jq-bar jq-ind"><i></i><span>working</span></div>' : '<div></div>'}
+          <div class="jq-nums">${p && p.total != null ? `<span>${num(p.done)} / ${num(p.total)} ${E(p.unit || '')}</span>` : ''}${p && p.rate != null ? `<span>${E(rateTxt(p))}</span>` : ''}${p && p.left != null && p.total > p.done ? `<span>${E(leftTxt(p.left))}</span>` : ''}</div>
+          ${p && p.what && (kind === 'run' || kind === 'backlog') ? `<div class="jq-what muted">${E(p.what)}</div>` : ''}</div>`;
+      }
+      function queueHtml() {
+        const l = G.list || [], ord = (a, b) => (a.next || 0) - (b.next || 0);
+        const run = l.filter(j => j.state === 'running'), wait = l.filter(j => j.state === 'waiting').sort(ord);
+        const backlog = l.filter(j => j.state === 'scheduled' && j.progress && j.progress.total > j.progress.done).sort(ord);
+        const next = l.filter(j => j.state === 'scheduled' && !backlog.includes(j) && j.next).sort(ord).slice(0, 8);
+        const ai = (Q.now || []).map(n => `<div class="jq-ai">${ic('activity')}<span><b>${E(String(n.ai).replace(/^ollama:/, 'Ollama ').replace(/^claude:/, 'Claude '))}</b> is reading for <b>${E(JOBN[n.job] || n.job)}</b> · ${secs(Date.now() - n.started)} so far · ${num(n.chars)} characters in</span></div>`).join('');
+        const sec = (h, rows, kind) => rows.length ? `<h4 class="jq-h">${h} <span class="muted">${rows.length}</span></h4>${rows.map(j => qRow(j, kind)).join('')}` : '';
+        return `<h3 class="jb-gh">Queue</h3><div class="jb-ck jq">
+          ${ai || '<div class="jq-ai muted">' + ic('activity') + '<span>The AI is idle</span></div>'}
+          ${sec('Working now', run, 'run') || '<p class="muted jq-idle">Nothing working this moment.</p>'}
+          ${sec('Waiting their turn', wait, 'wait')}${sec('Part-way through', backlog, 'backlog')}${sec('Coming up', next, 'next')}
+          <p class="muted jq-foot">Updates every 2 seconds while this page is open. Speed and time left come from the last few minutes.</p></div>`;
+      }
+      const drawQueue = () => { const el = document.getElementById('jb-q'); if (el) el.innerHTML = queueHtml(); };
+      const pollQ = async () => {
+        if (api.ui.currentRoute() !== 'view-jobs' || document.hidden) return;
+        const [a, m, u] = await Promise.all([getJ('api/jobs'), getJ('api/radar/jobs'), fetch('api/radar/ai-usage').then(r => r.ok ? r.json() : null).catch(() => null)]);
+        if (a.length || m.length) G.list = [...a, ...m]; if (u) { Q.now = u.now || []; AU.d = u; }
+        drawQueue();
+      };
+      setInterval(pollQ, 2000);
+
       // one job's questions and answers (user, 2026-12-05: "log the prompts and the outputs… dig down")
       const when = t => new Date(t).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
       function logHtml() {
@@ -198,6 +241,18 @@
         .jb-ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.jb-ai-sum div{display:flex;flex-direction:column}.jb-ai-sum b{font-size:20px;font-variant-numeric:tabular-nums}.jb-ai-sum span{font-size:12px;color:var(--muted)}
         .jb-ai-days{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:12px}.jb-ai-days i{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0;min-height:2px}
         .jb-ai-l{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}.jb-ai-l li{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;align-items:baseline}
+        #jb-q .jq{display:flex;flex-direction:column;gap:6px}.jq-h{margin:10px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+        .jq-ai{display:flex;gap:8px;align-items:center;font-size:13px}.jq-ai svg{width:16px;height:16px;flex:none}
+        .jq-r{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(120px,1fr) minmax(120px,1.2fr) minmax(140px,1.2fr);gap:4px 12px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+        .jq-n{display:flex;flex-direction:column;min-width:0}.jq-n b,.jq-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jq-n span{font-size:11px}
+        .jq-st{display:flex;gap:5px;align-items:center;font-size:12px;min-width:0}.jq-st svg{width:14px;height:14px;flex:none}.jq-run svg{animation:jqspin 1.4s linear infinite}
+        @keyframes jqspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.jq-run svg{animation:none}}
+        .jq-bar{position:relative;height:18px;border-radius:5px;background:var(--bg);overflow:hidden;border:1px solid var(--line)}.jq-bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);opacity:.55}
+        .jq-bar span{position:relative;display:block;text-align:center;font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;font-weight:600}
+        .jq-ind i{width:30%;animation:jqind 1.6s ease-in-out infinite alternate}@keyframes jqind{from{left:0}to{left:70%}}@media (prefers-reduced-motion:reduce){.jq-ind i{animation:none}}
+        .jq-nums{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;font-variant-numeric:tabular-nums}.jq-what{grid-column:1/-1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .jq-foot{font-size:11px;margin:6px 0 0}.jq-idle{margin:6px 0;font-size:13px}
+        @media (max-width:700px){.jq-r{grid-template-columns:1fr 1fr}.jq-bar{grid-column:1/-1}.jq-nums{grid-column:1/-1}}
         .jb-ai-j{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}.jb-ai-j svg{width:14px;height:14px}
         .jb-ai-log{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin:6px 0 4px 18px}
         .jb-ai-q{border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;background:var(--panel)}.jb-ai-q>summary{display:flex;flex-wrap:wrap;gap:4px 10px;cursor:pointer}

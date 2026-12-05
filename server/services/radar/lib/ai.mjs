@@ -23,7 +23,8 @@ function usageDb() {
     tout INTEGER NOT NULL, ms INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, job, ai)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, job TEXT NOT NULL, ai TEXT, prompt TEXT, answer TEXT, kept TEXT,
       tin INTEGER, tout INTEGER, ms INTEGER, error TEXT);
-    CREATE INDEX IF NOT EXISTS ai_log_job ON ai_log(job, id);`);
+    CREATE INDEX IF NOT EXISTS ai_log_job ON ai_log(job, id);
+    CREATE TABLE IF NOT EXISTS ai_now (pid INTEGER PRIMARY KEY, job TEXT, ai TEXT, started INTEGER, chars INTEGER);`);
   return udb;
 }
 /* Every question and answer, to read on the Background work page (user, 2026-12-05: "log the prompts and the outputs
@@ -58,8 +59,9 @@ export function usage() {
   const today = new Date().toISOString().slice(0, 10), ago = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
   const q = since => usageDb().prepare(`SELECT job, ai, SUM(calls) AS calls, SUM(tin) AS tin, SUM(tout) AS tout, SUM(ms) AS ms, SUM(fails) AS fails
     FROM ai_use WHERE day >= ? GROUP BY job, ai ORDER BY SUM(tin + tout) DESC`).all(since);
-  try { return { today: q(today), week: q(ago(6)), month: q(ago(29)), all: q("0000"), days: usageDb().prepare("SELECT day, SUM(tin) AS tin, SUM(tout) AS tout FROM ai_use WHERE day >= ? GROUP BY day ORDER BY day").all(ago(29)) }; }
-  catch { return { today: [], week: [], month: [], all: [], days: [] }; }
+  const now = (() => { try { return usageDb().prepare("SELECT job, ai, started, chars FROM ai_now WHERE started > ?").all(Date.now() - 20 * 60e3); } catch { return []; } })();
+  try { return { now, today: q(today), week: q(ago(6)), month: q(ago(29)), all: q("0000"), days: usageDb().prepare("SELECT day, SUM(tin) AS tin, SUM(tout) AS tout FROM ai_use WHERE day >= ? GROUP BY day ORDER BY day").all(ago(29)) }; }
+  catch { return { now, today: [], week: [], month: [], all: [], days: [] }; }
 }
 
 /* Finding Ollama by itself (user, 2026-12-05: "can you add the Ollama reference for me?"): Stereo runs in a container on
@@ -142,12 +144,20 @@ async function anthropic(prompt, maxTokens, job) {
 // job: which work asked ("radar-posts", "radio-names"…), for the usage counts
 // last.id: the log entry of the answer just returned (pass it to kept())
 export const last = { id: null };
+// what the AI is working on right now, from every process (the queue on Background work shows it)
+function busy(job, ai, prompt) { try { usageDb().prepare("INSERT OR REPLACE INTO ai_now (pid, job, ai, started, chars) VALUES (?, ?, ?, ?, ?)").run(process.pid, String(job), ai, Date.now(), String(prompt || "").length); } catch {} }
+function free() { try { usageDb().prepare("DELETE FROM ai_now WHERE pid = ?").run(process.pid); } catch {} }
 export async function askAI(prompt, maxTokens = 3000, job = "other") {
+  try { return await askAI_(prompt, maxTokens, job); } finally { free(); }
+}
+async function askAI_(prompt, maxTokens, job) {
   last.id = null;
+  busy(job, ollamaUrl() ? "ollama:" + OLLAMA_MODEL() : "claude:" + AI_MODEL, prompt);
   if (ollamaUrl()) {
     try { return await ollama(prompt, maxTokens, job); }
     catch (e) { note(job, "ollama:" + OLLAMA_MODEL(), 0, 0, 0, true); logIt(job, "ollama:" + OLLAMA_MODEL(), prompt, null, 0, 0, 0, e.message); if (!process.env.ANTHROPIC_API_KEY) throw e; console.log(`  ! ${e.message}; asking Claude instead`); }
   }
+  busy(job, "claude:" + AI_MODEL, prompt);
   try { return await anthropic(prompt, maxTokens, job); }
   catch (e) { note(job, "claude:" + AI_MODEL, 0, 0, 0, true); logIt(job, "claude:" + AI_MODEL, prompt, null, 0, 0, 0, e.message); throw e; }
 }

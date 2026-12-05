@@ -57,6 +57,20 @@ function add(name, fn, o = {}) {
   if (!timer) { timer = setInterval(tick, TICK); timer.unref(); }
   return j;
 }
+/* How far along a job is (user, 2026-12-05: "what's queued, what's working, percentage, like a BitTorrent screen"):
+   progress(name, { done, total, unit, what }) from inside a job. done/total can count a whole backlog across runs (names
+   sorted out of all queued); the speed and the time left come from the last few minutes of reports. what: a few words
+   on the step it's on. Shown on Background work's queue. */
+function progress(name, p = {}) {
+  const j = jobs.get(name); if (!j) return;
+  const now = Date.now(), done = +p.done, total = +p.total;
+  const s = (j.samples || []).filter(x => now - x.t < 15 * 60e3);
+  if (Number.isFinite(done) && (!s.length || s[s.length - 1].d !== done)) s.push({ t: now, d: done });
+  j.samples = s.slice(-40);
+  let rate = null, left = null;
+  if (s.length > 1) { const a = s[0], b = s[s.length - 1]; if (b.t > a.t && b.d > a.d) { rate = (b.d - a.d) / ((b.t - a.t) / 60e3); if (Number.isFinite(total) && total > done) left = Math.round((total - done) / rate * 60e3); } }
+  j.progress = { done: Number.isFinite(done) ? done : null, total: Number.isFinite(total) ? total : null, unit: p.unit || null, what: p.what ? String(p.what).slice(0, 120) : null, rate, left, at: now };
+}
 function stop(name) { const j = jobs.get(name); if (j) { j.stopped = true; j.waiting = null; } }
 // run a job at the next tick (the rules still apply: a heavy job waits for its turn, a quiet one for a quiet moment)
 function soon(name, delay = 0) { const j = jobs.get(name); if (j) { j.stopped = false; j.next = Math.min(j.next, Date.now() + delay); } }
@@ -67,14 +81,14 @@ function tick() {
     if (j.paused || j.stopped || j.running || now < j.next) continue;
     if (j.force) { if (j.heavy && heavyNow) { j.waiting = `waits for ${heavyNow.label}`; continue; } run(j); continue; }
     if (j.hours && !inHours(j.hours)) { j.waiting = `waits for ${j.hours[0]}:00–${j.hours[1]}:00`; j.next = now + 5 * 60e3; continue; }
-    if (j.quiet && inUse()) { j.waiting = 'waits while you use CRATE DIGGER'; continue; }
+    if (j.quiet && inUse()) { j.waiting = 'waits while you use Stereo'; continue; }
     if (j.heavy && heavyNow) { j.waiting = `waits for ${heavyNow.label}`; continue; }
     run(j);
   }
 }
 function run(j) {
   j.running = true; j.waiting = null; j.force = false; if (j.heavy) heavyNow = j;
-  const t0 = Date.now();
+  const t0 = Date.now(); j.runAt = t0;
   let p; try { p = Promise.resolve(j.fn()); } catch (e) { p = Promise.reject(e); }
   p.then(r => {
     j.runs++; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
@@ -130,6 +144,7 @@ function item(j, where) {
   return { name: j.name, label: j.label, where, heavy: j.heavy, quiet: j.quiet, hours: j.hours,
     state: j.running ? 'running' : j.paused ? 'paused' : j.stopped ? (j.finished ? 'finished' : 'stopped') : (j.waiting && now >= j.next) ? 'waiting' : 'scheduled',
     waiting: j.running || j.stopped || j.paused || now < j.next ? null : j.waiting, next: j.stopped || j.running || j.paused ? null : j.next, runs: j.runs, fails: j.fails, last: j.last,
+    runAt: j.running ? j.runAt : null, progress: j.progress && Date.now() - j.progress.at < 24 * 3600e3 ? j.progress : null,
     every: typeof j.every === 'number' ? j.every : null, base: typeof j.base === 'number' ? j.base : null, changed: !!loadPrefs().every[j.name], soon: j.force, history: j.history };
 }
 function list(where = 'app') { return [...jobs.values()].map(j => item(j, where)); }
@@ -152,4 +167,4 @@ function control(name, { action, every } = {}, where = 'app') {
   return item(j, where);
 }
 
-module.exports = { ROLE, SPLIT, mine, readLog, add, stop, soon, touch, inUse, list, control, _tick: tick, QUIET_MS };
+module.exports = { ROLE, SPLIT, mine, readLog, add, stop, soon, progress, touch, inUse, list, control, _tick: tick, QUIET_MS };

@@ -30,7 +30,7 @@ function settings(patch) { const s = { ...readSettings(), ...(patch || {}) }; if
 // one job at a time: a scan, the digest, or checking the other sources
 let job = null;
 const log = [];
-const note = line => { log.push(`${new Date().toISOString().slice(11, 19)} ${line}`); if (log.length > 60) log.shift(); };
+const note = line => { log.push(`${new Date().toISOString().slice(11, 19)} ${line}`); if (log.length > 60) log.shift(); try { if (String(line).trim()) require('../lib/scheduler').progress('radar-scan', { what: String(line).trim() }); } catch {} };
 // Everything the scanner prints during a job (Reddit refusals included) goes into the log, and each job is kept
 // in the radar_jobs table so the Database view can show what happened even after a restart.
 let jobDone = Promise.resolve();   // the running scan/digest, so the scheduler can wait for it
@@ -186,7 +186,9 @@ async function writerPicksStep() {
   if (!ai.hasAI()) return { again: 3600e3 };
   const { store } = await load(), per = ai.usesOllama() ? 6 : 12, posts = store.postsToRead(per);
   let done = 0, found = 0;
+  const prog = what => { const c = store.postsProgress(); sched.progress('writer-picks', { done: c.done, total: c.total, unit: 'posts', what }); };
   for (const p of posts) {
+    prog(`reading "${String(p.title || '').slice(0, 60)}" (${p.feed})`);
     let text;
     try { text = await ai.askAI(WRITER_PROMPT + `Title: ${p.title}\n\n${p.text}`, 1200, 'writer-picks'); } catch (e) { if (!done) throw e; break; }
     let out = []; try { out = ai.parseJson(text); } catch {}   // an answer that isn't a list: read, nothing found
@@ -197,7 +199,7 @@ async function writerPicksStep() {
         type: ['track', 'ep', 'album'].includes(x.type) ? x.type : null };
       const k = squashW(r.artist + '|' + (r.title || '')); if (!seen.has(k)) { seen.add(k); picks.push(r); }
     }
-    store.setPostPicks(p.uid, picks.slice(0, 20), ai.aiName()); done++; found += picks.length;
+    store.setPostPicks(p.uid, picks.slice(0, 20), ai.aiName()); done++; found += picks.length; prog(`found ${picks.length} in "${String(p.title || '').slice(0, 60)}"`);
     ai.kept(ai.last.id, picks.length ? picks.slice(0, 20).map(r => `${r.artist}${r.title ? ' / ' + r.title : ''}${r.type ? ' (' + r.type + ')' : ''}`).join('\n') : 'nothing kept');
   }
   return posts.length === per ? { again: 60e3, note: `${done} posts read, ${found} records found` } : { note: done ? `${done} posts read, ${found} records found` : 'nothing new to read' };

@@ -337,3 +337,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   by what's rising there: Radar's sources by city/country (local subreddits, stations' home cities, Bandcamp/Last.fm
   geo charts, KEXP/station plays by station location), each place showing its climbers; tap a place for its list,
   tap an artist for their page. Facts from the data only (counts, ranks), no AI text.
+- Queue on Background work (user, 2026-12-05: "what's queued, what's currently working, percentage… like a BitTorrent
+  screen. I love information"): sched.progress(name, { done, total, unit, what }) from inside a job (speed and time
+  left from the last 15 minutes of reports); the AI's current question in ai_now (data/ai-usage.db). The panel shows
+  what the AI is reading this second, then Working now / Waiting their turn / Part-way through / Coming up, with bars,
+  counts, speed and time left, refreshed every 2 s while the page is open. Progress reported by: radio-names,
+  song-match, writer-picks, venue-pages, charts-sweep, radar-scan (its current step).

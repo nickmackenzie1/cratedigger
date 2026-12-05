@@ -39,6 +39,8 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     const r = await radio.namesStep();
     expect(r.note).toContain('4 names sorted');
     expect(asked.length).toBe(4);   // Alvvays was fine by the rules; the repeated text once
+    // the queue on Background work: how far along the names are
+    expect(req('../server/lib/scheduler.js').list().find(j => j.name === 'radio-names').progress).toMatchObject({ done: 4, total: 4, unit: 'names' });
     const rows = d.prepare('SELECT at, artist, song FROM radio_plays ORDER BY at').all().map(x => [x.artist, x.song]);
     expect(rows).toEqual([['Alvvays', 'Archie, Marry Me'], ['Glass Lantern', 'Low Light'], [null, 'CFRC 101.9fm - Frisson Radio'],
       ['Weird Nightmare', 'Searching For'], ['Glass Lantern', 'Low Light'], ['Someone / Hello', null]]);   // "Made Up Band" isn't in the text: left alone

@@ -132,14 +132,16 @@ function sweepStep() {
   if (!charted.size) return { again: 24 * 3600e3, note: 'no chart yet' };
   const srcs = [['kexp', path.join(DATA_DIR, 'kexp.db'), 'SELECT artist, song FROM kexp_songs ORDER BY plays DESC LIMIT 2000 OFFSET ?'],
     ['stations', path.join(DATA_DIR, 'stations.db'), 'SELECT MIN(artist) AS artist, MIN(song) AS song FROM st_songs GROUP BY k ORDER BY SUM(plays) DESC LIMIT 2000 OFFSET ?']];
-  let asked = 0, more = false;
+  let asked = 0, more = false, pDone = 0, pTotal = 0;
   for (const [name, file, sql] of srcs) {
     if (!fs.existsSync(file)) continue;
     const at = +meta('sweep_' + name) || 0; let rows = [];
-    try { const x = new DatabaseSync(file, { readOnly: true }); try { rows = x.prepare(sql).all(at); } finally { x.close(); } } catch { continue; }
+    let n = 0; try { const x = new DatabaseSync(file, { readOnly: true }); try { rows = x.prepare(sql).all(at); n = x.prepare(name === 'kexp' ? 'SELECT COUNT(*) AS n FROM kexp_songs' : 'SELECT COUNT(DISTINCT k) AS n FROM st_songs').get().n; } finally { x.close(); } } catch { continue; }
+    pDone += Math.min(n, at + rows.length); pTotal += n;
     for (const r of rows) if (r.artist && r.song && charted.has(artistKey(r.artist)) && asked < 300) { keyFor('hot100', r.artist, r.song); asked++; }
     if (rows.length === 2000) { meta('sweep_' + name, String(at + 2000)); more = true; } else meta('sweep_' + name, '0');   // the end: next week, from the top (new songs only)
   }
+  sched.progress('charts-sweep', { done: pDone, total: pTotal, unit: 'songs', what: `${asked} put aside for song matching this run` });
   return more ? { again: 3600e3, note: `${asked} songs checked` } : { again: 7 * 864e5, note: `${asked} songs checked, all caught up` };
 }
 function status() {

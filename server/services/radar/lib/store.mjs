@@ -255,6 +255,12 @@ export function postsToRead(limit = 10, since = Math.round(Date.now() / 1000) - 
   if (!open()) return []; postsTable();
   return db.prepare("SELECT uid, feed, title, text FROM radar_posts WHERE picks IS NULL AND first_seen >= ? AND length(text) > 60 ORDER BY first_seen DESC LIMIT ?").all(since, limit);
 }
+// how far the AI has got through the posts it reads (the last 60 days)
+export function postsProgress(since = Math.round(Date.now() / 1000) - 60 * 86400) {
+  if (!open()) return { done: 0, total: 0 }; postsTable();
+  const r = db.prepare("SELECT COUNT(*) AS total, SUM(picks IS NOT NULL) AS done FROM radar_posts WHERE first_seen >= ? AND length(text) > 60").get(since);
+  return { done: r.done || 0, total: r.total || 0 };
+}
 export function setPostPicks(uid, picks, by) { if (open()) { postsTable(); db.prepare("UPDATE radar_posts SET picks = ?, by = ? WHERE uid = ?").run(JSON.stringify(picks || []), by || null, uid); } }
 // the Writers page: each feed with how many posts, and the posts (newest first) with the releases they're about
 export function writers({ feed = null, limit = 60, before = null } = {}) {

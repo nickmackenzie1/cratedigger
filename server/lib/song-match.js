@@ -41,7 +41,9 @@ async function step() {
   if (!ai.hasAI()) return { again: 3600e3 };
   const d = open(), per = ai.usesOllama() ? 8 : 20, todo = d.prepare('SELECT scope, q, about FROM sm WHERE by IS NULL LIMIT ?').all(per * 3);
   let done = 0, found = 0;
+  const prog = what => { const c = d.prepare('SELECT COUNT(*) AS total, SUM(by IS NOT NULL) AS done FROM sm').get(); require('./scheduler').progress('song-match', { done: c.done || 0, total: c.total || 0, unit: 'songs', what }); };
   for (let i = 0; i < todo.length; i += per) {
+    prog(`asking about ${Math.min(per, todo.length - i)} songs, e.g. "${JSON.parse(todo[i].about).title}"`);
     const batch = todo.slice(i, i + per).map(r => ({ ...r, a: JSON.parse(r.about) }));
     const text = batch.map((r, n) => `${n}. artist: ${r.a.artist}\n   asked: ${r.a.title}\n   titles: ${r.a.candidates.map((c, j) => `[${j}] ${c.title}`).join('; ')}`).join('\n');
     let out; try { out = ai.parseJson(await ai.askAI(PROMPT + text, 1500, "song-match")); } catch (e) { if (!done) throw e; break; }
@@ -56,6 +58,7 @@ async function step() {
     }
     ai.kept(logId, keptL.join('\n'));
   }
+  prog(todo.length ? `${found} matched so far this run` : 'nothing waiting');
   const left = d.prepare('SELECT COUNT(*) AS n FROM sm WHERE by IS NULL').get().n;
   return left ? { again: 60e3, note: `${done} asked, ${found} matched, ${left} to go` } : { note: done ? `${done} asked, ${found} matched` : 'nothing to ask' };
 }

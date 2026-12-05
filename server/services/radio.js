@@ -280,6 +280,8 @@ async function namesStep() {
   const d = hist(), meta = (k, v) => v === undefined ? ((d.prepare('SELECT v FROM radio_names_meta WHERE k = ?').get(k) || {}).v ?? null) : d.prepare('INSERT OR REPLACE INTO radio_names_meta (k, v) VALUES (?, ?)').run(k, v);
   // 1. queue the texts the rules aren't sure about (a few thousand plays at a time)
   const cur = +meta('cursor') || 0, rows = d.prepare('SELECT id, raw, artist FROM radio_plays WHERE id > ? ORDER BY id LIMIT 5000').all(cur);
+  const sched = require('../lib/scheduler'), prog = what => { const c = d.prepare('SELECT COUNT(*) AS total, SUM(kind IS NOT NULL) AS done FROM radio_names').get(); sched.progress('radio-names', { done: c.done || 0, total: c.total || 0, unit: 'names', what }); };
+  if (rows.length) { const max = (d.prepare('SELECT MAX(id) AS m FROM radio_plays').get() || {}).m || 0; prog(`looking through plays (up to #${rows[rows.length - 1].id.toLocaleString('en')} of ${max.toLocaleString('en')})`); }
   if (rows.length) {
     const q = d.prepare('INSERT OR IGNORE INTO radio_names (raw) VALUES (?)');
     d.exec('BEGIN'); try { for (const r of rows) if (r.raw && doubtful(r.raw, r.artist)) q.run(r.raw); meta('cursor', rows[rows.length - 1].id); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
@@ -307,7 +309,9 @@ async function namesStep() {
       d.exec('COMMIT');
     } catch (e) { d.exec('ROLLBACK'); throw e; }
     ai.kept(logId, keptL.join('\n'));
+    prog(`sorted ${batch.length} names, e.g. "${String(batch[0]).slice(0, 50)}"`);
   }
+  if (!todo.length) prog('nothing waiting');
   const left = d.prepare('SELECT COUNT(*) AS n FROM radio_names WHERE kind IS NULL').get().n;
   return left || rows.length === 5000 ? { again: 60e3, note: `${done} names sorted, ${left} to go` } : { note: done ? `${done} names sorted` : 'nothing new to sort' };
 }
