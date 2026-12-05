@@ -20,8 +20,31 @@ function usageDb() {
   udb = new DatabaseSync(path.join(dir, "ai-usage.db"));
   try { udb.exec("PRAGMA journal_mode=WAL"); udb.exec("PRAGMA busy_timeout = 10000"); } catch {}
   udb.exec(`CREATE TABLE IF NOT EXISTS ai_use (day TEXT NOT NULL, job TEXT NOT NULL, ai TEXT NOT NULL, calls INTEGER NOT NULL, tin INTEGER NOT NULL,
-    tout INTEGER NOT NULL, ms INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, job, ai)) WITHOUT ROWID`);
+    tout INTEGER NOT NULL, ms INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, job, ai)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, job TEXT NOT NULL, ai TEXT, prompt TEXT, answer TEXT, kept TEXT,
+      tin INTEGER, tout INTEGER, ms INTEGER, error TEXT);
+    CREATE INDEX IF NOT EXISTS ai_log_job ON ai_log(job, id);`);
   return udb;
+}
+/* Every question and answer, to read on the Background work page (user, 2026-12-05: "log the prompts and the outputs
+   to see if I like it… dig down to some results"): the prompt and the answer as sent and received (cut at 20,000
+   characters), and what the job kept from it (the checks drop anything not in the source). The last 200 per job. */
+function logIt(job, ai, prompt, answer, tin, tout, ms, error) {
+  try {
+    const d = usageDb(), cut = (x) => (x == null ? null : String(x).slice(0, 20000));
+    const id = Number(d.prepare("INSERT INTO ai_log (at, job, ai, prompt, answer, tin, tout, ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(Date.now(), String(job || "other"), ai, cut(prompt), cut(answer), tin | 0, tout | 0, Math.round(ms || 0), error ? String(error).slice(0, 300) : null).lastInsertRowid);
+    d.prepare("DELETE FROM ai_log WHERE job = ? AND id <= ?").run(String(job || "other"), id - 200);
+    return id;
+  } catch { return null; }
+}
+// what a job kept from an answer (a short list or note), next to it in the log
+export function kept(id, what) { if (id) try { usageDb().prepare("UPDATE ai_log SET kept = ? WHERE id = ?").run(typeof what === "string" ? what : JSON.stringify(what), id); } catch {} }
+export function log({ job = null, limit = 20, before = null } = {}) {
+  try {
+    return usageDb().prepare(`SELECT id, at, job, ai, prompt, answer, kept, tin, tout, ms, error FROM ai_log WHERE 1 = 1 ${job ? "AND job = ?" : ""} ${before ? "AND id < ?" : ""} ORDER BY id DESC LIMIT ?`)
+      .all(...[job, before].filter((x) => x != null), Math.min(100, +limit || 20));
+  } catch { return []; }
 }
 function note(job, ai, tin, tout, ms, failed) {
   try {
@@ -96,9 +119,10 @@ async function ollama(prompt, maxTokens, job) {
       options: { temperature: 0.2, num_predict: Math.min(maxTokens, 3000), num_ctx: NUM_CTX() } }),
   }).catch((e) => { throw new Error(`Ollama: ${e.message}${e.cause?.code ? " (" + e.cause.code + ")" : ""}`); });
   if (!res.ok) throw new Error(`Ollama: HTTP ${res.status}${res.status === 404 ? ` (is ${OLLAMA_MODEL()} pulled?)` : ""}`);
-  const j = await res.json();
-  note(job, "ollama:" + OLLAMA_MODEL(), j.prompt_eval_count, j.eval_count, Date.now() - t0);
-  return String((j.message && j.message.content) || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  const j = await res.json(), ms = Date.now() - t0, raw = String((j.message && j.message.content) || "");
+  note(job, "ollama:" + OLLAMA_MODEL(), j.prompt_eval_count, j.eval_count, ms);
+  last.id = logIt(job, "ollama:" + OLLAMA_MODEL(), prompt, raw, j.prompt_eval_count, j.eval_count, ms);
+  return raw.replace(/<think>[\s\S]*?<\/think>/g, "");
 }
 
 async function anthropic(prompt, maxTokens, job) {
@@ -108,19 +132,24 @@ async function anthropic(prompt, maxTokens, job) {
                "content-type": "application/json" },
     body: JSON.stringify({ model: AI_MODEL, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
   });
-  note(job, "claude:" + AI_MODEL, resp.usage && resp.usage.input_tokens, resp.usage && resp.usage.output_tokens, Date.now() - t0);
-  return resp.content.map((c) => c.text || "").join("");
+  const text = resp.content.map((c) => c.text || "").join(""), ms = Date.now() - t0;
+  note(job, "claude:" + AI_MODEL, resp.usage && resp.usage.input_tokens, resp.usage && resp.usage.output_tokens, ms);
+  last.id = logIt(job, "claude:" + AI_MODEL, prompt, text, resp.usage && resp.usage.input_tokens, resp.usage && resp.usage.output_tokens, ms);
+  return text;
 }
 
 // ask whichever is set up: Ollama first, Claude if Ollama fails (or is the only one)
 // job: which work asked ("radar-posts", "radio-names"…), for the usage counts
+// last.id: the log entry of the answer just returned (pass it to kept())
+export const last = { id: null };
 export async function askAI(prompt, maxTokens = 3000, job = "other") {
+  last.id = null;
   if (ollamaUrl()) {
     try { return await ollama(prompt, maxTokens, job); }
-    catch (e) { note(job, "ollama:" + OLLAMA_MODEL(), 0, 0, 0, true); if (!process.env.ANTHROPIC_API_KEY) throw e; console.log(`  ! ${e.message}; asking Claude instead`); }
+    catch (e) { note(job, "ollama:" + OLLAMA_MODEL(), 0, 0, 0, true); logIt(job, "ollama:" + OLLAMA_MODEL(), prompt, null, 0, 0, 0, e.message); if (!process.env.ANTHROPIC_API_KEY) throw e; console.log(`  ! ${e.message}; asking Claude instead`); }
   }
   try { return await anthropic(prompt, maxTokens, job); }
-  catch (e) { note(job, "claude:" + AI_MODEL, 0, 0, 0, true); throw e; }
+  catch (e) { note(job, "claude:" + AI_MODEL, 0, 0, 0, true); logIt(job, "claude:" + AI_MODEL, prompt, null, 0, 0, 0, e.message); throw e; }
 }
 
 export function parseJson(text) {

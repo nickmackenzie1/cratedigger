@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 import { httpJson, httpText } from "./http.mjs";
 import { norm, parseTitle, isArtist, cleanName } from "./extract.mjs";
-import { hasAI, askAI, parseJson, usesOllama } from "./ai.mjs";
+import { hasAI, askAI, parseJson, usesOllama, kept, last } from "./ai.mjs";
 import { now, DAY } from "./config.mjs";
 import { lastfmTurnedDown, lastfmJson } from "./enrich.mjs";
 
@@ -473,6 +473,7 @@ async function headlines(allItems, store = null) {
           + 'Skip lists, roundups and non-music headlines. Reply with JSON only: [{"i":0,"artist":"…","title":"…","type":"album|ep|track|article","genres":["…"]}].\n\n'
           + batch.map((it, k) => `${k}. [${it.feed}] ${it.title}${tagsOf(it).length ? " (tags: " + tagsOf(it).slice(0, 6).join(", ") + ")" : ""}${it.summary ? " — " + it.summary.slice(0, 140) : ""}`).join("\n"), 2500, "radar-headlines"));
         for (const r of arr(res)) { const it = batch[r.i]; if (it && r.artist) add(it, r); }
+        kept(last.id, batch.map((it, k) => { const r = arr(res).find((x) => x && +x.i === k); return `${it.title.slice(0, 90)}  →  ${r && r.artist ? r.artist + (r.title ? " / " + r.title : "") : "skipped"}`; }).join("\n"));
         continue;
       } catch (e) { console.log(`  ! AI headline reading failed (using rules): ${e.message}`); }
       for (const it of batch) { const f = byRules(it); if (f) add(it, f); }

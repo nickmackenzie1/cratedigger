@@ -166,6 +166,7 @@ export async function readVenuePages({ force = false } = {}) {
       let list = [];
       try { list = ai.parseJson(await ai.askAI(VENUE_PROMPT(v.name, today) + text, 2500, "venue-pages")); } catch (e) { if (/Ollama|HTTP|fetch|ECONN|timed? ?out/i.test(e.message)) throw e; }
       const events = checkEvents(list, text, today);
+      ai.kept(ai.last.id, events.length ? events.map((e) => `${e.date}${e.time ? ' ' + e.time : ''}  ${e.acts.join(', ')}`).join('\n') : 'nothing kept');
       next[v.url] = { name: v.name, hash, at: Date.now(), events, by: ai.aiName(), error: null }; read++; shows += events.length;
     } catch (e) { next[v.url] = { ...(was || { events: [] }), name: v.name, error: String(e.message).slice(0, 160), tried: Date.now() }; }
   }

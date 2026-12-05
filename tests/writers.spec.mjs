@@ -68,6 +68,17 @@ test('posts are kept, headlines read once, the AI finds every record in a post (
     expect(w.posts[0].releases).toEqual([{ artist: 'Glass Lantern', title: 'Low Light', type: 'track' }, { artist: 'Mira Vale', title: 'Low Tide', type: 'album' }, { artist: 'Fog Lake', title: null, type: 'track' }]);
     expect((await run()).note).toBe('nothing new to read'); expect(asked).toBe(1);
     expect((await (await fetch(B + '/api/radar/ai-usage')).json()).today).toEqual([expect.objectContaining({ job: 'writer-picks', tin: 300, tout: 40 })]);
+    // the question and answer are logged, with what was kept
+    const lg = await (await fetch(B + '/api/radar/ai-log?job=writer-picks')).json();
+    expect(lg).toHaveLength(1);
+    expect(lg[0].prompt).toContain('Mira Vale'); expect(lg[0].answer).toContain('Made Up Band');
+    expect(lg[0].kept).toBe('Glass Lantern / Low Light (track)\nMira Vale / Low Tide (album)\nFog Lake (track)');
+
+    // Background work: open the job in AI use and read the question
+    await page.goto(B + '/#view-jobs');
+    await page.locator('[data-aulog="writer-picks"]').click();
+    await page.locator('.jb-ai-q summary').first().click();
+    await expect(page.locator('.jb-ai-q pre').first()).toContainText('Mira Vale / Low Tide (album)');
 
     // the page
     await page.goto(B + '/#view-writers');

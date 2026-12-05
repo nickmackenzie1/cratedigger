@@ -45,13 +45,16 @@ async function step() {
     const batch = todo.slice(i, i + per).map(r => ({ ...r, a: JSON.parse(r.about) }));
     const text = batch.map((r, n) => `${n}. artist: ${r.a.artist}\n   asked: ${r.a.title}\n   titles: ${r.a.candidates.map((c, j) => `[${j}] ${c.title}`).join('; ')}`).join('\n');
     let out; try { out = ai.parseJson(await ai.askAI(PROMPT + text, 1500, "song-match")); } catch (e) { if (!done) throw e; break; }
+    const logId = ai.last.id, keptL = [];
     const by = ai.aiName(), now = Math.round(Date.now() / 1000), up = d.prepare('UPDATE sm SET k = ?, by = ?, at = ? WHERE scope = ? AND q = ?');
     for (const [n, r] of batch.entries()) {
       const a = (Array.isArray(out) ? out : []).find(x => x && +x.i === n);
       if (!a) continue;   // skipped: asked again next time
       const c = Number.isInteger(+a.pick) && +a.pick >= 0 ? r.a.candidates[+a.pick] : null;   // only a title that's really there
       up.run(c ? c.k : null, by, now, r.scope, r.q); done++; if (c) found++;
+      keptL.push(`${r.a.artist}: ${r.a.title}  →  ${c ? c.title : 'no match'}`);
     }
+    ai.kept(logId, keptL.join('\n'));
   }
   const left = d.prepare('SELECT COUNT(*) AS n FROM sm WHERE by IS NULL').get().n;
   return left ? { again: 60e3, note: `${done} asked, ${found} matched, ${left} to go` } : { note: done ? `${done} asked, ${found} matched` : 'nothing to ask' };

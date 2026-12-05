@@ -1,6 +1,6 @@
 // Turns a Reddit post (+ comments) into structured music data.
 // With Ollama (OLLAMA_URL) or Claude (ANTHROPIC_API_KEY), the AI reads titles AND comments; otherwise regex rules do it.
-import { hasAI, askAI, parseJson, usesOllama } from "./ai.mjs";
+import { hasAI, askAI, parseJson, usesOllama, kept, last } from "./ai.mjs";
 
 const TAG_RE = /^\s*\[(fresh|new)([^\]]*)\]\s*/i;
 const SPLIT_RE = /^(?<artist>.+?)\s+(?:--|—|–|-|:)\s+(?<song>.+)$/;
@@ -114,7 +114,8 @@ POSTS:
 
 async function aiBatch(batch) {
   const payload = batch.map((p) => ({ id: p.id, sub: p.sub, title: p.title, comments: (p.commentTexts || []).slice(0, 10) }));
-  const out = parseJson(await askAI(PROMPT + JSON.stringify(payload), 6000, "radar-posts"));
+  const out = parseJson(await askAI(PROMPT + JSON.stringify(payload), 6000, "radar-posts")), id = last.id;
+  kept(id, batch.map((p) => { const o = out.find((x) => x && x.id === p.id); return `${p.title.slice(0, 90)}  →  ${o && isArtist(o.artist) ? cleanName(o.artist) + (o.song ? " / " + o.song : "") : "no artist kept"}`; }).join("\n"));
   return new Map(out.map((o) => [o.id, o]));
 }
 

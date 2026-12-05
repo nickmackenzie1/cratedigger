@@ -89,6 +89,8 @@
         const re = root.querySelector('#jb-re'); if (re) re.onclick = () => load();
         const ck = root.querySelector('#jb-check'); if (ck) ck.onclick = runChecks;
         root.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { AU.span = b.dataset.au; draw(); loadUsage(); });
+        root.querySelectorAll('[data-aulog]').forEach(b => b.onclick = () => { const j = b.dataset.aulog; if (AU.open === j) { AU.open = null; AU.log = null; draw(); return; } AU.open = j; AU.log = null; draw(); loadLog(j); });
+        const am = root.querySelector('[data-aumore]'); if (am) am.onclick = () => loadLog(AU.open, true);
         const ar = root.querySelector('[data-aurun]'); if (ar) ar.onclick = async () => {   // user, 2026-12-05: "can I force a first pass?"
           const want = ['radar-scan', 'writer-picks', 'radio-names', 'song-match', 'charts-sweep', 'venue-pages'];
           const jobs = want.map(n => G.list.find(j => j.name === n)).filter(Boolean);
@@ -97,12 +99,24 @@
         };
       }
       // ---- AI use (user, 2026-12-04: "can I see our token usage"): tokens read and written, per job and AI ----
-      const AU = { d: null, span: 'week' };
+      const AU = { d: null, span: 'week', open: null, log: null };
+      const loadLog = (job, more) => fetch('api/radar/ai-log?limit=20&job=' + encodeURIComponent(job) + (more && AU.log && AU.log.length ? '&before=' + AU.log[AU.log.length - 1].id : ''))
+        .then(r => r.ok ? r.json() : []).then(l => { if (AU.open !== job) return; AU.log = more && AU.log ? AU.log.concat(l) : l; AU.more = l.length === 20; draw(); }, () => {});
       const loadUsage = () => fetch('api/radar/ai-usage').then(r => r.ok ? r.json() : null).then(d => { if (d) { AU.d = d; if (api.ui.currentRoute() === 'view-jobs') draw(); } }, () => {});
       loadUsage();
       const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', 'writer-picks': 'Writers: reading blog posts', 'venue-pages': 'Shows: reading venue pages', other: 'Other' };
       const num = n => (n || 0).toLocaleString();
       const aiLabel = a => { const [who, m] = String(a).split(/:(.*)/); return (who === 'ollama' ? 'Ollama' : who === 'claude' ? 'Claude' : who) + (m ? ` (${m})` : ''); };
+      // one job's questions and answers (user, 2026-12-05: "log the prompts and the outputs… dig down")
+      const when = t => new Date(t).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      function logHtml() {
+        if (!AU.log) return '<p class="muted jb-ai-log">Loading…</p>';
+        if (!AU.log.length) return '<p class="muted jb-ai-log">No questions logged yet (they are kept from version 0.13.9 on).</p>';
+        return `<div class="jb-ai-log">${AU.log.map(x => `<details class="jb-ai-q"><summary><span>${E(when(x.at))}</span><span class="muted">${x.error ? "didn't answer" : `${num(x.tin + x.tout)} tokens · ${dur(x.ms)}`}</span><span class="jb-ai-k">${E(String(x.kept || x.error || '').split('\n')[0].slice(0, 90))}</span></summary>
+          ${x.kept ? `<h5>What was kept</h5><pre>${E(x.kept)}</pre>` : ''}${x.answer != null ? `<h5>The answer, as it came back</h5><pre>${E(x.answer)}</pre>` : ''}${x.error ? `<h5>What went wrong</h5><pre>${E(x.error)}</pre>` : ''}
+          <details><summary>The question it was asked (${num((x.prompt || '').length)} characters)</summary><pre>${E(x.prompt || '')}</pre></details></details>`).join('')}
+          ${AU.more ? '<button class="btn sm ghost" data-aumore="1">Older</button>' : ''}</div>`;
+      }
       function usageHtml() {
         const d = AU.d; if (!d) return '';
         const rows = d[AU.span] || [], tin = rows.reduce((a, r) => a + r.tin, 0), tout = rows.reduce((a, r) => a + r.tout, 0), calls = rows.reduce((a, r) => a + r.calls, 0);
@@ -114,7 +128,7 @@
             ${d.ai ? `<p style="margin:10px 0 0"><button class="btn" data-aurun="1">${api.ui.icon('play')} Run the AI jobs now</button> <span class="muted">Radar scans first, then the rest read what's new. They take turns, so it can take a while.</span></p>` : ''}
             <div class="jb-ai-sum"><div><b>${num(tin + tout)}</b><span>tokens</span></div><div><b>${num(tin)}</b><span>read</span></div><div><b>${num(tout)}</b><span>written</span></div><div><b>${num(calls)}</b><span>questions</span></div></div>
             ${(d.days || []).length > 1 ? `<div class="jb-ai-days" title="Tokens per day, the last 30 days">${d.days.map(x => `<i style="height:${Math.max(2, Math.round((x.tin + x.tout) / max * 100))}%" title="${E(x.day)}: ${num(x.tin + x.tout)} tokens"></i>`).join('')}</div>` : ''}
-            ${rows.length ? `<ul class="jb-ai-l">${rows.map(r => `<li><b>${E(JOBN[r.job] || r.job)}</b><span class="muted">${E(aiLabel(r.ai))}</span><span>${num(r.tin + r.tout)} tokens · ${num(r.calls)} question${r.calls === 1 ? '' : 's'} · ${dur(Math.round(r.ms / Math.max(1, r.calls - r.fails)))} each${r.fails ? ` · ${num(r.fails)} didn't answer` : ''}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin:10px 0 0">Nothing asked ${AU.span === 'today' ? 'today' : 'in this time'}.</p>`}
+            ${rows.length ? `<ul class="jb-ai-l">${rows.map(r => `<li><button class="jb-ai-j" data-aulog="${E(r.job)}" aria-expanded="${AU.open === r.job}">${api.ui.icon(AU.open === r.job ? 'chevron-up' : 'chevron-down')}<b>${E(JOBN[r.job] || r.job)}</b></button><span class="muted">${E(aiLabel(r.ai))}</span><span>${num(r.tin + r.tout)} tokens · ${num(r.calls)} question${r.calls === 1 ? '' : 's'} · ${dur(Math.round(r.ms / Math.max(1, r.calls - r.fails)))} each${r.fails ? ` · ${num(r.fails)} didn't answer` : ''}</span>${AU.open === r.job ? logHtml() : ''}</li>`).join('')}</ul>` : `<p class="muted" style="margin:10px 0 0">Nothing asked ${AU.span === 'today' ? 'today' : 'in this time'}.</p>`}
           </div>`;
       }
       // ---- Check outside services (2026-11-19): every service THING reaches, asked once, and whether THING can read it ----
@@ -184,6 +198,12 @@
         .jb-ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.jb-ai-sum div{display:flex;flex-direction:column}.jb-ai-sum b{font-size:20px;font-variant-numeric:tabular-nums}.jb-ai-sum span{font-size:12px;color:var(--muted)}
         .jb-ai-days{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:12px}.jb-ai-days i{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0;min-height:2px}
         .jb-ai-l{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}.jb-ai-l li{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;align-items:baseline}
+        .jb-ai-j{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}.jb-ai-j svg{width:14px;height:14px}
+        .jb-ai-log{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin:6px 0 4px 18px}
+        .jb-ai-q{border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;background:var(--panel)}.jb-ai-q>summary{display:flex;flex-wrap:wrap;gap:4px 10px;cursor:pointer}
+        .jb-ai-k{flex-basis:100%;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .jb-ai-q h5{margin:10px 0 4px;font-size:12px;color:var(--muted);font-weight:600}.jb-ai-q details>summary{cursor:pointer;margin-top:10px;font-size:12px;color:var(--muted)}
+        .jb-ai-q pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:340px;overflow:auto;margin:0;padding:8px;background:var(--bg);border-radius:6px}
         .jb-ck{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:12px 14px;margin-bottom:24px}.jb-ck-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.jb-ck-top p{margin:0;flex:1;min-width:220px;font-size:13px}
         .jb-ck-l{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px 16px}.jb-ck-l li{display:flex;gap:8px;align-items:flex-start;font-size:13px}.jb-ck-l li svg{flex:none;margin-top:2px;width:15px;height:15px}
         .jb-ck-l .ck-n{font-size:12px}.ck-ok svg{color:var(--good,#3a9d6a)}.ck-nokey svg{color:var(--muted)}.ck-unreadable svg,.ck-down svg{color:var(--warn,#c08a2b)}

@@ -330,3 +330,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   http://host.containers.internal:11434, other devices at http://192.168.4.25:11434). With no OLLAMA_URL, radar/lib/ai.mjs
   tries host.containers.internal first (then host.docker.internal and the usual bridge gateways), every 10 minutes
   until one answers, and picks qwen3:8b if pulled (else the first non-embedding model). OLLAMA_URL=off turns it off.
+- AI log (user, 2026-12-05: "log the prompts and the outputs to see if I like it… dig down"): every question, answer
+  and what the job kept (ai_log in data/ai-usage.db, last 200 per job, 20,000 characters each). Background work →
+  AI use → click a job: its questions newest first, each with what was kept, the raw answer and the question asked.

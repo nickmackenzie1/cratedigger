@@ -198,6 +198,7 @@ async function writerPicksStep() {
       const k = squashW(r.artist + '|' + (r.title || '')); if (!seen.has(k)) { seen.add(k); picks.push(r); }
     }
     store.setPostPicks(p.uid, picks.slice(0, 20), ai.aiName()); done++; found += picks.length;
+    ai.kept(ai.last.id, picks.length ? picks.slice(0, 20).map(r => `${r.artist}${r.title ? ' / ' + r.title : ''}${r.type ? ' (' + r.type + ')' : ''}`).join('\n') : 'nothing kept');
   }
   return posts.length === per ? { again: 60e3, note: `${done} posts read, ${found} records found` } : { note: done ? `${done} posts read, ${found} records found` : 'nothing new to read' };
 }

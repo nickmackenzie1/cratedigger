@@ -290,6 +290,7 @@ async function namesStep() {
   for (let i = 0; i < todo.length; i += per) {
     const batch = todo.slice(i, i + per);
     let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join("\n"), 3000, "radio-names")); } catch (e) { if (!done) throw e; break; }
+    const logId = ai.last.id, keptL = [];
     const by = ai.aiName(), now = Math.round(Date.now() / 1000), up = d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ? WHERE raw = ?');
     const plays = d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?');
     d.exec('BEGIN');
@@ -298,13 +299,14 @@ async function namesStep() {
         const a = (Array.isArray(out) ? out : []).find(x => x && +x.i === k);
         const kind = a && ['song', 'show', 'station', 'ad', 'other'].includes(a.kind) ? a.kind : 'kept';
         const inText = x => x && squash(raw).includes(squash(x));
-        if (kind === 'song' && inText(a.artist) && inText(a.song)) { up.run('song', String(a.artist).trim(), String(a.song).trim(), by, now, raw); plays.run(String(a.artist).trim(), String(a.song).trim(), raw); }
-        else if (kind !== 'song' && kind !== 'kept') { up.run(kind, null, null, by, now, raw); plays.run(null, raw, raw); }
-        else up.run('kept', null, null, by, now, raw);   // an answer with words that aren't in the text: the rules' split stays
+        if (kind === 'song' && inText(a.artist) && inText(a.song)) { up.run('song', String(a.artist).trim(), String(a.song).trim(), by, now, raw); plays.run(String(a.artist).trim(), String(a.song).trim(), raw); keptL.push(`${raw}  →  ${String(a.artist).trim()} / ${String(a.song).trim()}`); }
+        else if (kind !== 'song' && kind !== 'kept') { up.run(kind, null, null, by, now, raw); plays.run(null, raw, raw); keptL.push(`${raw}  →  not a song (${kind})`); }
+        else { up.run('kept', null, null, by, now, raw); keptL.push(`${raw}  →  left as it was${a ? ' (the answer used words not in the text)' : ' (no answer for it)'}`); }   // an answer with words that aren't in the text: the rules' split stays
         done++;
       }
       d.exec('COMMIT');
     } catch (e) { d.exec('ROLLBACK'); throw e; }
+    ai.kept(logId, keptL.join('\n'));
   }
   const left = d.prepare('SELECT COUNT(*) AS n FROM radio_names WHERE kind IS NULL').get().n;
   return left || rows.length === 5000 ? { again: 60e3, note: `${done} names sorted, ${left} to go` } : { note: done ? `${done} names sorted` : 'nothing new to sort' };

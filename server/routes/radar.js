@@ -48,6 +48,8 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
   // is the music process asking the background work process for its own
   const here = url.searchParams.get('here') === '1';
   // how much the AI was used, per job and AI (Ollama or Claude), for the Background work page
+  // the AI's questions and answers, newest first, with what was kept (Background work → AI use → a job)
+  if (p === '/api/radar/ai-log' && req.method === 'GET') return send(res, 200, (await import('../services/radar/lib/ai.mjs')).log({ job: url.searchParams.get('job'), limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
   if (p === '/api/radar/ai-usage' && req.method === 'GET') return send(res, 200, { ...(await import('../services/radar/lib/ai.mjs')).usage(), ai: (await import('../services/radar/lib/ai.mjs')).aiName() });
   // Writers: blog posts, newest first, with the records each one is about
   if (p === '/api/radar/writers' && req.method === 'GET') return send(res, 200, await require('../services/radar').writers({ feed: url.searchParams.get('feed'), limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
