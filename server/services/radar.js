@@ -119,7 +119,7 @@ function status() {
   const s = readSettings();
   // Last.fm keys need Pro from 1 Dec 2026: when it turned the key down, say so (ListenBrainz counts are used instead)
   let lastfmDown = null; try { const r = mods && mods.store.getKv('lastfmRejected'); if (r && process.env.LASTFM_API_KEY && r.key === process.env.LASTFM_API_KEY.slice(-6)) lastfmDown = r.at; } catch {}
-  return { ...s, job, log: log.slice(-40), koito: koitoLink(), keys: { ai: !!process.env.ANTHROPIC_API_KEY, lastfm: !!process.env.LASTFM_API_KEY && !lastfmDown, lastfmDown, ntfy: !!process.env.NTFY_TOPIC, spotify: !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) } };
+  return { ...s, job, log: log.slice(-40), koito: koitoLink(), keys: { ai: !!(process.env.OLLAMA_URL || process.env.ANTHROPIC_API_KEY), ollama: !!process.env.OLLAMA_URL, claude: !!process.env.ANTHROPIC_API_KEY, lastfm: !!process.env.LASTFM_API_KEY && !lastfmDown, lastfmDown, ntfy: !!process.env.NTFY_TOPIC, spotify: !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) } };
 }
 // ---- raw tables for the Database view (read-only): the radar_* tables in cadence.db, KEXP's in kexp.db ----
 async function raw(name, offset = 0, limit = 50) {

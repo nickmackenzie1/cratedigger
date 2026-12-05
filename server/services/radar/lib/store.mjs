@@ -98,12 +98,22 @@ function importFiles() {
 }
 
 // ---- state ----
+// picks made before 2026-12-04 may carry a line Claude wrote; show the facts we kept instead (no AI-written text on screen)
+const PLAIN = /^\d+ mentions? across /;
+function plainBlurb(p) {
+  if (!p || !p.blurb || PLAIN.test(p.blurb)) return p;
+  const bits = [];
+  if (p.subs && p.subs.length) bits.push("on " + p.subs.join(", "));
+  if (p.genres && p.genres.length) bits.push(p.genres.slice(0, 2).join(" / "));
+  if (p.listeners != null) bits.push(`${Number(p.listeners).toLocaleString("en")} listeners`);
+  return { ...p, blurb: bits.join(" · ") };
+}
 export function loadState() {
-  if (!open()) { try { return { ...blank(), ...JSON.parse(fs.readFileSync(STATE, "utf8")) }; } catch { return blank(); } }
+  if (!open()) { try { const o = { ...blank(), ...JSON.parse(fs.readFileSync(STATE, "utf8")) }; o.picks = (o.picks || []).map(plainBlurb); return o; } catch { return blank(); } }
   const s = blank();
   for (const r of db.prepare("SELECT key, json FROM radar_kv").all()) if (r.key in s) s[r.key] = JSON.parse(r.json);
   for (const r of db.prepare("SELECT key, json FROM radar_artists").all()) s.artists[r.key] = JSON.parse(r.json);
-  s.picks = db.prepare("SELECT json FROM radar_picks ORDER BY ts, rowid").all().map((r) => JSON.parse(r.json));
+  s.picks = db.prepare("SELECT json FROM radar_picks ORDER BY ts, rowid").all().map((r) => plainBlurb(JSON.parse(r.json)));
   for (const r of db.prepare("SELECT id, a, b, n, ts FROM radar_edges").all()) s.edges[r.id] = { a: r.a, b: r.b, n: r.n, ts: r.ts };
   s.digests = db.prepare("SELECT id, ts, title, file, html FROM radar_digests ORDER BY ts").all().map((r) => ({ ...r }));
   return s;

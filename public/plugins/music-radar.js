@@ -292,7 +292,8 @@
               ${D.digests.length ? `<table class="mr-t">${D.digests.map(d => `<tr><td><a href="api/radar/digests/${esc(d.file)}" target="_blank" rel="noopener">${esc(plain(d.title))}</a></td></tr>`).join('')}</table>` : empty('The first digest comes a week after the first scan.')}
               <details class="mr-setup"><summary>Setup: optional keys on the NAS</summary>
                 <p class="mr-small">Everything works without them; each one unlocks more. Add them to the NAS <code>.env</code>; they never leave the NAS.</p>
-                <ul>${setupRow(keys.ai, 'ANTHROPIC_API_KEY', 'Claude reads posts and comments: better artists and genres, "sounds like" pairs, nicer blurbs and digest')}
+                <ul>${setupRow(keys.ollama, 'OLLAMA_URL', 'Ollama on your network reads posts and comments: better artists and genres, "sounds like" pairs. Free, and nothing leaves the house')}
+                  ${setupRow(keys.claude, 'ANTHROPIC_API_KEY', keys.ollama ? 'optional: Claude steps in if Ollama doesn\'t answer' : 'Claude reads posts and comments instead (or set up Ollama above)')}
                   ${setupRow(keys.lastfm, 'LASTFM_API_KEY', keys.lastfmDown ? 'Last.fm turned this key down (keys need a Last.fm Pro account from 1 December 2026). Listener counts come from ListenBrainz instead, so nothing is missing.' : 'optional: Last.fm listener counts, charts and similar artists. Keys need a Last.fm Pro account from 1 December 2026; without one, ListenBrainz counts are used.')}
                   ${setupRow(keys.ntfy, 'NTFY_TOPIC', 'phone alerts when an artist spikes, plus the weekly digest')}
                   ${setupRow(keys.spotify, 'SPOTIFY_CLIENT_ID / _SECRET', `a "Music Radar" playlist. Redirect address: <code id="mr-redir">…</code>`)}</ul>

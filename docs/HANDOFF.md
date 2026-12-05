@@ -298,3 +298,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - Idea (user, 2026-12-04, about the redesign directions): different layouts per page are good, as long as they share
   common themes so it all hangs together (e.g. record-store crate for Radar, receiver for Radio, sleeve for song and
   artist pages, one shared palette, type and frame).
+
+## 2026-12-04: Radar reads posts with Ollama; no more AI-written lines
+- User: "fix, but also point at Ollama, but keep Claude optional". Radar's AI (picking artists, songs, genres, "sounds
+  like" pairs and comment mood out of posts and blog headlines) now asks Ollama when OLLAMA_URL is set in Settings →
+  Connections (OLLAMA_MODEL, default qwen3:8b; think off; 8k window like Open WebUI, so smaller batches), and Claude
+  when there's no Ollama or Ollama fails. The one-line description under each pick and the weekly digest's intro are
+  plain facts now (they were written by Claude, against the "real, not synthetic" rule); old picks' lines are replaced
+  with the facts kept for them when they're read.

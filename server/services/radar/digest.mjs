@@ -12,7 +12,6 @@ import { DATA, PUBLIC_URL, API, now, DAY } from "./lib/config.mjs";
 import { loadState, saveState } from "./lib/store.mjs";
 import { dashboardData } from "./lib/dashboard-data.mjs";
 import { updateTrackRecord } from "./lib/discover.mjs";
-import { hasAI, claude } from "./lib/ai.mjs";
 import { notify } from "./lib/notify.mjs";
 import { writeRss } from "./lib/rss.mjs";
 import { updatePlaylist } from "./lib/spotify.mjs";
@@ -33,15 +32,7 @@ export async function digest({ offline = false } = {}) {
   const genres = d.genres.filter((g) => g.isNew || g.change > 0).slice(0, 5);
   const buzz = d.buzz.filter((g) => g.isNew || g.change > 0).slice(0, 5);
 
-  let intro = `${week.length} picks this week.`;
-  if (hasAI()) {
-    try {
-      intro = (await claude("Write a 2–3 sentence intro for my weekly personal music-radar digest, like a friend texting me. "
-        + "Use only this data, no invented facts:\n" + JSON.stringify({ week: week.map((p) => [p.artist, p.song, p.genres]),
-          risers: risers.map((r) => r.artist), genres: genres.map((g) => [g.name, pct(g.change)]), scenes: buzz.map((b) => b.name),
-          albums: d.albums.slice(0, 3).map((a) => [a.artist, a.album]) }), 400)).trim();
-    } catch {}
-  }
+  const intro = `${week.length} picks this week.`;   // plain facts only (no AI-written text: user, 2026-11-30)
 
   const li = (xs, f) => (xs.length ? `<ul>${xs.map((x) => `<li>${f(x)}</li>`).join("")}</ul>` : "<p><i>Not enough data yet.</i></p>");
   const html = `<p>${esc(intro)}</p>

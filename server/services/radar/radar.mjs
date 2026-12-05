@@ -13,7 +13,7 @@ import { hotness, buildCandidates, albumBoard } from "./lib/score.mjs";
 import { subWeights } from "./lib/trends.mjs";
 import { tasteModel } from "./lib/taste.mjs";
 import { sizeCandidates, sizeFactor, scaled, sizeText } from "./lib/enrich.mjs";
-import { hasAI, claude, parseJson } from "./lib/ai.mjs";
+import { hasAI, aiName } from "./lib/ai.mjs";
 import { notify } from "./lib/notify.mjs";
 import { writeRss } from "./lib/rss.mjs";
 import { updatePlaylist } from "./lib/spotify.mjs";
@@ -29,18 +29,6 @@ function defaultBlurb(c) {
   return bits.join(" · ");
 }
 
-async function aiBlurbs(picks) {
-  if (!hasAI() || !picks.length) return {};
-  const data = picks.map((p) => ({ artist: p.artist, title: p.song, type: p.type, subs: p.subs, genres: p.genres,
-    mentions: p.mentions, upvotes: p.upvotes, comments: p.comments, listeners: p.listeners, listenersFrom: p.listenersFrom, sentiment: +p.sentiment.toFixed(2),
-    post_titles: p.titles }));
-  try {
-    return parseJson(await claude("You're a friend with great music taste writing a personal music radar feed. "
-      + "For each artist, write ONE punchy sentence (max 35 words) on why I should check them out: vibe/genre from the data, "
-      + "and the buzz signal (e.g. 'blowing up across r/indieheads and r/listentothis', 'only 8k listeners'). "
-      + "Don't invent facts beyond the data. Reply ONLY with JSON {\"<artist>\": \"<blurb>\"}.\n\n" + JSON.stringify(data)));
-  } catch (e) { console.log(`  ! AI blurbs skipped: ${e.message}`); return {}; }
-}
 
 export async function run({ top = 15, demoPosts = null, playlist = false, quiet = false } = {}) {
   const log = quiet ? () => {} : console.log;
@@ -66,7 +54,7 @@ export async function run({ top = 15, demoPosts = null, playlist = false, quiet 
   }
 
   // 2. extract (Claude reads titles + comments if ANTHROPIC_API_KEY is set)
-  log(`Extracting music data from ${fresh.length} new posts${hasAI() ? " with Claude" : ""}…`);
+  log(`Extracting music data from ${fresh.length} new posts${hasAI() ? " with " + aiName() : ""}…`);
   const ext = await extractAll(fresh);
 
   // 3. fold new posts into long-running trend data (each post counted once)
@@ -127,11 +115,10 @@ export async function run({ top = 15, demoPosts = null, playlist = false, quiet 
     if (c.commentOnly) return c.mentions >= 2 && !featured.has(`${c.key}::`);
     return !featured.has(`${c.key}::${(c.song || "").toLowerCase()}`);
   }).slice(0, top);
-  const blurbs = await aiBlurbs(picks);
   for (const c of picks) {
     state.picks.push({ id: `${c.key.replace(/\s+/g, "-")}-${Math.round(t).toString(36)}`, key: c.key, artist: c.artist,
       song: c.song, type: c.type, score: +c.score.toFixed(2), link: c.link, thread: c.thread, genres: c.genres, subs: c.subs,
-      listeners: c.listeners ?? null, listenersFrom: c.listenersFrom ?? null, blurb: blurbs[c.artist] || defaultBlurb(c), ts: t });
+      listeners: c.listeners ?? null, listenersFrom: c.listenersFrom ?? null, blurb: defaultBlurb(c), ts: t });
     log(`  ${c.score.toFixed(1).padStart(7)}  ${c.type !== "track" ? "[album] " : ""}${c.artist} — ${c.song ?? "(recommended in comments)"}  [${c.subs.join(", ")}]`);
   }
 

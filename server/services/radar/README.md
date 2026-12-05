@@ -40,7 +40,8 @@ Everything works without them; each one unlocks more.
 
 | Variable | Unlocks | Get it |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Claude reads posts + comments: better artist/genre extraction, "sounds like" pairs, scene names, comment mood, artists recommended in comments, nicer blurbs and digest | console.anthropic.com |
+| `OLLAMA_URL` (+ `OLLAMA_MODEL`, default `qwen3:8b`) | Your own Ollama reads posts + comments: better artist/genre extraction, "sounds like" pairs, scene names, comment mood, artists recommended in comments. Nothing it writes is shown | ollama.com |
+| `ANTHROPIC_API_KEY` | The same reading by Claude, when there's no Ollama or Ollama doesn't answer | console.anthropic.com |
 | `LASTFM_API_KEY` | Real listener counts (small-but-buzzing gets boosted, huge acts dropped), track record | last.fm/api/account/create |
 | `NTFY_TOPIC` | Phone alerts when an artist spikes, plus the weekly digest | Install the ntfy app, subscribe to a hard-to-guess topic name |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Auto-updated "Music Radar" playlist | developer.spotify.com → create app, redirect URI `http://127.0.0.1:8787/spotify/callback`, then click "Connect Spotify" on the dashboard. Spotify requires the app owner to have Premium. |

@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 import { httpJson, httpText } from "./http.mjs";
 import { norm, parseTitle, isArtist, cleanName } from "./extract.mjs";
-import { hasAI, claude, parseJson } from "./ai.mjs";
+import { hasAI, askAI, parseJson, usesOllama } from "./ai.mjs";
 import { now, DAY } from "./config.mjs";
 import { lastfmTurnedDown, lastfmJson } from "./enrich.mjs";
 
@@ -459,10 +459,11 @@ async function headlines(items) {
   const byRules = (it) => { const f = fromHeadline(it.title); if (f) return f; const a = tagArtist(it); return a ? { artist: a, title: it.title, type: ANNOUNCE.test(it.title) ? "album" : "article" } : null; };
   if (hasAI() && items.length) {
     // Claude reads the headlines in batches: better than the rules for things like "Pitchfork's 30 best albums of…"
-    for (let i = 0; i < items.length; i += 40) {
-      const batch = items.slice(i, i + 40);
+    const per = usesOllama() ? 20 : 40;   // a local model's window is smaller
+    for (let i = 0; i < items.length; i += per) {
+      const batch = items.slice(i, i + per);
       try {
-        const res = parseJson(await claude("For each music headline, give the main artist it's about and the song/album title if any. "
+        const res = parseJson(await askAI("For each music headline, give the main artist it's about and the song/album title if any. "
           + 'Skip lists, roundups and non-music headlines. Reply with JSON only: [{"i":0,"artist":"…","title":"…","type":"album|ep|track|article","genres":["…"]}].\n\n'
           + batch.map((it, k) => `${k}. [${it.feed}] ${it.title}${tagsOf(it).length ? " (tags: " + tagsOf(it).slice(0, 6).join(", ") + ")" : ""}${it.summary ? " — " + it.summary.slice(0, 140) : ""}`).join("\n"), 2500));
         for (const r of arr(res)) { const it = batch[r.i]; if (it && r.artist) add(it, r); }
