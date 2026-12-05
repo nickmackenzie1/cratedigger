@@ -1,6 +1,6 @@
 /* Island — a Dynamic-Island-style pill at the top of the app.
-   Idle: the time and a sync dot. It morphs open for things that happen (task done, saving,
-   reminders, startup), and holds "live activities" (a running meeting, later: now playing).
+   Idle: the time and a sync dot. It morphs open for things that happen (saving,
+   startup), and holds "live activities" (what is playing).
    Other plugins: window.CadenceIsland.show({...}), .live(key, {...}), .clear(key). */
 (() => {
   const G = window.__island = window.__island || {};
@@ -273,7 +273,7 @@
 
   Cadence.registerPlugin({
     id: 'island', name: 'Island', version: '1.0.0', icon: '<rect x="3.5" y="9" width="17" height="6" rx="3"/><path d="M16.5 12h.01"/>', color: '#1c1b19', category: 'Look & feel', tagline: 'Dynamic-Island notifications',
-    description: 'A Dynamic-Island-style pill at the top: shows the time and sync, morphs open for completed tasks, reminders and startup, and holds live activities like a running meeting.',
+    description: 'A Dynamic-Island-style pill at the top: shows the time and sync, morphs open for messages and startup, and holds live activities like what is playing.',
     setup(api) {
       idle();
       api.on('sync', e => {
@@ -281,52 +281,10 @@
         else if (e.phase === 'error') window.CadenceIsland.setSync('err');
         else window.CadenceIsland.setSync(api.system().status === 'synced' ? 'ok' : 'off');
       });
-      // completed tasks: a satisfying check, unless the click already showed a bubble right there
-      api.on('task:complete', t => {
-        const p = api.ui.pointer(); if (Date.now() - p.t < 900) return;
-        const c = t.clientId && api.clients.get(t.clientId);
-        show({ check: true, title: t.title, right: c ? c.name : '' });
-      });
-      // meeting = live activity: red dot, client, running timer
-      const syncMeeting = () => {
-        const m = api.meetings.active();
-        if (!m) { window.CadenceIsland.clear('meeting'); return; }
-        const c = m.clientId && api.clients.get(m.clientId);
-        const tick = () => { const s = Math.floor((Date.now() - m.start) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-        window.CadenceIsland.live('meeting', { prio: 10, view: () => ({ tick, html: `<span class="isl-dot rec"></span><span class="isl-t"><b>${esc(c ? c.name : 'Meeting')}</b></span><span class="isl-right" data-live-tick>${tick()}</span>`, minW: 190, onClick: () => api.meetings.start() }) });
-      };
-      api.on('meeting:start', syncMeeting); api.on('meeting:end', () => window.CadenceIsland.clear('meeting'));
-      api.on('render:side', syncMeeting);
-      // meeting wrapped up: summary + one tap to the recap email
-      api.on('meeting:end', ({ meeting, items }) => {
-        const c = meeting.clientId && api.clients.get(meeting.clientId), mine = items.filter(i => i.owner === 'me').length, mins = Math.max(1, Math.round((meeting.end - meeting.start) / 60000));
-        show({ image: c ? api.ui.avatar(c, 20) : '', icon: c ? '' : '◉', title: `${c ? c.name : 'Meeting'} wrapped · ${mins} min`, sub: items.length ? `${mine} for you · ${items.length - mine} for them` : 'No action items', ms: 8000,
-          actions: [].concat(window.CadenceRecap && window.CadenceRecap.meeting && items.length ? [{ label: '✉ Recap email', run: () => window.CadenceRecap.meeting(meeting, items) }] : []).concat(c ? [{ label: 'Open client', run: () => api.ui.navigate('client-' + c.id) }] : []) });
-      });
       // connection: say it once when it drops, and once when it's back
       api.on('sync', e => {
         if (e.phase === 'error' && !G.offline) { G.offline = true; show({ key: 'net', icon: '⚡', color: '#e5484d', title: 'Can’t reach your NAS', sub: 'Changes are kept in this browser and sync when it’s back' }); }
         else if ((e.phase === 'saved' || e.phase === 'pulled') && G.offline) { G.offline = false; show({ key: 'net', check: true, title: 'Back online', sub: 'Everything synced' }); }
-      });
-      // once a day: a quiet morning brief
-      api.on('sync', e => {
-        if (e.phase !== 'connected' || G.briefed) return;
-        const day = api.util.todayKey(); if (api.storage.get('brief') === day && !api.system().demo) return;
-        G.briefed = true;
-        setTimeout(() => {
-          const t = day, open = api.tasks.list(x => !x.done && x.owner === 'me'), over = open.filter(x => x.dueDate && x.dueDate < t).length, due = open.filter(x => x.dueDate === t).length;
-          const cal = (window.__cal && window.__cal.events || []).filter(ev => !ev.allDay && new Date(ev.start).toDateString() === new Date().toDateString() && ev.end > Date.now()).length;
-          const h = new Date().getHours(), hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-          const parts = [due ? `${due} due today` : 'nothing due today', over ? `${over} from earlier` : '', cal ? `${cal} meeting${cal === 1 ? '' : 's'} left` : ''].filter(Boolean);
-          show({ icon: h < 12 ? '☀️' : h < 17 ? '◐' : '☾', color: '#2a2833', title: hi + (api.settings().myName ? ', ' + api.settings().myName.split(' ')[0] : ''), sub: parts.join(' · '), ms: 6000, onClick: () => api.ui.navigate('today') });
-          api.storage.set('brief', day);
-        }, 7000);
-      });
-      api.on('reminder', t => {
-        if (api.plugins.enabled('notify')) return;   // the notification centre shows reminders (with the same buttons)
-        const c = t.clientId && api.clients.get(t.clientId);
-        show({ icon: '🔔', color: '#5b5bd6', title: t.title, sub: (c ? c.name + ' · ' : '') + (t.dueTime ? 'due ' + t.dueTime : 'reminder'), sticky: true,
-          actions: [{ label: 'Done', run: () => api.tasks.complete(t.id) }, { label: 'Snooze 10m', run: () => api.tasks.update(t.id, { remindMode: 'custom', remindAt: Date.now() + 600000 }) }, { label: 'Dismiss', run: () => {} }] });
       });
     }
   });

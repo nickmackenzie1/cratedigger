@@ -4,8 +4,8 @@
      api.island.notify({...}), window.CadenceIsland.notify({...}) or Cadence.notify({...}).
    - Per-plugin switches: mute any plugin's notices, or let them through to desktop notifications too.
    - Quiet hours: nothing pops up or pings (still kept in the history).
-   - Push notifications: this device subscribes through a service worker; the NAS sends reminders even when no THING tab
-     is open (keys and subscriptions live on the NAS only; the push goes out through your browser's push service). */
+   - Push notifications: this device subscribes through a service worker; the server sends notices (like a want under your price)
+     even when no tab is open (keys and subscriptions live on the NAS only; the push goes out through your browser's push service). */
 (() => {
   const BELL_UNUSED = '<svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>';
   const G = window.__notify = window.__notify || {};
@@ -17,38 +17,33 @@
     settings() { G.settings && G.settings(); },
     setup(api) {
       const esc = window.CadenceKit.esc;
-      const cfg = () => Object.assign({ muted: {}, desktop: { reminders: true }, quiet: null }, api.storage.get('cfg') || {});
+      const cfg = () => Object.assign({ muted: {}, desktop: {}, quiet: null }, api.storage.get('cfg') || {});
       const setCfg = p => { api.storage.set('cfg', Object.assign(cfg(), p)); };
       const list = () => api.storage.get('items') || [];
       const setList = l => { api.storage.set('items', l.slice(0, 150)); badge(); };
       const badge = () => window.CadenceIsland && window.CadenceIsland.setBadge(unread());
       const unread = () => list().filter(n => !n.read).length;
       const inQuiet = () => { const q = cfg().quiet; if (!q || !q.from || !q.to) return false; const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), [a, b] = [q.from, q.to].map(x => { const [h, mm] = x.split(':').map(Number); return h * 60 + mm; }); return a < b ? m >= a && m < b : m >= a || m < b; };
-      const nameOf = pid => pid === 'reminders' ? 'Reminders' : pid === 'core' ? window.CadenceAppName : (api.plugins.list().find(p => p.id === pid) || {}).name || pid;
+      const nameOf = pid => pid === 'core' ? window.CadenceAppName : (api.plugins.list().find(p => p.id === pid) || {}).name || pid;
 
       /* incoming */
       api.on('notify', n => {
         const c = cfg(); if (c.muted[n.pid]) return;
-        const item = { id: n.id, at: n.at, pid: n.pid, title: String(n.title || '').slice(0, 140), body: String(n.body || '').slice(0, 280), route: n.route || '', taskId: n.taskId || '', kind: n.kind || '', read: false };
+        const item = { id: n.id, at: n.at, pid: n.pid, title: String(n.title || '').slice(0, 140), body: String(n.body || '').slice(0, 280), route: n.route || '', kind: n.kind || '', read: false };
         // the same notice twice in a row within a minute (e.g. a re-render) is one notice
         const l = list(); if (l[0] && l[0].title === item.title && l[0].pid === item.pid && item.at - l[0].at < 60e3) return;
         setList([item, ...l]);
-        if (!n.quiet && !inQuiet() && window.CadenceIsland) window.CadenceIsland.show(item.kind === 'reminder' && item.taskId
-          ? { key: 'nt:' + item.id, icon: '🔔', color: '#5b5bd6', title: item.title, sub: item.body || 'Reminder', sticky: true, actions: remActs(item) }
-          : { key: 'nt:' + item.id, icon: n.icon || '🔔', color: n.color || '', title: item.title, sub: item.body, onClick: (item.taskId || item.route) ? () => go(item) : null });
+        if (!n.quiet && !inQuiet() && window.CadenceIsland) window.CadenceIsland.show({ key: 'nt:' + item.id, icon: n.icon || '🔔', color: n.color || '', title: item.title, sub: item.body, onClick: item.route ? () => go(item) : null });
         const wantDesk = n.desktop || c.desktop[n.pid];
-        if (wantDesk && !inQuiet() && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || n.kind === 'reminder')) {
+        if (wantDesk && !inQuiet() && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
           const opts = { body: item.body, tag: n.tag || item.id, icon: 'favicon.svg' };
           navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(item.title, { ...opts, data: { url: item.route ? '/#' + item.route : '/' } }) : new Notification(item.title, opts)).catch(() => { try { new Notification(item.title, opts); } catch (e) {} }) : (() => { try { new Notification(item.title, opts); } catch (e) {} })();
         }
       });
 
-      // reminders carry the same buttons everywhere: in the Island and in the centre
-      const markRead = id => setList(list().map(x => x.id === id ? { ...x, read: true } : x));
-      const remActs = item => [{ label: 'Done', run: () => { api.tasks.complete(item.taskId); markRead(item.id); } }, { label: 'Snooze 10m', run: () => { api.tasks.update(item.taskId, { remindMode: 'custom', remindAt: Date.now() + 600000 }); markRead(item.id); } }, { label: 'Dismiss', run: () => markRead(item.id) }];
       /* the centre: drops down from the Island */
       let panel = null;
-      const go = n => { if (n.taskId) { const t = api.tasks.get(n.taskId); if (t) { api.ui.navigate(t.clientId ? 'client-' + t.clientId : 'today'); setTimeout(() => api.ui.openTask(t.id), 80); return; } } if (n.route) api.ui.navigate(n.route); };
+      const go = n => { if (n.route) api.ui.navigate(n.route); };
       const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.round(s / 60) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
       function center(btn) {
         if (panel) return close();
@@ -64,13 +59,12 @@
       function close() { panel && panel.remove(); panel = null; document.removeEventListener('pointerdown', outside, true); }
       function draw() {
         if (!panel) return; const l = list(), t0 = new Date().setHours(0, 0, 0, 0);
-        const sec = (title, xs) => xs.length ? `<div class="nt-sec">${title}</div>` + xs.map(n => `<button class="nt-it ${n.read ? '' : 'new'}" data-id="${esc(n.id)}"><span class="nt-src">${esc(nameOf(n.pid))}</span><b>${esc(n.title)}</b>${n.body ? `<span class="nt-b">${esc(n.body)}</span>` : ''}<span class="nt-t">${ago(n.at)}</span>${n.kind === 'reminder' && n.taskId && api.tasks.get(n.taskId) && !api.tasks.get(n.taskId).done ? `<span class="nt-acts"><i data-ra="done">Done</i><i data-ra="snooze">Snooze 10m</i></span>` : ''}</button>`).join('') : '';
+        const sec = (title, xs) => xs.length ? `<div class="nt-sec">${title}</div>` + xs.map(n => `<button class="nt-it ${n.read ? '' : 'new'}" data-id="${esc(n.id)}"><span class="nt-src">${esc(nameOf(n.pid))}</span><b>${esc(n.title)}</b>${n.body ? `<span class="nt-b">${esc(n.body)}</span>` : ''}<span class="nt-t">${ago(n.at)}</span></button>`).join('') : '';
         panel.innerHTML = `<header><b>Notifications</b>${inQuiet() ? '<span class="nt-q">Quiet hours</span>' : ''}<span class="sp"></span><button data-nt="read" title="Mark all read">Mark read</button><button data-nt="clear" title="Clear all">Clear</button><button data-nt="cfg" title="Settings">${api.ui.icon('settings')}</button></header>
           <div class="nt-list">${l.length ? sec('Today', l.filter(n => n.at >= t0)) + sec('Earlier', l.filter(n => n.at < t0)) : '<div class="nt-empty">You’re all caught up.</div>'}</div>`;
         panel.onclick = e => {
           const b = e.target.closest('[data-nt]'), it = e.target.closest('.nt-it');
           if (b) { const k = b.dataset.nt; if (k === 'read') setList(list().map(n => ({ ...n, read: true }))); if (k === 'clear') setList([]); if (k === 'cfg') { close(); G.settings(); return; } draw(); return; }
-          const ra = e.target.closest('[data-ra]'); if (ra && it) { const n = list().find(x => x.id === it.dataset.id); if (n) remActs(n)[ra.dataset.ra === 'done' ? 0 : 1].run(); draw(); return; }
           if (it) { const n = list().find(x => x.id === it.dataset.id); setList(list().map(x => x.id === it.dataset.id ? { ...x, read: true } : x)); close(); if (n) go(n); }
         };
         // opening the centre marks things as seen (dots stay until you click or mark read)
@@ -103,7 +97,7 @@
 
       /* settings */
       G.settings = async () => {
-        const c = cfg(), pids = [...new Set(['reminders', ...list().map(n => n.pid), ...api.plugins.list().filter(p => p.enabled).map(p => p.id).filter(id => ['calendar', 'desk', 'intern', 'zoho-status', 'rss', 'momentum', 'homeowner', 'chase'].includes(id))])];
+        const c = cfg(), pids = [...new Set(list().map(n => n.pid))];
         const perm = 'Notification' in window ? Notification.permission : 'unsupported', subd = await subscribed();
         let srv = null; try { if (api.system().mode === 'nas') srv = await (await fetch('api/push/config')).json(); } catch (e) {}
         api.ui.modal('Notifications', `
@@ -114,7 +108,7 @@
           <div class="field"><label>Desktop notifications in this browser</label><div class="muted" style="font-size:13px">${perm === 'granted' ? 'Allowed.' : perm === 'denied' ? 'Blocked in this browser’s site settings.' : perm === 'unsupported' ? 'Not supported here.' : 'Not allowed yet.'}</div>${perm === 'default' ? '<button class="btn" id="nt-perm" style="margin-top:6px">Allow desktop notifications</button>' : ''}</div>
           <div class="field"><label>Push to this device (works when ${window.CadenceAppName} is closed)</label>
             ${pushOK() ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ${subd ? '' : 'primary'}" id="nt-push">${subd ? 'Turn off push on this device' : 'Turn on push on this device'}</button>${subd ? '<button class="btn" id="nt-test">Send a test</button>' : ''}</div>
-              ${srv ? `<div class="muted" style="font-size:12px;margin-top:6px">${srv.devices.length ? srv.devices.length + ' device' + (srv.devices.length === 1 ? '' : 's') + ' get pushes: ' + srv.devices.map(d => esc(d.device || d.host)).join(', ') : 'No devices yet.'} Reminders are sent by the NAS at the reminder time.</div>` : ''}`
+              ${srv ? `<div class="muted" style="font-size:12px;margin-top:6px">${srv.devices.length ? srv.devices.length + ' device' + (srv.devices.length === 1 ? '' : 's') + ' get pushes: ' + srv.devices.map(d => esc(d.device || d.host)).join(', ') : 'No devices yet.'}</div>` : ''}`
               : `<div class="muted" style="font-size:13px">${!window.isSecureContext ? 'Open ' + window.CadenceAppName + ' at its HTTPS address on your network to use push.' : api.system().mode !== 'nas' ? 'Push needs the ' + window.CadenceAppName + ' server on your NAS.' : 'This browser has no push support.'}</div>`}</div>`,
           `<button class="btn primary" id="nt-done">Done</button>`);
         const $ = id => document.getElementById(id);
@@ -122,7 +116,7 @@
           const muted = {}, desktop = {}; document.querySelectorAll('[data-mute]').forEach(i => { if (!i.checked) muted[i.dataset.mute] = true; }); document.querySelectorAll('[data-desk]').forEach(i => { if (i.checked) desktop[i.dataset.desk] = true; });
           const quiet = $('nt-qon').checked ? { from: $('nt-qf').value, to: $('nt-qt').value } : null;
           setCfg({ muted, desktop, quiet });
-          if (api.system().mode === 'nas') fetch('api/push/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reminders: !muted.reminders, quiet }) }).catch(() => {});
+          if (api.system().mode === 'nas') fetch('api/push/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiet }) }).catch(() => {});
         };
         $('nt-perm') && ($('nt-perm').onclick = async () => { await Notification.requestPermission(); save(); G.settings(); });
         $('nt-push') && ($('nt-push').onclick = async () => { try { if (subd) await unsubscribe(); else await subscribe(); save(); api.ui.toast(subd ? 'Push is off on this device' : 'Push is on for this device'); G.settings(); } catch (e) { api.ui.toast(e.message); } });

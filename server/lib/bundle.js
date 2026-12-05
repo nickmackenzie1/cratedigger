@@ -21,7 +21,7 @@ const { PUBLIC_DIR } = require('../config');
 
 const BLOCK = /<!-- bundle -->([\s\S]*?)<!-- \/bundle -->/;
 // provide globals other code uses (island toasts, the date picker, templates, chase/recap/prep, weather, the Life kit)
-const ALWAYS = new Set(['plugins/podcasts.js', 'plugins/visualizer.js', 'plugins/island.js', 'plugins/datepick.js', 'plugins/secure-phone.js', 'plugins/house.js']);
+const ALWAYS = new Set(['plugins/podcasts.js', 'plugins/visualizer.js', 'plugins/island.js', 'plugins/secure-phone.js', 'plugins/house.js']);
 const META = ['id', 'name', 'version', 'icon', 'color', 'category', 'tagline', 'description', 'spaces', 'builtin'];
 let cache = null; // { sig, hash, files: [[src, code]], manifest, out: Map(key → { js, gz, br, etag }) }
 
@@ -122,19 +122,15 @@ function jsFor(b, { skip = [], only = null } = {}) {
 // A file is left out when every plugin in it is off (or not offered) in the space the page opens in, per this browser's
 // saved copy; switching space loads the rest.
 const CHOOSER = `(function(B){var off=function(k,sp){try{var o=localStorage.getItem('cadence.off.'+sp);if(o)return JSON.parse(o);var r=localStorage.getItem(k);if(!r||r.slice(0,4)==='lz1:')return null;var d=JSON.parse(r);return d&&Array.isArray(d.disabled)?d.disabled:null;}catch(e){return null;}};
-var demo=/[?&]demo(?!=0)/.test(location.search)||(function(){try{return !!sessionStorage.getItem('cadence.demo');}catch(e){return false;}})();
-var W=demo?null:off('cadence.v1','work'),L=demo?null:off('cadence.life.v1','life'),skip=[];
-// only what the space you're opening in uses (2026-11-19): a file whose plugins are all off in this space (or don't
-// belong to it) stays on the server, and moving to the other space fetches what that space needs (core.js LazyPlugins)
+// this app is always the Life space: a file whose plugins are all off there (or don't belong to it) stays on the server
+var L=off('cadence.life.v1','life'),skip=[];
 var isOff=function(p,sp,list){return (p.spaces&&p.spaces.indexOf(sp)<0)||!list||list.indexOf(p.id)>=0;};
-var cur='work';try{cur=localStorage.getItem('cadence.space')==='life'?'life':'work';}catch(e){}
-var CL=cur==='life'?L:W;
-if(CL)for(var f in B.plugins){if(B.plugins[f].every(function(p){return isOff(p,cur,CL);}))skip.push(f);}
-// theme packs: only the one(s) holding each space's current theme load now; the Themes page fetches the rest (2026-11-18)
-var TW=null,TL=null;try{TW=localStorage.getItem('cadence.theme.work');TL=localStorage.getItem('cadence.theme.life');}catch(e){}
+if(L)for(var f in B.plugins){if(B.plugins[f].every(function(p){return isOff(p,'life',L);}))skip.push(f);}
+// theme packs: only the one holding the current theme load now; the Themes page fetches the rest (2026-11-18)
+var TL=null;try{TL=localStorage.getItem('cadence.theme.life');}catch(e){}
 var known=function(id){if(!id||id==='cadence')return true;for(var k in B.themes)if(B.themes[k].some(function(t){return t.id===id;}))return true;return false;};
 // (a theme that isn't listed, say one a pack makes on the fly, means every pack loads, as before)
-if(!demo&&(TW||TL)&&B.themes&&known(TW)&&known(TL))for(var tf in B.themes){if(!B.themes[tf].some(function(t){return t.id===TW||t.id===TL;}))skip.push(tf);}
+if(TL&&B.themes&&known(TL))for(var tf in B.themes){if(!B.themes[tf].some(function(t){return t.id===TL;}))skip.push(tf);}
 B.skipped=skip;document.write('<script src="bundle.js?v='+B.v+(skip.length?'&skip='+encodeURIComponent(skip.join(',')):'')+'"><\\/script>');
 })(window.__cadenceBundle)`;
 

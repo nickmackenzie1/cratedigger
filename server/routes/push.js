@@ -9,7 +9,7 @@ module.exports = async function pushRoutes(req, res, { p }) {
   if (p === '/api/push/config' && req.method === 'GET') { const d = readPush(); writePush(d); return send(res, 200, { cfg: d.cfg, devices: d.subs.map(s => ({ device: s.device, at: s.at, host: (() => { try { return new URL(s.endpoint).hostname; } catch { return ''; } })() })) }); }
   if (p === '/api/push/config' && req.method === 'PUT') {
     const b = JSON.parse(await readBody(req, 4096)), d = readPush(), ok = x => /^\d{1,2}:\d{2}$/.test(x || '');
-    d.cfg = { reminders: b.reminders !== false, quiet: b.quiet && ok(b.quiet.from) && ok(b.quiet.to) ? { from: b.quiet.from, to: b.quiet.to } : null };
+    d.cfg = { quiet: b.quiet && ok(b.quiet.from) && ok(b.quiet.to) ? { from: b.quiet.from, to: b.quiet.to } : null };
     writePush(d); return send(res, 200, { ok: true, cfg: d.cfg });
   }
   if (p === '/api/push/subscribe' && req.method === 'POST') {

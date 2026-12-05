@@ -1,23 +1,13 @@
 'use strict';
-/* Routes: Things looked up on the web for you: AI, favicons, logos and images. Each handler answers or leaves the request for the next. */
-const { aiKey } = require('../config');
+/* Routes: Things looked up on the web for you: favicons, logos and images. Each handler answers or leaves the request for the next. */
 const { NEXT, readBody, send } = require('../lib/http');
 const { DOMAIN_RE, safeFetch } = require('../lib/net');
-const { callClaude } = require('../services/ai');
 const { getIcon, getImage, sniff } = require('../services/favicons');
 
 let imgCache = null;   // recently fetched images, in memory
 
 // (req, res, { url, p, leaf }) → answers the request, or returns NEXT
 module.exports = async function lookupRoutes(req, res, { url, p }) {
-  if (p === '/api/ai' && req.method === 'POST') {
-    if (!aiKey()) return send(res, 501, { error: 'AI not configured (set ANTHROPIC_API_KEY)' });
-    const { prompt, tier } = JSON.parse(await readBody(req, 2 * 1024 * 1024));
-    if (typeof prompt !== 'string' || !prompt) return send(res, 400, { error: 'Missing prompt' });
-    try { return send(res, 200, { text: await callClaude(prompt, tier) }); }
-    catch (e) { return send(res, e.status === 429 ? 429 : 502, { error: e.message }); }
-  }
-
   if (p === '/api/favicon') {
     const d = String(url.searchParams.get('d') || '').toLowerCase();
     if (!DOMAIN_RE.test(d)) return send(res, 400, { error: 'Bad domain' });

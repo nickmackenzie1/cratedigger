@@ -6,7 +6,6 @@ const path = require('path');
 const crypto = require('crypto');
 const { DATA_DIR } = require('../config');
 const { assertPublic } = require('../lib/net');
-const { allDocs } = require('../lib/storage');
 
 // ---- Web Push (RFC 8291 aes128gcm + VAPID), no dependencies. Keys and subscriptions live on the NAS only. ----
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
@@ -21,7 +20,7 @@ function readPush() {
     d.vapid = { priv: privateKey.export({ format: 'pem', type: 'pkcs8' }), pub: b64u(Buffer.concat([Buffer.from([4]), unb64u(jwk.x), unb64u(jwk.y)])) };
     d.subs = d.subs || []; writePush(d);
   }
-  d.subs = d.subs || []; d.sent = d.sent || {}; d.cfg = Object.assign({ quiet: null, reminders: true }, d.cfg || {});
+  d.subs = d.subs || []; d.sent = d.sent || {}; d.cfg = Object.assign({ quiet: null }, d.cfg || {});
   return d;
 }
 function writePush(d) { try { fs.writeFileSync(PUSH_FILE, JSON.stringify(d)); fs.chmodSync(PUSH_FILE, 0o600); } catch (e) { console.error('push save', e.message); } }
@@ -55,22 +54,4 @@ async function pushAll(msg, opts = {}) {
   if (dead.size) { const cur = readPush(); cur.subs = cur.subs.filter(s => !dead.has(s.endpoint)); writePush(cur); }
   return { sent };
 }
-// reminders reach your phone/desktop even with no Cadence tab open
-async function pushTick() {
-  let d; try { d = readPush(); } catch { return; } if (!d.subs.length || !d.cfg.reminders) return;
-  const now = Date.now(), docs = allDocs();
-  let changed = false;
-  for (const doc of docs) for (const t of doc.tasks || []) {
-    if (t.done || !t.remindAt || t.remindAt > now || now - t.remindAt > 15 * 60e3) continue;
-    const k = t.id + ':' + t.remindAt; if (d.sent[k]) continue;
-    d.sent[k] = now; changed = true;
-    const c = (doc.clients || []).find(x => x.id === t.clientId);
-    pushAll({ title: 'Reminder', body: t.title + (c ? ' · ' + c.name : ''), tag: 'rem-' + t.id, url: '/#today' }).catch(() => {});
-  }
-  for (const [k, at] of Object.entries(d.sent)) if (now - at > 2 * 864e5) { delete d.sent[k]; changed = true; }
-  if (changed) { const cur = readPush(); cur.sent = d.sent; writePush(cur); }
-}
-// the music side (music.js) also sends pushes (Your records: a want under your price) but leaves reminders to the main app
-if (require('../lib/scheduler').ROLE === 'app') require('../lib/scheduler').add('reminders', pushTick, { label: 'Reminders and notifications', every: 30000, retry: 30000 });
-
-module.exports = { PUSH_FILE, b64u, encryptPush, hkdf, inQuiet, pushAll, pushTick, readPush, sendPush, unb64u, vapidAuth, writePush, wxCache };
+module.exports = { PUSH_FILE, b64u, encryptPush, hkdf, inQuiet, pushAll, readPush, sendPush, unb64u, vapidAuth, writePush, wxCache };

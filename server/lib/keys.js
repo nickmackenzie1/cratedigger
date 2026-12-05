@@ -25,7 +25,7 @@ const SERVICES = [
   { id: 'NZBGET_URL', name: 'NZBGet address', for: 'Downloads: your NZBGet, instead of SABnzbd (like http://192.168.1.20:6789)', get: 'The address you open NZBGet at', link: 'https://nzbget.com/' },
   { id: 'NZBGET_USER', name: 'NZBGet user name', for: 'Goes with the NZBGet address', get: 'NZBGet → Settings → Security → ControlUsername', link: 'https://nzbget.com/' },
   { id: 'NZBGET_PASS', name: 'NZBGet password', for: 'Goes with the NZBGet user name', get: 'NZBGet → Settings → Security → ControlPassword', link: 'https://nzbget.com/' },
-  { id: 'ANTHROPIC_API_KEY', name: 'Claude (Anthropic)', for: 'AI features: summaries, company lookups, suggestions', get: 'console.anthropic.com → API keys', link: 'https://console.anthropic.com/settings/keys' },
+  { id: 'ANTHROPIC_API_KEY', name: 'Claude (Anthropic)', for: 'Music Radar: reads posts and comments to pick out artists and genres (nothing it writes is shown)', get: 'console.anthropic.com → API keys', link: 'https://console.anthropic.com/settings/keys' },
   { id: 'TICKETMASTER_API_KEY', name: 'Ticketmaster', for: 'Shows near you in Music Radar', get: 'developer.ticketmaster.com → My apps', link: 'https://developer.ticketmaster.com/' },
   { id: 'BANDSINTOWN_APP_ID', name: 'Bandsintown', for: 'Tour dates for the artists you follow', get: 'Ask Bandsintown for an app id', link: 'https://artists.bandsintown.com/' },
   { id: 'SPOTIFY_CLIENT_ID', name: 'Spotify app id', for: 'Connecting your Spotify account (with the secret below)', get: 'developer.spotify.com → Dashboard → Create app', link: 'https://developer.spotify.com/dashboard' },
