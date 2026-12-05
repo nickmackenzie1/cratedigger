@@ -2,7 +2,7 @@
 
 Music discovery on the user's Synology NAS: Music Radar, Downloads, Radio, KEXP, artist pages, Want to hear, Shows,
 Said the Gramophone, Podcasts and the shared player. Split out of THING (repo nickmackenzie1/cadence) on 2026-11-25 and
-built on the same core: `public/core.js` runs as a music app via `window.CADENCE_APP` in index.html (no tasks; the sidebar
+built on THING's core: `public/core.js` is now music-only, set up by `window.CADENCE_APP` in index.html (the sidebar
 lists the views; always the Life space). Written on screen as **CRATE DIGGER**, in capitals like THING.
 `docs/HANDOFF.md` has the user's rules and the open backlog. `docs/PLUGINS.md` covers the plugin and theme API.
 
@@ -25,9 +25,12 @@ lists the views; always the Life space). Written on screen as **CRATE DIGGER**, 
   (Radar pulling names out of posts; maybe a song-matching fallback whose answers are saved); never on every play.
 - When the user mentions an idea, add it to the bottom of `docs/HANDOFF.md`.
 
-## Shared with THING
-`public/core.js`, `core.css` and the shell plugins (island, notify, status, themes…) are the same files as THING's. A fix to
-one belongs in both repos; keep the two copies the same unless a change is music-only (then put it in a plugin here).
+## Split from THING
+`public/core.js`, `core.css` and the shell plugins (island, notify, status, themes…) started as THING's. On 2026-12-04 the
+user asked to strip out what this app doesn't use: tasks, clients, meetings, quick add, reminders, the Work space switch,
+demo mode, the in-app AI and the watch list are gone from this copy, so the two cores no longer match. A fix to the
+shared parts (sync, storage, themes engine) may still be worth taking to THING by hand; THING itself is left as it is.
+The data and sync code still keep Work and Life apart (this app is always Life) so nothing already saved moves.
 
 ## Layout
 - `public/core.js` + `core.css`: the core (one IIFE). `public/plugins/*.js`: everything else, registered with

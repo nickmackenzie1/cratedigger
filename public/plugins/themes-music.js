@@ -138,7 +138,7 @@
       :skin .btn.primary{background:#16323a;border-color:#16323a;font-family:Anton,sans-serif;text-transform:uppercase;letter-spacing:.06em}` });
 
   /* ---------------- Teletext: seven colours, page numbers and coloured shortcut keys ---------------- */
-  const PAGES = [['today', 100, 'Today'], ['upcoming', 200, 'Upcoming'], ['music', 300, 'Music'], ['view-radio', 310, 'Radio'], ['view-podcasts', 320, 'Podcasts'], ['settings', 900, 'Settings']];
+  const PAGES = [['view-radar', 100, 'Radar'], ['view-want', 200, 'Want to hear'], ['view-radio', 300, 'Radio'], ['view-kexp-history', 310, 'KEXP'], ['view-podcasts', 320, 'Podcasts'], ['settings', 900, 'Settings']];
   R({ id: 'teletext', name: 'Teletext', category: 'Crazy', tagline: 'Page 100: blocky colour pages, a clock in the corner and four coloured shortcut keys.',
     fonts: [{ family: 'VT323', src: V + 'vt323-latin-400-normal.woff2' }],
     font: 'VT323, "Courier New", monospace',
@@ -158,8 +158,8 @@
     enhance: () => {
       const main = document.querySelector('.main'); if (!main) return;
       const top = el('div', 'tt-top'), keys = el('nav', 'tt-keys'); keys.setAttribute('aria-label', 'Shortcuts');
-      keys.innerHTML = [['#today', 'Today'], ['#upcoming', 'Upcoming'], ['#music', 'Music'], ['#settings', 'Settings']].map(([h, l]) => `<a href="${h}">${l}</a>`).join('');
-      const draw = () => { const h = (location.hash || '#today').slice(1), pg = (PAGES.find(p => h === p[0] || h.startsWith(p[0])) || [0, 101, 'THING']);
+      keys.innerHTML = [['#view-radar', 'Radar'], ['#view-want', 'Want to hear'], ['#view-radio', 'Radio'], ['#settings', 'Settings']].map(([h, l]) => `<a href="${h}">${l}</a>`).join('');
+      const draw = () => { const h = (location.hash || '#view-radar').slice(1), pg = (PAGES.find(p => h === p[0] || h.startsWith(p[0])) || [0, 101, window.CadenceAppName || 'Stereo']);
         const d = new Date(); top.innerHTML = `<b>P${pg[1]}</b><span>CADENCE</span><span>${d.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short' })} ${d.toTimeString().slice(0, 8)}</span>`; };
       main.prepend(top); document.body.appendChild(keys); draw(); const iv = setInterval(draw, 1000);
       return () => { clearInterval(iv); top.remove(); keys.remove(); };

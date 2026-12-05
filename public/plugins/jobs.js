@@ -26,7 +26,7 @@
       const dur = ms => ms < 1000 ? ms + ' ms' : ms < 60e3 ? (ms / 1000).toFixed(1) + ' s' : Math.round(ms / 60e3) + ' min';
       const every = ms => !ms ? '' : ms < 60e3 ? 'in small steps' : ms < 3600e3 ? `every ${Math.round(ms / 60e3)} min` : ms < 86400e3 ? `every ${+(ms / 3600e3).toFixed(1)} h` : ms === 86400e3 ? 'once a day' : `every ${+(ms / 86400e3).toFixed(1)} days`;
       const PACES = [[15 * 60e3, 'Every 15 minutes'], [3600e3, 'Every hour'], [3 * 3600e3, 'Every 3 hours'], [6 * 3600e3, 'Every 6 hours'], [12 * 3600e3, 'Every 12 hours'], [86400e3, 'Once a day'], [7 * 86400e3, 'Once a week']];
-      const tags = j => [j.where === 'music' ? 'Music side' : 'App', j.heavy && 'takes turns', j.quiet && 'waits while you use THING', j.hours && `only ${j.hours[0]}:00–${j.hours[1]}:00`, j.every && every(j.every) + (j.changed ? ' (changed)' : '')].filter(Boolean);
+      const tags = j => [j.where === 'music' ? 'Music side' : 'App', j.heavy && 'takes turns', j.quiet && 'waits while you use ' + window.CadenceAppName, j.hours && `only ${j.hours[0]}:00–${j.hours[1]}:00`, j.every && every(j.every) + (j.changed ? ' (changed)' : '')].filter(Boolean);
 
       async function act(j, body) {
         G.busy[j.where + j.name] = true; draw();
@@ -103,7 +103,7 @@
         const okN = rs.filter(r => r.state === 'ok').length;
         return `<h3 class="jb-gh">Outside services</h3>
           <div class="jb-ck">
-            <div class="jb-ck-top"><p class="muted">Asks each outside service THING uses, once, and checks THING can read the answer.${d && d.at ? ` Last checked ${E(new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}: ${okN} of ${rs.length} work.` : ''}</p>
+            <div class="jb-ck-top"><p class="muted">Asks each outside service ${api.ui.esc(window.CadenceAppName)} uses, once, and checks it can read the answer.${d && d.at ? ` Last checked ${E(new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}: ${okN} of ${rs.length} work.` : ''}</p>
               <button class="btn" id="jb-check" ${CK.busy ? 'disabled' : ''}>${ic(CK.busy ? 'loader' : 'globe')}${CK.busy ? 'Checking…' : 'Check outside services'}</button></div>
             ${CK.busy && !rs.length ? '<div class="skel skel-card"></div>' : ''}
             ${rs.length ? `<ul class="jb-ck-l">${rs.map(r => `<li class="ck-${r.state}">${ic(CKS[r.state][0])}<div><b>${E(r.name)}</b> <span class="muted">${E(r.what)}</span><div class="ck-n">${E(CKS[r.state][1])}${r.note ? ' · ' + E(r.note) : ''}${r.ms != null ? ` <span class="muted">· ${r.ms < 1000 ? r.ms + ' ms' : (r.ms / 1000).toFixed(1) + ' s'}</span>` : ''}</div></div></li>`).join('')}</ul>` : ''}

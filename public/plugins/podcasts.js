@@ -324,14 +324,14 @@
             ${window.CadenceKexpKeep ? window.CadenceKexpKeep.card() : ''}
             ${(data.upNext || []).length ? `<div class="pc-card"><div class="pc-h"><b>Up next</b><span class="muted">${data.upNext.length} episode${data.upNext.length === 1 ? '' : 's'} · ${fmt(data.upNext.reduce((s, e) => s + left(e), 0))}</span></div>${data.upNext.map(e => epRow(e, [['play', 'play', 'Play']])).join('')}</div>` : ''}
             <div class="pc-card"><div class="pc-h"><b>New from your shows</b><span class="muted">${(data.newEpisodes || []).length}</span></div>
-              ${(data.newEpisodes || []).slice(0, 20).map(e => epRow(e, [['play', 'play', 'Play'], ['queue', 'list-plus', 'Up next'], ['task', 'list-checks', 'Make a task']])).join('') || '<p class="muted">Nothing new.</p>'}</div>
+              ${(data.newEpisodes || []).slice(0, 20).map(e => epRow(e, [['play', 'play', 'Play'], ['queue', 'list-plus', 'Up next']])).join('') || '<p class="muted">Nothing new.</p>'}</div>
           </div>
           <aside class="pc-side">
             <div class="pc-card"><b>In progress</b>${(data.inProgress || []).slice(0, 8).map(e => epRow(e, [['play', 'play', 'Resume']])).join('') || '<p class="muted">Nothing half-listened.</p>'}</div>
             <div class="pc-card"><b>Your shows</b><div class="pc-shows">${(data.shows || []).slice(0, 30).map(s => `<img src="${E(s.art)}" alt="${E(s.title)}" title="${E(s.title)}" loading="lazy" onerror="this.style.opacity=0">`).join('')}</div></div>
             <p class="pc-sync muted">${api.ui.icon('refresh-cw')}${data.syncedAt ? 'Synced with Pocket Casts ' + Math.max(0, Math.round((Date.now() - data.syncedAt) / 60000)) + ' min ago' : 'Not synced yet'} · <button class="lnk" data-act-pc="sync">Sync now</button></p>
           </aside></div>`;
-        const run = { play: e => P.play(e), queue: e => { P.queue(e); api.ui.toast('Added to Up next here'); }, task: e => { api.tasks.add({ title: 'Listen: ' + e.title }); api.ui.toast('Task added'); },
+        const run = { play: e => P.play(e), queue: e => { P.queue(e); api.ui.toast('Added to Up next here'); },
           toggle: () => P.toggle(), back: () => P.skip(-SK().b), fwd: () => P.skip(SK().f), sync: () => load(true),
           star: async () => { const r = await post('api/podcasts/star', { uuid: c.uuid, podcast: c.podcast, starred: true }); api.ui.toast(r ? 'Starred in Pocket Casts' : 'Couldn’t reach Pocket Casts'); },
           notes: async () => { const r = await (await fetch('api/podcasts/notes/' + encodeURIComponent(c.uuid))).json().catch(() => ({})); const d = document.createElement('div'); d.innerHTML = r.notes || ''; d.querySelectorAll('script,style,iframe').forEach(x => x.remove());

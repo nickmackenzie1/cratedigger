@@ -16,8 +16,8 @@ test.afterAll(() => { server && server.kill(); rmSync(dir, { recursive: true, fo
 
 test('flip through with keys, clicks and the slider; switch to the bin and the grid; the place survives a redraw', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  await page.goto(B + '/?demo=1#today');
-  await expect(page.locator('#view .task').first()).toBeVisible({ timeout: 15000 });
+  await page.goto(B + '/#plugins');
+  await expect(page.locator('#view .pb-card').first()).toBeVisible({ timeout: 15000 });
   const mount = () => page.evaluate(() => {
     let host = document.getElementById('cf-test'); if (!host) { host = document.createElement('div'); host.id = 'cf-test'; host.style.cssText = 'position:fixed;inset:60px 80px auto;background:var(--panel);z-index:99999;padding:12px'; document.body.append(host); }
     const items = Array.from({ length: 12 }, (_, i) => ({ id: 'r' + i, title: 'Album ' + (i + 1), date: String(2000 + i), type: 'Album', cover: '', link: 'https://musicbrainz.org/release-group/r' + i }));

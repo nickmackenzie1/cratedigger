@@ -238,18 +238,8 @@
   const target = T.list().find(t => t.id === seasonOf(new Date())) || T.list().find(t => t.id === 'winter');
   if (target) {
     const { id, name, tagline, category, ...rest } = target;
-    R({ ...rest, id: 'seasons', name: 'Seasons', category: 'Seasonal', tagline: `Changes with the time of year by itself: Halloween, Late fall, Winter, Spring, then Camping for summer. Right now: ${name}. Fireworks when today's list is done.`,
+    R({ ...rest, id: 'seasons', name: 'Seasons', category: 'Seasonal', tagline: `Changes with the time of year by itself: Halloween, Late fall, Winter, Spring, then Camping for summer. Right now: ${name}.`,
       css: String(rest.css || '').split(`html[data-skin="${id}"]`).join(':skin'),
-      effects(ctx) {
-        const off = rest.effects ? rest.effects(ctx) : null;
-        const done = () => setTimeout(() => {
-          const api = ctx.api; if (!api || !api.tasks) return;
-          const n = new Date(), today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`, left = api.tasks.list().filter(t => !t.done && t.dueDate && t.dueDate <= today);
-          if (left.length) return;
-          window.CadenceFX && window.CadenceFX.world().then(w => { if (!w) return; [0, 500, 1100].forEach((ms, i) => setTimeout(() => w.firework(innerWidth * (0.3 + 0.2 * i), innerHeight * 0.95), ms)); });
-        }, 400);
-        document.addEventListener('cadence:task-complete', done);
-        return () => { document.removeEventListener('cadence:task-complete', done); if (typeof off === 'function') off(); };
-      } });
+      effects: rest.effects });
   }
 })();

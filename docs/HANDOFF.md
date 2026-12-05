@@ -284,3 +284,17 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (radio_follow) are listed first in Station histories, as `kept:<id>`, with their plays, top artists and recent plays.
 - The NAS's kept-station history: copy its cadence.db (and -wal) into data/ as old-cadence.db; the `radio-import`
   job adds the kept stations and their plays once, then renames the file .imported.
+
+## 2026-12-04: THING's leftovers taken out
+- User: "go over the app and strip out anything from THING that is not needed or referenced". Gone: tasks, clients and
+  areas, meetings (and meeting screenshots), quick add and its parser, the task editor, reminders (in the app and pushed
+  by the NAS), drag and drop, task keyboard shortcuts, the Work/Life switch, demo mode (demo.js), the date picker, the
+  dashboard widgets and dock, the in-app AI proxy (/api/ai; Radar's own use of the Anthropic key stays), the watch
+  list's TMDB/TheGamesDB lookups (theme pictures stay), and the task bits in themes (Up next player, hearts, coins,
+  stamina wheel, Seasons fireworks, Discord's client rail now lists the app's pages). About 3,900 lines of core.js and
+  a third of core.css. Kept on purpose: the sync and storage code (it still keeps Work and Life apart so saved data
+  doesn't move), themes' own CSS for task rows (dead but part of each theme), now-share (tells THING what's playing).
+- Found on the way: the House default never applied because `CadenceThemes.current()` returns the theme, not its id.
+- Idea (user, 2026-12-04, about the redesign directions): different layouts per page are good, as long as they share
+  common themes so it all hangs together (e.g. record-store crate for Radar, receiver for Radio, sleeve for song and
+  artist pages, one shared palette, type and frame).

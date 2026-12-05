@@ -46,8 +46,8 @@ test('the NAS finds lyrics (exact, then by search), names the app, and keeps wha
 
 test('the panel: lines light up in time, words to read for a listed song, and it closes', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  await page.goto(B + '/#today');
-  await expect(page.locator('#qa')).toBeVisible({ timeout: 15000 });
+  await page.goto(B + '/#plugins');
+  await expect(page.locator('#view .pb-card').first()).toBeVisible({ timeout: 15000 });
   // as if live: the song started 2.5 s ago (and no stream delay for this one)
   await page.evaluate(() => { localStorage.setItem('cadence.ly.delay', JSON.stringify({ manual: 0 })); window.CadenceLyrics.open('Test Band', 'Test Song', '', Date.now() - 2500); });
   await expect(page.locator('#ly-panel .ly-l li.on')).toHaveText('Second made-up line', { timeout: 5000 });

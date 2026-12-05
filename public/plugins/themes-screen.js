@@ -87,7 +87,7 @@
     } });
 
   /* ---------------- Star Wars: deep space, a gold accent, a tilted crawl for headings, hyperspace when you finish ---------------- */
-  R({ id: 'star-wars', name: 'Star Wars', category: TV, tagline: 'Deep space, a twinkling starfield and a gold accent. Finish a task: jump to lightspeed.',
+  R({ id: 'star-wars', name: 'Star Wars', category: TV, tagline: 'Deep space, a twinkling starfield and a gold accent.',
     fonts: [font('Exo 2', 'exo-2-latin-600-normal.woff2', 600)],
     vars: { '--ambient': 'off', '--bg': '#000000', '--panel': 'rgba(14,16,22,.88)', '--side': '#06070a', '--text': '#e9e9e9', '--muted': '#9a9fa8', '--faint': '#5e636c', '--line': '#23262e', '--hover': '#14171e',
       '--accent': '#ffe81f', '--on-accent': '#000', '--accent-soft': 'rgba(255,232,31,.14)', '--client': '#4fa3ff', '--client-soft': 'rgba(79,163,255,.16)', '--ok': '#5bd46b', '--danger': '#ff4d4d', '--danger-soft': 'rgba(255,77,77,.16)', '--r': '4px', '--shadow': '0 0 0 1px #23262e' },
@@ -148,7 +148,7 @@
     } });
 
   /* ---------------- Kill Bill: yellow and black, a red accent, and a clean slash when you finish ---------------- */
-  R({ id: 'kill-bill', name: 'Kill Bill', category: TV, tagline: 'Track-suit yellow and black, condensed caps, and a sword-clean slash through finished tasks.',
+  R({ id: 'kill-bill', name: 'Kill Bill', category: TV, tagline: 'Track-suit yellow and black and condensed caps.',
     fonts: [font('Anton', 'anton-latin-400-normal.woff2')],
     vars: { '--ambient': 'off', '--bg': '#f5c400', '--panel': '#ffffff', '--side': '#111111', '--text': '#111111', '--muted': '#4a4a4a', '--faint': '#8a7a30', '--line': '#111111', '--hover': '#fff3b0',
       '--accent': '#d7141a', '--on-accent': '#fff', '--accent-soft': '#ffd6d6', '--client': '#111111', '--client-soft': '#ffe98a', '--ok': '#111111', '--danger': '#d7141a', '--danger-soft': '#ffd6d6', '--r': '0px', '--shadow': '5px 5px 0 #111' },

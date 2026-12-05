@@ -5,11 +5,6 @@
   const R = t => window.CadenceThemes.register(t);
   const F = 'vendor/themes/fonts/';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const today = api => api.util.todayKey();
-  const doneToday = api => api.tasks.list(x => x.done && x.doneAt && api.util.ymd(new Date(x.doneAt)) === today(api)).length;
-  const dueToday = api => api.tasks.list(x => !x.done && x.dueDate && x.dueDate <= today(api)).length;
-  // run fn now and whenever the view redraws
-  const onView = fn => { const v = document.getElementById('view'); fn(); if (!v) return () => {}; const mo = new MutationObserver(() => fn()); mo.observe(v, { childList: true, subtree: true }); return () => mo.disconnect(); };
 
   /* ---------------- Claude: warm ivory and clay, a serif for headings, the roomy composer ---------------- */
   R({ id: 'claude', name: 'Claude', category: 'Useful', tagline: 'Warm ivory, clay accents and a calm serif, like the Claude app.',
@@ -34,27 +29,7 @@
       :skin ::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}` });
 
   /* ---------------- Pocket Casts: dark, red, rounded artwork, and an Up Next player for your work ---------------- */
-  const pcEnhance = ({ api }) => {
-    if (!api) return;
-    const main = document.querySelector('.main'); if (!main) return;
-    const bar = document.createElement('div'); bar.className = 'pc-player';
-    const draw = () => {
-      const t = today(api), next = api.tasks.list(x => !x.done && x.dueDate && x.dueDate <= t).sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.dueDate < b.dueDate ? -1 : 1))[0];
-      const d = doneToday(api), all = d + dueToday(api), pct = all ? Math.round(d / all * 100) : 0;
-      const c = next && next.clientId ? api.clients.get(next.clientId) : null;
-      bar.innerHTML = next
-        ? `<div class="pc-art">${c ? api.ui.avatar(c, 40) : api.ui.icon('list-checks')}</div><div class="pc-meta"><b>${esc(next.title)}</b><span>${c ? esc(c.name) + ' · ' : ''}Up next</span></div>
-           <button class="pc-play" data-id="${esc(next.id)}" aria-label="Mark done">${api.ui.icon('check')}</button>
-           <div class="pc-prog" title="${d} of ${all} done today"><i style="width:${pct}%"></i></div><span class="pc-count">${d}/${all}</span>`
-        : `<div class="pc-art">${api.ui.icon('list-checks')}</div><div class="pc-meta"><b>Up next is empty</b><span>${d} done today</span></div>`;
-      const b = bar.querySelector('.pc-play'); if (b) b.onclick = () => api.tasks.complete(b.dataset.id);
-    };
-    main.appendChild(bar); draw();
-    const iv = setInterval(draw, 20000), h = () => setTimeout(draw, 50);
-    document.addEventListener('cadence:task-complete', h); const off = onView(() => { clearTimeout(bar._t); bar._t = setTimeout(draw, 120); });
-    return () => { clearInterval(iv); document.removeEventListener('cadence:task-complete', h); off(); bar.remove(); };
-  };
-  R({ id: 'pocket-casts', name: 'Pocket Casts', category: 'Fun', tagline: 'Dark and red with an Up Next player: your next task, ready to finish.',
+  R({ id: 'pocket-casts', name: 'Pocket Casts', category: 'Fun', tagline: 'Dark and red with rounded artwork, like the podcast app.',
     font: 'Inter,system-ui,-apple-system,"Segoe UI",sans-serif',
     vars: { '--ambient': 'off', '--accent': '#f43e37', '--on-accent': '#fff', '--r': '10px', '--ok': '#78d549', '--client': '#03a9f4' },
     dark: { '--bg': '#161718', '--panel': '#1f2022', '--side': '#111213', '--text': '#ffffff', '--muted': '#b8c3c9', '--faint': '#6f7580', '--line': '#2c2e31', '--hover': '#26282b',
@@ -62,7 +37,6 @@
     light: { '--bg': '#ffffff', '--panel': '#ffffff', '--side': '#f6f6f6', '--text': '#292b2e', '--muted': '#6f7580', '--faint': '#a2a8b0', '--line': '#e4e6e8', '--hover': '#f2f3f4',
       '--accent-soft': '#fde3e2', '--client-soft': '#ddf2fd', '--danger': '#e2342d', '--danger-soft': '#fde3e2', '--shadow': '0 6px 20px rgba(0,0,0,.08)' },
     preview: { bg: '#161718', panel: '#1f2022', side: '#111213', text: '#ffffff', accent: '#f43e37', line: '#2c2e31', r: '10px' },
-    enhance: pcEnhance,
     css: `:skin .head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
       :skin .group-h{font-size:13px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}
       :skin .av{border-radius:8px!important}
@@ -81,12 +55,12 @@
       :skin .pc-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;width:40px;text-align:right}` });
 
   /* ---------------- Blades: the 2005 console dashboard, glossy blades down the side and a green glow ---------------- */
-  const BLADES = [['today', 'Today', '#5dc21e'], ['upcoming', 'Upcoming', '#2a9ddb'], ['inbox', 'Inbox', '#f39a1d'], ['done', 'Logbook', '#8c8f94']];
+  const BLADES = [['view-radar', 'Radar', '#5dc21e'], ['view-want', 'Want to hear', '#2a9ddb'], ['view-radio', 'Radio', '#f39a1d'], ['view-kexp-history', 'KEXP', '#8c8f94']];
   const bladesEnhance = ({ api }) => {
     const host = document.createElement('nav'); host.className = 'bl-blades'; host.setAttribute('aria-label', 'Blades');
     host.innerHTML = BLADES.map(([r, n, c]) => `<a href="#${r}" data-r="${r}" style="--c:${c}"><span>${n}</span></a>`).join('');
     document.body.appendChild(host);
-    const mark = () => { const r = location.hash.slice(1) || 'today'; host.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.r === r)); };
+    const mark = () => { const r = location.hash.slice(1) || 'view-radar'; host.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.r === r)); };
     addEventListener('hashchange', mark); mark();
     return () => { removeEventListener('hashchange', mark); host.remove(); };
   };
@@ -137,33 +111,13 @@
     } });
 
   /* ---------------- Adventure: parchment over a deep forest, gold lettering, hearts for today's work ---------------- */
-  const advEnhance = ({ api }) => {
-    if (!api) return;
-    const paint = () => {
-      const head = document.querySelector('#view .head'); if (!head || head.querySelector('.adv-hearts')) return;
-      const d = doneToday(api), all = Math.min(10, d + dueToday(api)), full = Math.min(all, d);
-      const h = document.createElement('div'); h.className = 'adv-hearts'; h.title = `${d} done today`;
-      h.innerHTML = all ? Array.from({ length: all }, (_, i) => `<i class="${i < full ? 'full' : ''}">${api.ui.icon('heart')}</i>`).join('') : '';
-      head.appendChild(h);
-    };
-    const off = onView(paint);
-    const got = e => {   // a small banner when you finish something
-      const t = e.detail || {}, b = document.createElement('div'); b.className = 'adv-got';
-      b.innerHTML = `<small>You finished</small><b>${esc(t.title || 'a task')}</b>`;
-      document.body.appendChild(b); setTimeout(() => b.classList.add('out'), 2200); setTimeout(() => b.remove(), 2800);
-      document.querySelectorAll('.adv-hearts').forEach(x => x.remove()); paint();
-    };
-    document.addEventListener('cadence:task-complete', got);
-    return () => { off(); document.removeEventListener('cadence:task-complete', got); document.querySelectorAll('.adv-hearts,.adv-got').forEach(x => x.remove()); };
-  };
-  R({ id: 'adventure', name: 'Adventure', category: 'Fun', tagline: 'A fantasy quest log: parchment over a deep forest, gold lettering, a heart for every task done today.',
+  R({ id: 'adventure', name: 'Adventure', category: 'Fun', tagline: 'A fantasy quest log: parchment over a deep forest and gold lettering.',
     fonts: [{ family: 'Cinzel', src: F + 'cinzel-latin-500-normal.woff2', weight: 500 }, { family: 'Cinzel', src: F + 'cinzel-latin-700-normal.woff2', weight: 700 }],
     font: 'Georgia,"Times New Roman",serif',
     vars: { '--ambient': 'off', '--bg': '#183024', '--panel': '#f2e5c2', '--side': '#10241a', '--text': '#2b2113', '--muted': '#6f5b3a', '--faint': '#9c8762', '--line': '#cfb98a', '--hover': '#e8d7aa',
       '--accent': '#3d8b3a', '--on-accent': '#fff', '--accent-soft': '#d6e5b9', '--client': '#8a5a17', '--client-soft': '#ecd9ad', '--ok': '#3d8b3a', '--danger': '#a33224', '--danger-soft': '#efcfb8',
       '--r': '6px', '--shadow': '0 2px 0 #b89c62,0 6px 18px rgba(0,0,0,.35)' },
     preview: { bg: '#183024', panel: '#f2e5c2', side: '#10241a', text: '#2b2113', accent: '#c9a227', line: '#cfb98a', r: '6px' },
-    enhance: advEnhance,
     css: `:skin body{background:radial-gradient(1200px 700px at 30% 0%,#24452f,transparent 60%),repeating-linear-gradient(135deg,rgba(255,255,255,.015) 0 2px,transparent 2px 9px),#183024}
       :skin .app,:skin .main{background:transparent}
       :skin .side{background:linear-gradient(180deg,#14301f,#0c1d14);border-right:2px solid #c9a227;color:#ecdcb0}
@@ -189,36 +143,14 @@
       @media (prefers-reduced-motion:reduce){:skin .adv-got{animation:none}}` });
 
   /* ---------------- Platformer: bright sky, drifting clouds, a brick floor and a coin for every task ---------------- */
-  const plEnhance = ({ api }) => {
-    if (!api) return;
-    const hud = document.createElement('div'); hud.className = 'pl-hud';
-    const draw = () => { hud.innerHTML = `<span class="pl-coin"></span>×${String(doneToday(api)).padStart(2, '0')}`; };
-    document.body.appendChild(hud); draw();
-    const h = () => setTimeout(draw, 50); document.addEventListener('cadence:task-complete', h);
-    return () => { document.removeEventListener('cadence:task-complete', h); hud.remove(); };
-  };
-  const plEffects = ({ api }) => {
-    // a coin pops out of the row you finished, with a short synthesized blip
-    let ac = null;
-    const blip = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.setValueAtTime(988, ac.currentTime); o.frequency.setValueAtTime(1319, ac.currentTime + 0.08); g.gain.setValueAtTime(0.05, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.35); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.36); } catch {} };
-    const pop = e => {
-      const id = e.detail && e.detail.id, row = id && document.querySelector(`.task[data-id="${CSS.escape(id)}"] .check`);
-      const r = row ? row.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0 };
-      const c = document.createElement('span'); c.className = 'pl-coin pl-pop'; c.style.left = r.left + r.width / 2 - 9 + 'px'; c.style.top = r.top - 6 + 'px';
-      document.body.appendChild(c); setTimeout(() => c.remove(), 700); blip();
-    };
-    document.addEventListener('cadence:task-complete', pop);
-    return () => { document.removeEventListener('cadence:task-complete', pop); if (ac) ac.close(); };
-  };
   const BRICK = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%23c84c0c'/%3E%3Cpath d='M0 0h32v2H0zM0 15h32v2H0zM15 2h2v13h-2zM0 17h2v15H0zM30 17h2v15h-2z' fill='%23000' opacity='.55'/%3E%3Cpath d='M2 3h12v1H2zM18 3h12v1H18zM3 18h26v1H3z' fill='%23fcbcb0'/%3E%3C/svg%3E\")";
-  R({ id: 'platformer', name: 'Platformer', category: 'Fun', tagline: 'A bright 8-bit level: blue sky, drifting clouds, a brick floor and a coin for every task you finish.',
+  R({ id: 'platformer', name: 'Platformer', category: 'Fun', tagline: 'A bright 8-bit level: blue sky, drifting clouds and a brick floor.',
     fonts: [{ family: 'Press Start 2P', src: F + 'press-start-2p-latin-400-normal.woff2', weight: 400 }],
     font: '"Trebuchet MS",Verdana,sans-serif',
     vars: { '--ambient': 'off', '--bg': '#5c94fc', '--panel': '#ffffff', '--side': '#fcfcfc', '--text': '#111111', '--muted': '#4a4a4a', '--faint': '#888', '--line': '#111111', '--hover': '#fff3c4',
       '--accent': '#e45c10', '--on-accent': '#fff', '--accent-soft': '#ffe0c9', '--client': '#00a800', '--client-soft': '#d4f5d4', '--ok': '#00a800', '--danger': '#d82800', '--danger-soft': '#ffd8cc',
       '--r': '0px', '--shadow': '4px 4px 0 #111' },
     preview: { bg: '#5c94fc', panel: '#ffffff', side: '#fcfcfc', text: '#111', accent: '#e45c10', line: '#111', r: '0' },
-    enhance: plEnhance, effects: plEffects,
     css: `:skin body{background:#5c94fc}
       :skin .app,:skin .main{background:transparent}
       :skin .main::before{content:'';position:fixed;top:0;bottom:0;right:0;left:276px;height:100%;pointer-events:none;z-index:0;

@@ -140,7 +140,7 @@
               <div class="dbv-stat"><b>${(S.clients || []).length}</b><span>clients</span></div>
               <div class="dbv-stat"><b>${(S.meetings || []).length}</b><span>meetings</span></div>
               <div class="dbv-stat"><b>${Object.keys(S.pluginData || {}).length}</b><span>plugin stores · ${bytes(size(S.pluginData || {}))}</span></div>
-              <div class="dbv-stat"><b>${sys.demo ? 'demo' : sys.mode}</b><span>${sys.latency != null ? sys.latency + ' ms · ' : ''}${S.updatedAt ? 'saved ' + new Date(S.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'storage'}</span></div>
+              <div class="dbv-stat"><b>${sys.mode}</b><span>${sys.latency != null ? sys.latency + ' ms · ' : ''}${S.updatedAt ? 'saved ' + new Date(S.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'storage'}</span></div>
             </div>
             <div class="dbv-bar"><input class="inp" id="dbv-q" placeholder="filter… e.g.  done:false  owner:them  priority>1  -clientId:null  zoho" value="${E(st.q)}"><span class="cnt">${sq ? `${list.length}/${rows.length} rows${sq.total > rows.length ? ` (newest ${rows.length} of ${sq.total})` : ''} · table ${E(st.col.slice(4))}` : `${list.length}/${rows.length} rows · ${bytes(size(raw))}`}</span><button class="btn" data-copy>Copy JSON</button><button class="btn" data-csv>CSV</button></div>
             <div class="dbv-split ${selRow ? 'insp' : ''}">

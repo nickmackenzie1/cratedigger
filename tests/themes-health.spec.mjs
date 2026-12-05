@@ -1,9 +1,10 @@
 // Every theme, checked (user, 2026-11-18: "theme screenshot tests"). Pixel-exact screenshot comparisons break on font
-// rendering between machines, so instead each theme is applied to the demo data and checked for what "broken" means:
+// rendering between machines, so instead each theme is applied to the Plugins page (it draws without the network) and
+// checked for what "broken" means:
 //   - text you can read: contrast measured from the screen's actual pixels (so pictures, gradients and painted
-//     highlights count), for the heading, a task title, sidebar labels and client names (3:1 or more), and for the
-//     quieter text: section labels, a task's details, quick add's placeholder (2:1 or more)
-//   - layout intact: no sideways scrolling, the main view not squashed, task rows and quick add showing
+//     highlights count), for the heading, a plugin's name and the sidebar's page names (3:1 or more), and for the
+//     quieter text: section labels and a plugin's one-line description (2:1 or more)
+//   - layout intact: no sideways scrolling, the main view not squashed, the plugin cards showing
 //   - no errors while the theme is applied
 // A picture of every theme is kept in test-results/themes/ (CI keeps them as the "themes" artifact) to look through.
 // KNOWN lists themes that already fall short, with what's wrong; take one out once it's fixed. A theme that newly
@@ -17,8 +18,11 @@ import { join } from 'node:path';
 const freePort = () => new Promise(r => { const s = createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 const KNOWN = {
-  // from the first run (2026-11-18): the unselected sidebar tiles (Upcoming, Waiting…) sit at 2.5 to 3:1 in these
-  // themes' own palettes (their --muted on --side). Readable, just faint. Fix the colour, then take the line out.
+  // from the first run on the Plugins page (2026-12-04): these themes paint the plugin cards dark but leave the card
+  // text dark too. Fix the colour, then take the line out.
+  cyberpunk: ['plugin name hard to read', 'plugin description hard to read'],
+  adventure: ['plugin name hard to read'],
+  'garden-wall': ['plugin name hard to read'],
 };
 
 let server, dir, B;
@@ -32,8 +36,8 @@ test.use({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce', devi
 
 // what to read on screen: [label, selector, minimum contrast]
 const TEXT = [
-  ['heading', '#view h1', 3], ['task title', '#view .task .t-title', 3], ['sidebar label', '#side .ntile:not(.on) .tl', 3],
-  ['client name', '#side .nav a .t', 3], ['section label', '#side .sect', 2], ['task details', '#view .task .t-meta', 2], ['quick add hint', '#qa', 2],
+  ['heading', '#view h1', 3], ['plugin name', '#view .pb-card > b', 3], ['page name', '#side .nav a:not(.on) .t', 3],
+  ['section label', '#side .sect', 2], ['plugin description', '#view .pb-card .pb-tag', 2],
 ];
 
 // in the page: where each piece of text is, plus layout checks
@@ -54,8 +58,7 @@ const layout = TEXT_ => {
   if (document.documentElement.scrollWidth > innerWidth + 4) issues.push(`scrolls sideways (${document.documentElement.scrollWidth}px for ${innerWidth}px)`);
   const v = document.getElementById('view'), vr = v && v.getBoundingClientRect();
   if (!vr || vr.width < 320) issues.push('main view squashed');
-  if (![...document.querySelectorAll('#view .task:has(> .check)')].some(e => e.getBoundingClientRect().height > 10)) issues.push('no task rows showing');
-  const qa = document.getElementById('qa'); if (!qa || qa.getBoundingClientRect().height < 10) issues.push('quick add not showing');
+  if (![...document.querySelectorAll('#view .pb-card')].some(e => e.getBoundingClientRect().height > 10)) issues.push('no plugin cards showing');
   return { rects, issues };
 };
 
@@ -82,8 +85,8 @@ const measure = async ([png, rects]) => {
 test('every theme stays readable and in one piece', async ({ page }) => {
   test.setTimeout(8 * 60e3);
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 160)));
-  await page.goto(B + '/?demo=1#today');
-  await expect(page.locator('#view .task').first()).toBeVisible({ timeout: 15000 });
+  await page.goto(B + '/#plugins');
+  await expect(page.locator('#view .pb-card').first()).toBeVisible({ timeout: 15000 });
   // the Island and toasts float over the page and come and go: out of the pictures
   await page.addStyleTag({ content: '.isl,.ftoast,.toasts,#island{display:none!important}' });
   const ids = await page.evaluate(() => window.CadenceThemes.list().map(t => t.id));

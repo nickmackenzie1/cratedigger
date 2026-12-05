@@ -96,9 +96,9 @@
         const sys = api.system(), nas = sys.mode === 'nas', ms = G.pingMs ?? sys.latency;
         const state = phase === 'saving' ? 'busy' : phase === 'error' ? 'err' : (sys.status === 'synced' ? 'ok' : '');
         el.className = 'sync clickable ' + state;
-        const label = phase === 'saving' ? 'Saving…' : phase === 'error' ? 'Offline · retrying' : sys.demo ? 'Demo data — not saved' : nas ? 'Synced to NAS' : sys.mode === 'claude' ? 'Synced' : 'This browser';
+        const label = phase === 'saving' ? 'Saving…' : phase === 'error' ? 'Offline · retrying' : nas ? 'Synced to NAS' : sys.mode === 'claude' ? 'Synced' : 'This browser';
         el.innerHTML = `<i class="${pinged && state === 'ok' ? 'ping' : ''}"></i><span>${label}</span>${nas && ms != null && state === 'ok' ? `<span class="ms">${ms} ms</span>` : ''}`;
-        el.title = `${nas ? 'NAS' : sys.mode} · ${ms != null ? ms + ' ms' : '—'}\nLast sync: ${fmtAgo(sys.lastSyncAt)}\nAI: ${sys.ai ? ((G.health && G.health.model) || 'ready') : 'off'}\nClick for system details`;
+        el.title = `${nas ? 'NAS' : sys.mode} · ${ms != null ? ms + ' ms' : '—'}\nLast sync: ${fmtAgo(sys.lastSyncAt)}\nClick for system details`;
       }
       clearInterval(G.paintT); G.paintT = setInterval(() => paint(), 5000);
 
@@ -111,8 +111,6 @@
             <div class="st-tile"><div class="v">${sys.mode === 'nas' ? 'NAS' : sys.mode === 'claude' ? 'Claude' : 'Browser'}</div><div class="l">Storage mode</div></div>
             <div class="st-tile"><div class="v">${G.pingMs ?? sys.latency ?? '—'} ms</div><div class="l">Latency · avg ${avg} ms</div></div>
             <div class="st-tile"><div class="v">${fmtAgo(sys.lastSyncAt)}</div><div class="l">Last sync</div></div>
-            <div class="st-tile"><div class="v">${sys.counts.open} / ${sys.counts.tasks}</div><div class="l">Open / all tasks</div></div>
-            <div class="st-tile"><div class="v">${sys.counts.clients}</div><div class="l">Clients · ${sys.counts.meetings} meetings</div></div>
             <div class="st-tile"><div class="v">${sys.plugins}</div><div class="l">Plugins active</div></div>
             ${h ? `<div class="st-tile"><div class="v">${fmtUp(h.uptime || 0)}</div><div class="l">Server uptime · ${E(h.node || '')}</div></div>
             <div class="st-tile"><div class="v">${fmtBytes(h.dataBytes)}</div><div class="l">Data · ${h.backups} daily backups</div></div>
@@ -202,14 +200,14 @@
         const h = await new Promise(r => { G.onConnect = r; setTimeout(() => r(null), 2500); });
         await sleep(Math.max(0, 1500 - (Date.now() - t0)));           // every step stays readable
         const sys = api.system();
-        n.title = sys.demo ? 'Demo mode' : sys.mode === 'nas' ? 'Connected to NAS' : sys.mode === 'claude' ? 'Claude storage' : 'Local mode';
-        n.sub = sys.demo ? 'fake data · nothing is saved' : sys.mode === 'nas' ? `${sys.latency ?? '—'} ms · loading workspace…` : 'loading workspace…'; hn.update({ title: n.title, sub: n.sub });
+        n.title = sys.mode === 'nas' ? 'Connected to NAS' : sys.mode === 'claude' ? 'Claude storage' : 'Local mode';
+        n.sub = sys.mode === 'nas' ? `${sys.latency ?? '—'} ms · loading…` : 'loading…'; hn.update({ title: n.title, sub: n.sub });
         await sleep(1600);
         const s2 = api.system();
-        hn.update(window.CADENCE_APP && window.CADENCE_APP.tasks === false ? { title: `${window.CADENCE_APP.name || 'Ready'} is ready`, sub: 'Synced with the NAS' } : { title: 'Workspace loaded', sub: `${s2.counts.open} open tasks · ${s2.counts.clients} clients` });
+        hn.update({ title: `${window.CadenceAppName || 'Ready'} is ready`, sub: 'Synced with the NAS' });
         await sleep(1500);
         hn.dismiss();
-        I.show({ check: true, ms: 4200, title: 'Ready', sub: [s2.ai ? 'AI on' : 'AI off', `${s2.plugins} plugins`, h ? `${h.logos} logos cached` : ''].filter(Boolean).join(' · '), onClick: () => openPanel() });
+        I.show({ check: true, ms: 4200, title: 'Ready', sub: [`${s2.plugins} plugins`, h ? `${h.logos} logos cached` : ''].filter(Boolean).join(' · '), onClick: () => openPanel() });
         paint(true);
       }
       function boot() {
@@ -228,8 +226,7 @@
           const sys = api.system();
           if (h || sys.mode === 'nas') done(`ok · ${sys.latency ?? '—'} ms`); else if (sys.mode === 'claude') done('Claude storage', 'ok'); else done('local mode', 'warn');
           prog.style.width = '40%';
-          done = line('Loading workspace'); await wait(220); const s2 = api.system(); done(`${s2.counts.open} open · ${s2.counts.clients} clients`); prog.style.width = '60%';
-          done = line('AI engine'); await wait(160); done(s2.ai ? ((h && h.model) || 'online') : 'off', s2.ai ? 'ok' : 'off'); prog.style.width = '75%';
+          const s2 = api.system(); prog.style.width = '70%';
           done = line('Plugins'); await wait(140); done(`${s2.plugins} active`); prog.style.width = '88%';
           if (h) { done = line('Caches'); await wait(120); done(`${h.logos} logos · ${h.backups} backups`); }
           prog.style.width = '100%';

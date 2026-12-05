@@ -26,7 +26,7 @@
     description: "On a phone using " + window.CadenceAppName + "'s plain (http) address, explains how to switch to the secure one, so offline use, notifications and Tilt work.",
     setup(api) {
       api.commands.add({ title: 'Set up the secure address on this phone', icon: 'shield', run: api => guide(api) });
-      if (!phone() || window.isSecureContext || api.system().demo) return;
+      if (!phone() || window.isSecureContext) return;
       const day = new Date().toISOString().slice(0, 10);
       try { if (localStorage.getItem(KEY) === day) return; localStorage.setItem(KEY, day); } catch {}
       setTimeout(() => {

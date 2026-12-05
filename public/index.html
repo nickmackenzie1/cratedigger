@@ -21,14 +21,13 @@
   <aside class="side" id="side"><div id="side-head"></div><div id="side-top"></div><div id="side-main"></div><div id="side-widgets"></div><div id="side-foot"></div></aside>
   <main class="main"><div class="wrap" id="view"></div></main>
 </div>
-<div class="meeting" id="meeting"></div>
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="toasts" id="toasts"></div>
 
 <script>
-/* Stereo (CRATE DIGGER inside): the same core as THING, as a music app (no tasks; the sidebar is the music pages).
+/* Stereo (CRATE DIGGER inside): split from THING's core, as a music app (the sidebar is the music pages).
    Named as the House names it (lifesuite-hub docs/DESIGN.md, Names, 2026-12-02); CRATE DIGGER stays as character. */
-window.CADENCE_APP = { name: 'Stereo', home: 'view-radar', tasks: false, music: true, groups: { music: 'Music', '': 'More' },
+window.CADENCE_APP = { name: 'Stereo', home: 'view-radar', music: true, groups: { music: 'Music', '': 'More' },
   tabs: [['view-radar', 'radar', 'Radar'], ['view-want', 'list-music', 'Want to hear'], ['view-radio', 'radio', 'Radio']] };
 </script>
 <!-- bundle -->

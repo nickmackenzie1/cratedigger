@@ -4,7 +4,7 @@
   const R = t => window.CadenceThemes.register(t);
 
   /* ---------------- Discord (after radekkozak/discordian, MIT: palette and layout ideas only) ---------------- */
-  R({ id: 'discord', name: 'Discord', category: 'Fun', tagline: 'Discord’s dark greys and blurple. Clients become servers, tasks read like messages.',
+  R({ id: 'discord', name: 'Discord', category: 'Fun', tagline: 'Discord’s dark greys and blurple, with your pages as a server rail.',
     font: '"gg sans","Noto Sans","Helvetica Neue",Helvetica,Arial,sans-serif',
     vars: { '--ambient': 'off', '--bg': '#313338', '--panel': '#2b2d31', '--side': '#2b2d31', '--text': '#dbdee1', '--muted': '#949ba4', '--faint': '#6d6f78', '--line': '#3f4147',
       '--hover': 'rgba(78,80,88,.32)', '--accent': '#5865f2', '--on-accent': '#fff', '--accent-soft': 'rgba(88,101,242,.18)', '--danger': '#f23f43', '--danger-soft': 'rgba(242,63,67,.16)',
@@ -136,17 +136,15 @@
   const myName = () => { try { const d = window.CadenceWorkDoc && window.CadenceWorkDoc(); if (d) return (d.settings || {}).myName || 'You'; const r = localStorage.getItem('cadence.v1') || '{}'; return (JSON.parse(r.startsWith('lz1:') && window.LZString ? LZString.decompressFromUTF16(r.slice(4)) : r).settings || {}).myName || 'You'; } catch (e) { return 'You'; } };
   const discordEnhance = ({ api }) => {
     const side = document.getElementById('side'); if (!side || !api) return;
-    const rail = document.createElement('nav'); rail.className = 'dc-rail'; rail.setAttribute('aria-label', 'Clients');
+    const rail = document.createElement('nav'); rail.className = 'dc-rail'; rail.setAttribute('aria-label', 'Pages');
     const E = api.ui.esc;
     let t = 0;
     const draw = () => {
-      const r = (location.hash || '#today').slice(1), open = api.tasks.list(x => !x.done), today = api.util.todayKey();
-      const late = id => open.filter(x => x.clientId === id && x.dueDate && x.dueDate < today && x.owner !== 'client').length;
-      const cl = api.clients.list().sort((a, b) => (a.kind === 'project') - (b.kind === 'project') || a.name.localeCompare(b.name));
-      const homeOn = !r.startsWith('client-') && !r.startsWith('view-') && r !== 'plugins';
-      rail.innerHTML = `<a class="dc-i dc-home ${homeOn ? 'on' : ''}" href="#today" data-tip="Home">${svgHome}</a><i class="dc-sep"></i>` +
-        cl.map(c => { const n = late(c.id); return `<a class="dc-i ${r === 'client-' + c.id ? 'on' : ''} ${c.kind === 'project' ? 'proj' : ''}" href="#client-${E(c.id)}" data-tip="${E(c.name)}">${api.ui.avatar(c, 48)}${n ? `<b class="dc-badge">${n}</b>` : ''}</a>`; }).join('') +
-        `<a class="dc-i dc-add" data-act="add-client" data-tip="Add a client">+</a><a class="dc-i dc-add" data-act="add-project" data-tip="New project"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2"/></svg></a><a class="dc-i dc-add" href="#plugins" data-tip="Explore plugins">${svgCompass}</a><i class="dc-sep"></i><a class="dc-i dc-space" data-act="space" data-s="${api.space() === 'life' ? 'work' : 'life'}" data-tip="Switch to ${api.space() === 'life' ? 'Work' : 'Life'}">${api.space() === 'life' ? 'W' : 'L'}</a>`;
+      // the rail: home, then the app's pages as round icons (the sidebar's own links)
+      const home = (window.CADENCE_APP && window.CADENCE_APP.home) || 'view-radar', r = (location.hash || '#' + home).slice(1);
+      const links = [...document.querySelectorAll('#side-main a[href^="#"]')];
+      rail.innerHTML = `<a class="dc-i dc-home ${r === home ? 'on' : ''}" href="#${E(home)}" data-tip="Home">${svgHome}</a><i class="dc-sep"></i>` +
+        links.map(a => { const ic = a.querySelector('.ic'); return `<a class="dc-i ${a.classList.contains('on') ? 'on' : ''}" href="${E(a.getAttribute('href'))}" data-tip="${E(a.textContent.trim())}">${ic ? ic.innerHTML : ''}</a>`; }).join('');
       const foot = document.getElementById('side-foot');
       if (foot && !foot.querySelector('.dc-user')) { const nm = myName(); foot.insertAdjacentHTML('afterbegin', `<div class="dc-user"><span class="dc-me">${E((nm[0] || 'Y').toUpperCase())}<i></i></span><span class="dc-who"><b>${E(nm.split(' ')[0])}</b><small>Online</small></span></div>`); }
     };
@@ -167,7 +165,7 @@
   const MSN_ST = [['online', 'Online'], ['busy', 'Busy'], ['brb', 'Be Right Back'], ['away', 'Away'], ['offline', 'Appear Offline']];
   function popup(html) {
     let box = document.getElementById('msn-pops'); if (!box) { box = document.createElement('div'); box.id = 'msn-pops'; document.body.appendChild(box); }
-    const el = document.createElement('div'); el.className = 'msn-pop'; el.innerHTML = `<div class="mp-h">THING Messenger<span>×</span></div><div class="mp-b">${html}</div>`;
+    const el = document.createElement('div'); el.className = 'msn-pop'; el.innerHTML = `<div class="mp-h">${window.CadenceAppName} Messenger<span>×</span></div><div class="mp-b">${html}</div>`;
     el.querySelector('span').onclick = () => el.remove(); box.appendChild(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 4200);
   }
   function nudge(silent) {
@@ -180,7 +178,7 @@
     if (!api) return;
     const E = api.ui.esc, head = document.getElementById('side-head'), view = document.getElementById('view');
     const card = document.createElement('div'); card.className = 'msn-me';
-    const bar = document.createElement('div'); bar.className = 'msn-title'; bar.innerHTML = '<span class="msn-buddy"><i></i><i></i></span>THING Messenger<span class="msn-wb"><i>_</i><i>□</i><i>×</i></span>';
+    const bar = document.createElement('div'); bar.className = 'msn-title'; bar.innerHTML = '<span class="msn-buddy"><i></i><i></i></span>' + window.CadenceAppName + ' Messenger<span class="msn-wb"><i>_</i><i>□</i><i>×</i></span>';
     const nowPlaying = () => { const b = document.querySelector('[data-sw=rss] .tx b'), sp = document.querySelector('[data-sw=rss] .tx span:last-child'); return b ? `♫ ${b.textContent}${sp && sp.textContent ? ' - ' + sp.textContent.replace(/^C\$\S+\s*|NEW|VG\S*|NM\S*|G\+?/g, '').trim() : ''}` : ''; };
     const draw = () => {
       const s = msnState(), nm = myName(), lbl = Object.fromEntries(MSN_ST)[s.status];
@@ -201,13 +199,13 @@
     head && head.after(card); view && view.parentNode.insertBefore(bar, view); draw();
     // Windows XP: the contact list is its own window, with a menu bar and an "I want to…" panel
     const side = document.getElementById('side');
-    const sbar = document.createElement('div'); sbar.className = 'msn-title msn-side-title'; sbar.innerHTML = '<span class="msn-buddy"><i></i><i></i></span>THING Messenger<span class="msn-wb"><i>_</i><i>□</i><i>×</i></span>';
+    const sbar = document.createElement('div'); sbar.className = 'msn-title msn-side-title'; sbar.innerHTML = '<span class="msn-buddy"><i></i><i></i></span>' + window.CadenceAppName + ' Messenger<span class="msn-wb"><i>_</i><i>□</i><i>×</i></span>';
     const MENUS = { File: [['Settings', 'settings'], ['Themes', 'theme']], Contacts: [['Add a contact', 'add-client'], ['New project', 'add-project']], Actions: [['Start a meeting', 'meeting'], ['Send a Nudge', '#nudge'], ['Waiting on clients', '#go:waiting']], Tools: [['Plugins', 'open-plugins'], ['Keyboard shortcuts', 'shortcuts']], Help: [['Command palette (⌘K)', '#palette']] };
     const menubar = document.createElement('div'); menubar.className = 'msn-menubar'; menubar.innerHTML = Object.keys(MENUS).map(m => `<button data-m="${m}">${m}</button>`).join('');
     const iwant = document.createElement('div'); iwant.className = 'msn-iwant';
     const iwOpen = () => { try { return localStorage.getItem('cadence.msn.iw') === '1'; } catch (e) { return false; } };
     iwant.classList.toggle('open', iwOpen());
-    iwant.innerHTML = `<button class="iw-h" data-iw="toggle">I want to…<span>▾</span></button><button data-act="add-client"><i class="iw-add"></i>Add a Contact</button><button data-iw="im"><i class="iw-im"></i>Send an Instant Message</button><button data-act="meeting"><i class="iw-mt"></i>Start a Meeting</button><button data-iw="nudge"><i class="iw-nd"></i>Send a Nudge</button>`;
+    iwant.innerHTML = `<button class="iw-h" data-iw="toggle">I want to…<span>▾</span></button><button data-iw="nudge"><i class="iw-nd"></i>Send a Nudge</button>`;
     const run = v => { if (v === '#nudge') return nudge(); if (v === '#palette') return document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true, bubbles: true }));
       if (v.startsWith('#go:')) { location.hash = v.slice(4); return; } const b = document.createElement('button'); b.dataset.act = v; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); };
     menubar.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; document.querySelector('.msn-menu')?.remove();
@@ -217,22 +215,17 @@
       setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0); };
     iwant.onclick = e => { const b = e.target.closest('[data-iw]'); if (!b) return;
       if (b.dataset.iw === 'toggle') { const o = !iwant.classList.contains('open'); iwant.classList.toggle('open', o); try { localStorage.setItem('cadence.msn.iw', o ? '1' : '0'); } catch (x) {} setTimeout(() => window.dispatchEvent(new Event('resize')), 30); return; }
-      if (b.dataset.iw === 'nudge') nudge(); else { const q = document.getElementById('qa'); if (q) q.focus(); else location.hash = 'inbox'; } };
+      if (b.dataset.iw === 'nudge') nudge(); };
     if (side) { side.prepend(menubar); side.prepend(sbar); const foot = document.getElementById('side-foot'); foot && side.insertBefore(iwant, foot); }
     // OG easter eggs
     const keys = e => { if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')) { e.preventDefault(); nudge(); } };
     document.addEventListener('keydown', keys);
-    const seen = new Set();
-    const signIn = () => { const r = location.hash.slice(1); if (!r.startsWith('client-') || seen.has(r)) return; seen.add(r); const c = api.clients.get(r.slice(7)); if (c) popup(`${api.ui.avatar(c, 34)}<span><b>${E(c.name)}</b> has just signed in.</span>`); };
-    addEventListener('hashchange', signIn);
-    const done = () => { if (msnState().status !== 'busy') chime(); };
-    document.addEventListener('cadence:task-complete', done);
     const t = setInterval(() => { const pm = card.querySelector('.msn-pm'); if (pm && !pm.value && document.activeElement !== pm) pm.placeholder = nowPlaying() || '<Type a personal message>'; }, 9000);
-    return () => { document.removeEventListener('keydown', keys); removeEventListener('hashchange', signIn); document.removeEventListener('cadence:task-complete', done); clearInterval(t); card.remove(); bar.remove(); sbar.remove(); menubar.remove(); iwant.remove(); document.getElementById('msn-pops')?.remove(); };
+    return () => { document.removeEventListener('keydown', keys); clearInterval(t); card.remove(); bar.remove(); sbar.remove(); menubar.remove(); iwant.remove(); document.getElementById('msn-pops')?.remove(); };
   };
 
   const MSN_BLUE = '#2f62b8';
-  R({ id: 'msn', name: 'MSN Messenger', category: 'Fun', tagline: 'Messenger 7.5 vibes. Ctrl+G sends a nudge. Clients sign in. Set your status.',
+  R({ id: 'msn', name: 'MSN Messenger', category: 'Fun', tagline: 'Messenger 7.5 vibes. Ctrl+G sends a nudge. Set your status.',
     font: 'Tahoma,"Segoe UI",Verdana,sans-serif',
     vars: { '--ambient': 'off', '--bg': '#ffffff', '--panel': '#ffffff', '--side': '#eef4fc', '--text': '#000000', '--muted': '#4d5a6b', '--faint': '#8a97a8', '--line': '#a5bcd9', '--hover': '#e3edfa',
       '--accent': '#2f62b8', '--on-accent': '#fff', '--accent-soft': '#d7e5f7', '--danger': '#d32f2f', '--danger-soft': '#fbe1e1', '--ok': '#3aa63a', '--client': '#e08a00', '--client-soft': '#fff1d6', '--shadow': '0 2px 6px rgba(47,98,184,.18)' },
@@ -314,26 +307,12 @@
     if (!api) return;
     const main = document.querySelector('.main'); if (!main) return;
     const bar = document.createElement('div'); bar.className = 'lw-status';
-    let dl = null;
-    const draw = () => {
-      const open = api.tasks.list(x => !x.done).length, t = api.util.todayKey(), done = api.tasks.list(x => x.done && x.doneAt && api.util.ymd(new Date(x.doneAt)) === t).length;
-      bar.innerHTML = `<span class="lw-conn"><i></i><i></i><i></i><i></i><i></i></span><b>Turbo-Charged Connection</b><span class="lw-sep"></span>Sharing ${open.toLocaleString()} task${open === 1 ? '' : 's'}<span class="lw-sep"></span>Completed today: ${done}` +
-        (dl ? `<span class="lw-dl"><span class="lw-name">${api.ui.esc(dl.name)}</span><span class="lw-prog"><i style="width:${dl.p}%"></i></span><span>${dl.p >= 100 ? 'Download complete' : dl.p + '%'}</span></span>` : '');
-    };
-    main.appendChild(bar); draw();
-    const iv = setInterval(draw, 15000);
-    const fake = e => { const t = e.detail || {}; const name = (t.title || 'task').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.mp3'; dl = { name, p: 0 };
-      const step = () => { if (!dl) return; dl.p = Math.min(100, dl.p + Math.ceil(Math.random() * 18)); draw(); if (dl.p < 100) setTimeout(step, 180 + Math.random() * 260); else setTimeout(() => { dl = null; draw(); }, 2600); }; step(); };
-    document.addEventListener('cadence:task-complete', fake);
-    const LW_PH = 'Search for tasks… or add one: “Send SOW @acme fri”';
-    const ph = () => { const q = document.getElementById('qa'); if (q && q.placeholder !== LW_PH) { q.dataset.lwWas = q.placeholder; q.placeholder = LW_PH; } };
-    const mo = new MutationObserver(ph); const v = document.getElementById('view'); v && mo.observe(v, { childList: true }); ph();
-    return () => { clearInterval(iv); document.removeEventListener('cadence:task-complete', fake); mo.disconnect(); bar.remove();
-      // leaving LimeWire: quick add gets its own words back (they stayed on every theme after it)
-      const q = document.getElementById('qa'); if (q && q.placeholder === LW_PH) q.placeholder = q.dataset.lwWas || 'Send SOW @acme 3pm'; };
+    bar.innerHTML = `<span class="lw-conn"><i></i><i></i><i></i><i></i><i></i></span><b>Turbo-Charged Connection</b>`;
+    main.appendChild(bar);
+    return () => bar.remove();
   };
   const LIME = '#4fa312';
-  R({ id: 'limewire', name: 'LimeWire', category: 'Fun', tagline: 'Peer-to-peer task sharing, circa 2005. Turbo-Charged.',
+  R({ id: 'limewire', name: 'LimeWire', category: 'Fun', tagline: 'Peer-to-peer music sharing, circa 2005. Turbo-Charged.',
     font: 'Tahoma,Verdana,"Segoe UI",sans-serif',
     vars: { '--ambient': 'off', '--bg': '#eef0ea', '--panel': '#ffffff', '--side': '#e3e6de', '--text': '#1d1f1a', '--muted': '#555a50', '--faint': '#8b9084', '--line': '#a8ad9f', '--hover': '#d9efc4',
       '--accent': LIME, '--on-accent': '#fff', '--accent-soft': '#dff2cc', '--danger': '#c62f1c', '--danger-soft': '#f8dcd6', '--ok': '#3d8f0e', '--client': '#c27a00', '--client-soft': '#fbecc9', '--shadow': 'none' },

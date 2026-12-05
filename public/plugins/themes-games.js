@@ -5,39 +5,18 @@
 (() => {
   const R = t => window.CadenceThemes.register(t);
   const F = 'vendor/themes/fonts/', font = (family, file, weight = 400) => ({ family, src: F + file, weight });
-  const today = api => api.util.ymd(new Date());
-  const doneToday = api => api.tasks.list(x => x.done && x.doneAt && api.util.ymd(new Date(x.doneAt)) === today(api)).length;
-  const dueToday = api => api.tasks.list(x => !x.done && x.dueDate && x.dueDate <= today(api)).length;
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   /* ---------------- Breath of the Wild: the slate menu. Dusk over green hills, dark glass panels with thin cream
      frames, a bright corner-bracket cursor on the task you point at, ancient-blue accents, a stamina wheel that fills
      as you finish today's tasks, an item-get card for each one, and drifting spirit lights. ---------------- */
   const corners = c => [0, 1].flatMap(x => [0, 1].map(y => `linear-gradient(${c},${c}) ${x ? 'right' : 'left'} ${y ? 'bottom' : 'top'}/12px 2px no-repeat,linear-gradient(${c},${c}) ${x ? 'right' : 'left'} ${y ? 'bottom' : 'top'}/2px 12px no-repeat`)).join(',');
-  const GEM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z" fill="#5fd3ee"/><path d="M6 3l3 6h6l3-6M2 9h20M9 9l3 12 3-12" fill="none" stroke="#e9fbff" stroke-width="1" opacity=".75"/></svg>';
-  const botwEnhance = ({ api }) => {
-    if (!api) return;
-    const wheel = document.createElement('div'); wheel.className = 'bw-wheel';
-    const draw = () => { const d = doneToday(api), all = Math.max(1, Math.min(12, d + dueToday(api))), f = Math.min(1, d / all);
-      wheel.style.setProperty('--f', f); wheel.title = `${d} of ${all} done today`; wheel.classList.toggle('full', d > 0 && f >= 1); };
-    document.body.appendChild(wheel); draw();
-    const on = e => {
-      setTimeout(draw, 60);
-      const t = (e && e.detail) || {}; const card = document.createElement('div'); card.className = 'bw-get';
-      card.innerHTML = `${GEM}<div><small>Done</small><b></b></div>`; card.querySelector('b').textContent = t.title || 'Task';
-      document.body.appendChild(card); setTimeout(() => card.classList.add('out'), 2600); setTimeout(() => card.remove(), 3200);
-    };
-    document.addEventListener('cadence:task-complete', on);
-    const tick = setInterval(draw, 60000);
-    return () => { document.removeEventListener('cadence:task-complete', on); clearInterval(tick); wheel.remove(); document.querySelectorAll('.bw-get').forEach(x => x.remove()); };
-  };
-  R({ id: 'botw', name: 'Breath of the Wild', category: 'Games', tagline: 'The slate menu: dark glass over dusk hills, cream frames, a glowing cursor, a stamina wheel for today. Add Hylia Serif to the NAS fonts folder for the lettering.',
+  R({ id: 'botw', name: 'Breath of the Wild', category: 'Games', tagline: 'The slate menu: dark glass over dusk hills, cream frames, a glowing cursor. Add Hylia Serif to the NAS fonts folder for the lettering.',
     fonts: [font('Cinzel', 'cinzel-latin-500-normal.woff2', 500), font('Cinzel', 'cinzel-latin-700-normal.woff2', 700), font('Public Sans', 'public-sans-latin-400-normal.woff2', 400), font('Public Sans', 'public-sans-latin-700-normal.woff2', 700), { family: 'Hylia Serif', src: 'api/fonts/hylia-serif', mine: true }],
     font: '"Public Sans",system-ui,sans-serif',
     vars: { '--ambient': 'off', '--bg': '#101a17', '--panel': 'rgba(8,11,11,.74)', '--side': 'rgba(5,8,8,.82)', '--text': '#f1ead6', '--muted': '#bdb59e', '--faint': '#8a846f', '--line': 'rgba(241,234,214,.2)', '--hover': 'rgba(241,234,214,.07)',
       '--accent': '#5fd3ee', '--on-accent': '#04161b', '--accent-soft': 'rgba(95,211,238,.16)', '--client': '#e8c66a', '--client-soft': 'rgba(232,198,106,.16)', '--ok': '#8fd16a', '--danger': '#e8775f', '--danger-soft': 'rgba(232,119,95,.16)', '--r': '3px', '--shadow': '0 0 0 1px rgba(241,234,214,.16),0 10px 30px rgba(0,0,0,.35)' },
     preview: { bg: '#2c4a52', panel: '#0b0f0f', side: '#060909', text: '#f1ead6', accent: '#5fd3ee', line: '#5b594c', r: '3px' },
-    enhance: botwEnhance,
     css: `:skin body{background:
         radial-gradient(1400px 260px at 30% 78%,#1e3a26 0 60%,transparent 61%),radial-gradient(1100px 240px at 85% 84%,#173020 0 62%,transparent 63%),
         radial-gradient(900px 200px at 55% 70%,rgba(64,96,84,.55) 0 55%,transparent 70%),radial-gradient(500px 160px at 72% 62%,rgba(150,160,150,.18),transparent 70%),
