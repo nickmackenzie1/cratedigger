@@ -347,3 +347,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   plugins/corrections.js, #view-corrections (linked from AI use). Radio names: what the station sent, the rules' split,
   what the AI made of it, plays changed; Undo (back to the rules' split, kind 'undone', never asked again), Fix (your
   own artist and song, by 'you'), Ask again. Song matches: Undo (no match) or Ask again. Filters and search.
+- Not music, by rule (user, 2026-12-05: Radar's Canada list showed "Met Radio 1280 AM", "Airtime", "RCHKR
+  CZWARTEK.2026"): radio.js notMusic(): the station's own name/call letters/frequency as the artist, the playout
+  software's idle text (Airtime, LibreTime…), an all-capitals code with a year. New plays drop the artist straight away;
+  the radio-names job went back over every saved play once (rulesV 2), with or without an AI. Kept as by 'rules' in
+  radio_names, so they show (and can be undone) on AI corrections; an undone or fixed text isn't touched again.

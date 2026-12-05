@@ -15,10 +15,10 @@
       const S = { tab: 'names', kind: 'all', q: '', d: null, busy: false, edit: null };
       const KINDS = { names: [['all', 'All'], ['changed', 'Changed'], ['notsong', 'Not a song'], ['kept', 'Left as it was'], ['undone', 'Undone'], ['yours', 'Fixed by you'], ['waiting', 'Waiting']],
         matches: [['all', 'All'], ['matched', 'Matched'], ['none', 'No match'], ['undone', 'Undone']] };
-      const NOT = { show: 'a show', station: "the station's name", ad: 'an ad', other: 'not a song' };
+      const NOT = { show: 'a show', station: "the station's name or its software", ad: 'an ad', other: 'a show or ad label' };
       const SCOPE = { hot100: 'Hot 100', bb200: 'Billboard 200', pf: 'Pitchfork' };
       const when = t => t ? new Date(t * 1000).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-      const who = b => b === 'you' ? 'you' : String(b || '').replace(/^Ollama \((.*)\)$/, 'Ollama $1');
+      const who = b => b === 'you' ? 'you' : b === 'rules' ? 'the rules' : String(b || '').replace(/^Ollama \((.*)\)$/, 'Ollama $1');
       const load = async more => {
         S.busy = true;
         const last = more && S.d && S.d.rows.length ? S.d.rows[S.d.rows.length - 1].at : null;
@@ -37,7 +37,7 @@
         const rule = r.rule && r.rule.artist ? `${E(r.rule.artist)} <span class="cx-s">${E(r.rule.song)}</span>` : `<span class="cx-s">${E(r.rule ? r.rule.song : r.raw)}</span> <span class="muted">(no artist)</span>`;
         return `<li class="cx-r">
           <div class="cx-raw" title="What the station sent">${E(r.raw)}</div>
-          <div class="cx-cmp"><div><span class="cx-lb">Rules</span>${rule}</div><div>${ic('arrow-right')}</div><div><span class="cx-lb">${r.by === 'you' ? 'You' : 'AI'}</span>${became}</div></div>
+          <div class="cx-cmp"><div><span class="cx-lb">Rules</span>${rule}</div><div>${ic('arrow-right')}</div><div><span class="cx-lb">${r.by === 'you' ? 'You' : r.by === 'rules' ? 'Rules: not music' : 'AI'}</span>${became}</div></div>
           <div class="cx-meta muted">${r.plays.toLocaleString()} play${r.plays === 1 ? '' : 's'}${r.stations.length ? ' · ' + E(r.stations.join(', ')) : ''}${r.by ? ' · ' + E(who(r.by)) : ''}${r.at ? ' · ' + E(when(r.at)) : ''}</div>
           ${S.edit === i ? `<form class="cx-fix" data-i="${i}"><input class="inp" name="a" value="${E(r.artist || (r.rule && r.rule.artist) || '')}" placeholder="Artist" required><input class="inp" name="s" value="${E(r.song || (r.rule && r.rule.song) || '')}" placeholder="Song" required><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-cx="cancel">Cancel</button></form>`
           : `<div class="cx-b">${r.kind !== 'undone' && r.kind !== 'kept' && r.kind != null ? `<button class="btn sm" data-cx="undo" data-i="${i}">${ic('undo-2')} Undo</button>` : ''}<button class="btn sm ghost" data-cx="fix" data-i="${i}">${ic('pencil')} Fix</button>${r.kind != null ? `<button class="btn sm ghost" data-cx="again" data-i="${i}">${ic('refresh-cw')} Ask again</button>` : ''}</div>`}

@@ -26,6 +26,12 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     const radio = req('../server/services/radio.js');
     expect(radio.doubtful('Alvvays - Archie, Marry Me', 'Alvvays')).toBe(false);
     expect(radio.doubtful('Low Light by Glass Lantern', null)).toBe(true);
+    // not music at all, by rule (no AI): the station's name or frequency, the playout software, a show code with a year
+    expect(radio.notMusic('Met Radio 1280 AM - Weekend', 'Met Radio 1280 AM', 'cjru')).toBe('station');
+    expect(radio.notMusic('Airtime', null, 'cjru')).toBe('station');
+    expect(radio.notMusic('RCHKR CZWARTEK.2026 - 7', 'RCHKR CZWARTEK.2026', 'chry')).toBe('other');
+    expect(radio.notMusic('VIBE 105 - Station ID', 'VIBE 105', 'chry')).toBe('station');
+    for (const [a, st] of [['Radiohead', 'cjai'], ['The Radio Dept.', 'cjai'], ['CG Tears', 'cjru'], ['Cor de Lux', 'cjru'], ['IDLES', 'cfrc'], ['M83', 'ckut'], ['Blink-182', 'ciut']]) expect(radio.notMusic(a + ' - x', a, st)).toBe(null);
     const { DatabaseSync } = await import('node:sqlite');
     radio.history('cfrc');   // makes the tables
     const d = new DatabaseSync(join(dir, 'cadence.db'));
@@ -37,8 +43,8 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     add.run('cfrc', 5, 'Low Light by Glass Lantern', null, 'Low Light by Glass Lantern');   // the same text again: asked once
     add.run('cfrc', 6, 'Someone / Hello', null, 'Someone / Hello');
     const r = await radio.namesStep();
-    expect(r.note).toContain('4 names sorted');
-    expect(asked.length).toBe(4);   // Alvvays was fine by the rules; the repeated text once
+    expect(r.note).toContain('3 names sorted');   // CFRC's own name: the rules, no question
+    expect(asked.length).toBe(3);   // Alvvays was fine by the rules; the repeated text once; CFRC's name by rule
     // the queue on Background work: how far along the names are
     expect(req('../server/lib/scheduler.js').list().find(j => j.name === 'radio-names').progress).toMatchObject({ done: 4, total: 4, unit: 'names' });
     const rows = d.prepare('SELECT at, artist, song FROM radio_plays ORDER BY at').all().map(x => [x.artist, x.song]);
