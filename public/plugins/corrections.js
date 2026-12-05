@@ -38,7 +38,7 @@
         return `<li class="cx-r">
           <div class="cx-raw" title="What the station sent">${E(r.raw)}</div>
           <div class="cx-cmp"><div><span class="cx-lb">Rules</span>${rule}</div><div>${ic('arrow-right')}</div><div><span class="cx-lb">${r.by === 'you' ? 'You' : r.by === 'rules' ? 'Rules: not music' : 'AI'}</span>${became}</div></div>
-          <div class="cx-meta muted">${r.plays.toLocaleString()} play${r.plays === 1 ? '' : 's'}${r.stations.length ? ' · ' + E(r.stations.join(', ')) : ''}${r.by ? ' · ' + E(who(r.by)) : ''}${r.at ? ' · ' + E(when(r.at)) : ''}</div>
+          <div class="cx-meta muted">${r.plays.toLocaleString()} play${r.plays === 1 ? '' : 's'}${r.stations.length ? ' · ' + E(r.stations.join(', ')) : ''}${r.by ? ' · ' + E(who(r.by)) : ''}${r.at ? ' · ' + E(when(r.at)) : ''}${r.note ? `<br>${E(r.note)}` : ''}</div>
           ${S.edit === i ? `<form class="cx-fix" data-i="${i}"><input class="inp" name="a" value="${E(r.artist || (r.rule && r.rule.artist) || '')}" placeholder="Artist" required><input class="inp" name="s" value="${E(r.song || (r.rule && r.rule.song) || '')}" placeholder="Song" required><button class="btn sm">Save</button><button type="button" class="btn sm ghost" data-cx="cancel">Cancel</button></form>`
           : `<div class="cx-b">${r.kind !== 'undone' && r.kind !== 'kept' && r.kind != null ? `<button class="btn sm" data-cx="undo" data-i="${i}">${ic('undo-2')} Undo</button>` : ''}<button class="btn sm ghost" data-cx="fix" data-i="${i}">${ic('pencil')} Fix</button>${r.kind != null ? `<button class="btn sm ghost" data-cx="again" data-i="${i}">${ic('refresh-cw')} Ask again</button>` : ''}</div>`}
         </li>`;

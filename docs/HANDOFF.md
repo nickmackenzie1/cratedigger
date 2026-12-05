@@ -352,3 +352,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   software's idle text (Airtime, LibreTime…), an all-capitals code with a year. New plays drop the artist straight away;
   the radio-names job went back over every saved play once (rulesV 2), with or without an AI. Kept as by 'rules' in
   radio_names, so they show (and can be undone) on AI corrections; an undone or fixed text isn't touched again.
+- Real-artist check before "not music" (user, 2026-12-05: "afraid of obscure stuff getting missed… there could be a
+  Mark By artist or something"): lib/known-artist.js looks for the name in KEXP's history, the station histories, then
+  MusicBrainz and Deezer (answers kept in matches.db). The rules' not-music calls are now only hints (radio_names.hint)
+  until checked; the AI's show/station/ad calls get the same check. Found anywhere: the play stays (kind 'kept', with
+  the reason in radio_names.note, shown on AI corrections). The 0.13.13 rule calls were put back and checked again.

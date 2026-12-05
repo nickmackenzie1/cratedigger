@@ -11,6 +11,9 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
   const dir = mkdtempSync(join(tmpdir(), 'cadence-names-')), env = { ...process.env };
   let asked = [];
   const srv = createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => {
+    // MusicBrainz and Deezer (fakes): only "CHRY Babies" is a real artist
+    if (req.url.startsWith('/ws/2/artist')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ artists: [] })); }
+    if (req.url.startsWith('/search/artist')) { const q = new URL(req.url, 'http://x').searchParams.get('q'); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: q === 'CHRY Babies' ? [{ name: 'CHRY Babies' }] : [] })); }
     const lines = JSON.parse(b).messages[0].content.split('\n').filter(l => /^\d+\. /.test(l)); asked.push(...lines);
     const ans = lines.map(l => { const [i, ...t] = l.split('. '), x = t.join('. ');
       if (x.startsWith('CFRC')) return { i: +i, kind: 'show' };
@@ -20,7 +23,7 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: { content: JSON.stringify(ans) } })); }); });
   await new Promise(r => srv.listen(0, r));
   try {
-    Object.assign(process.env, { DATA_DIR: dir, RADIO_HISTORY: '0', OLLAMA_URL: `http://127.0.0.1:${srv.address().port}` }); delete process.env.ANTHROPIC_API_KEY;
+    Object.assign(process.env, { DATA_DIR: dir, RADIO_HISTORY: '0', OLLAMA_URL: `http://127.0.0.1:${srv.address().port}`, RADAR_MB_API: `http://127.0.0.1:${srv.address().port}`, DEEZER_API: `http://127.0.0.1:${srv.address().port}` }); delete process.env.ANTHROPIC_API_KEY;
     const req = createRequire(import.meta.url);
     for (const k of Object.keys(req.cache)) if (/[\\/]server[\\/]/.test(k)) delete req.cache[k];   // another test in this worker may have loaded them with its own data folder
     const radio = req('../server/services/radio.js');
@@ -42,17 +45,22 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     add.run('cfrc', 4, 'WEIRD NIGHTMARE / Searching For (live in studio)', null, 'WEIRD NIGHTMARE / Searching For (live in studio)');
     add.run('cfrc', 5, 'Low Light by Glass Lantern', null, 'Low Light by Glass Lantern');   // the same text again: asked once
     add.run('cfrc', 6, 'Someone / Hello', null, 'Someone / Hello');
+    add.run('chry', 7, 'CHRY Babies', 'Ocean', 'CHRY Babies - Ocean');   // the station's call letters, but a real band
+    add.run('chry', 8, 'VIBE 105', 'Station ID', 'VIBE 105 - Station ID');
     const r = await radio.namesStep();
-    expect(r.note).toContain('3 names sorted');   // CFRC's own name: the rules, no question
+    expect(r.note).toContain('6 names sorted');   // 3 by the AI; CFRC's and VIBE 105's own names and CHRY Babies by the rules
     expect(asked.length).toBe(3);   // Alvvays was fine by the rules; the repeated text once; CFRC's name by rule
     // the queue on Background work: how far along the names are
-    expect(req('../server/lib/scheduler.js').list().find(j => j.name === 'radio-names').progress).toMatchObject({ done: 4, total: 4, unit: 'names' });
+    expect(req('../server/lib/scheduler.js').list().find(j => j.name === 'radio-names').progress).toMatchObject({ done: 6, total: 6, unit: 'names' });
     const rows = d.prepare('SELECT at, artist, song FROM radio_plays ORDER BY at').all().map(x => [x.artist, x.song]);
     expect(rows).toEqual([['Alvvays', 'Archie, Marry Me'], ['Glass Lantern', 'Low Light'], [null, 'CFRC 101.9fm - Frisson Radio'],
-      ['Weird Nightmare', 'Searching For'], ['Glass Lantern', 'Low Light'], ['Someone / Hello', null]]);   // "Made Up Band" isn't in the text: left alone
+      ['Weird Nightmare', 'Searching For'], ['Glass Lantern', 'Low Light'], ['Someone / Hello', null],
+      ['CHRY Babies', 'Ocean'], [null, 'VIBE 105 - Station ID']]);   // CHRY Babies: the call letters, but Deezer knows them, so they stay   // "Made Up Band" isn't in the text: left alone
     // AI corrections: listed with what the rules made of each, undone, fixed by hand, asked again
     let n = radio.names();
-    expect(n.counts).toMatchObject({ changed: 2, notsong: 1, kept: 1, undone: 0 });
+    expect(n.counts).toMatchObject({ changed: 2, notsong: 2, kept: 2, undone: 0 });
+    expect(n.rows.find(r => r.raw.startsWith('CHRY')).note).toBe('kept: CHRY Babies is an artist (Deezer)');
+    expect(n.rows.find(r => r.raw.startsWith('VIBE')).note).toMatch(/^VIBE 105: not found as an artist/);
     const wn = n.rows.find(r => r.raw.startsWith('WEIRD'));
     expect(wn).toMatchObject({ kind: 'song', artist: 'Weird Nightmare', song: 'Searching For', plays: 1, stations: ['cfrc'], rule: { artist: null } });
     radio.undoName('Low Light by Glass Lantern');

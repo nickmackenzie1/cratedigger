@@ -240,6 +240,7 @@ function hist() {
     CREATE TABLE IF NOT EXISTS radio_names_meta (k TEXT PRIMARY KEY, v);
     CREATE INDEX IF NOT EXISTS radio_plays_raw ON radio_plays(raw);
     CREATE INDEX IF NOT EXISTS radio_names_at ON radio_names(at);`);
+  for (const c of ['hint TEXT', 'note TEXT']) { try { hdb.exec('ALTER TABLE radio_names ADD COLUMN ' + c); } catch { /* already there */ } }
   return hdb;
 }
 function remember(station, n) {
@@ -248,7 +249,7 @@ function remember(station, n) {
     n = named(n);
     const dec = (() => { try { return hist().prepare('SELECT kind FROM radio_names WHERE raw = ?').get(n.raw); } catch { return null; } })();
     const nm = n.artist && !(dec && dec.kind) && notMusic(n.raw, n.artist, station);   // a text you undid or fixed stays as you left it
-    if (nm) { n = { ...n, artist: null, song: n.raw }; try { hist().prepare("INSERT OR IGNORE INTO radio_names (raw, kind, by, at) VALUES (?, ?, 'rules', ?)").run(n.raw, nm, Math.round(Date.now() / 1000)); } catch {} }
+    if (nm) { try { hist().prepare('INSERT OR IGNORE INTO radio_names (raw, hint) VALUES (?, ?)').run(n.raw, nm); } catch {} }   // checked first: is it a real artist? (namesStep)
     const d = hist(), last = d.prepare('SELECT raw FROM radio_plays WHERE station = ? ORDER BY at DESC, id DESC LIMIT 1').get(station);
     if (!last || last.raw !== n.raw) d.prepare('INSERT INTO radio_plays (station, at, artist, song, raw) VALUES (?, ?, ?, ?, ?)').run(station, Math.round(Date.now() / 1000), n.artist, n.song, n.raw);
   } catch (e) { console.warn('radio history', e.message); }
@@ -298,56 +299,82 @@ const NAMES_PROMPT = 'Each numbered line is the now-playing text a radio station
   + 'performer and the title as written, leaving out extras like "(live in studio)", "now playing" or the show\'s name. '
   + 'Reply with JSON only: [{"i":0,"kind":"song","artist":"…","song":"…"}]\n\n';
 async function namesStep() {
-  const ai = await import('./radar/lib/ai.mjs');
+  const ai = await import('./radar/lib/ai.mjs'), { knownArtist } = require('../lib/known-artist');
   const d = hist(), meta = (k, v) => v === undefined ? ((d.prepare('SELECT v FROM radio_names_meta WHERE k = ?').get(k) || {}).v ?? null) : d.prepare('INSERT OR REPLACE INTO radio_names_meta (k, v) VALUES (?, ?)').run(k, v);
-  // 1. queue the texts the rules aren't sure about (a few thousand plays at a time)
-  if ((+meta('rulesV') || 0) < 2) { meta('cursor', 0); meta('rulesV', 2); }   // new rules (2026-12-05): look through every play again
+  const rule = raw => splitTitle(raw), restore = d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?'), clear = d.prepare('UPDATE radio_plays SET artist = NULL, song = raw WHERE raw = ?');
+  // 0. (once) the rules' first calls, made before the real-artist check, are checked again: plays back as they were
+  if ((+meta('rulesV') || 0) < 3) {
+    d.exec('BEGIN'); try {
+      for (const r of d.prepare("SELECT raw, kind FROM radio_names WHERE by = 'rules' AND note IS NULL AND kind IS NOT NULL").all()) {
+        d.prepare('UPDATE radio_names SET hint = ?, kind = NULL, by = NULL, at = NULL WHERE raw = ?').run(r.kind, r.raw);
+        const x = rule(r.raw); restore.run(x.artist, x.song, r.raw);
+      }
+      meta('cursor', 0); meta('rulesV', 3); d.exec('COMMIT');
+    } catch (e) { d.exec('ROLLBACK'); throw e; }
+  }
+  // 1. queue the texts the rules aren't sure about, and the ones they think aren't music (a few thousand plays at a time)
   const cur = +meta('cursor') || 0, rows = d.prepare('SELECT id, raw, artist, station FROM radio_plays WHERE id > ? ORDER BY id LIMIT 5000').all(cur);
   const sched = require('../lib/scheduler'), prog = what => { const c = d.prepare('SELECT COUNT(*) AS total, SUM(kind IS NOT NULL) AS done FROM radio_names').get(); sched.progress('radio-names', { done: c.done || 0, total: c.total || 0, unit: 'names', what }); };
   if (rows.length) { const max = (d.prepare('SELECT MAX(id) AS m FROM radio_plays').get() || {}).m || 0; prog(`looking through plays (up to #${rows[rows.length - 1].id.toLocaleString('en')} of ${max.toLocaleString('en')})`); }
   if (rows.length) {
     const q = d.prepare('INSERT OR IGNORE INTO radio_names (raw) VALUES (?)');
-    const byRules = d.prepare("INSERT INTO radio_names (raw, kind, by, at) VALUES (?, ?, 'rules', ?) ON CONFLICT (raw) DO UPDATE SET kind = excluded.kind, by = 'rules', at = excluded.at WHERE radio_names.kind IS NULL");
-    const clear = d.prepare('UPDATE radio_plays SET artist = NULL, song = raw WHERE raw = ?'), seen = new Set(), now = Math.round(Date.now() / 1000);
+    const hint = d.prepare('INSERT INTO radio_names (raw, hint) VALUES (?, ?) ON CONFLICT (raw) DO UPDATE SET hint = excluded.hint WHERE radio_names.kind IS NULL');
     d.exec('BEGIN'); try {
       for (const r of rows) {
         if (!r.raw) continue;
         const nm = r.artist && notMusic(r.raw, r.artist, r.station);
-        if (nm) { if (!seen.has(r.raw)) { seen.add(r.raw); if (byRules.run(r.raw, nm, now).changes) clear.run(r.raw); } continue; }
-        if (doubtful(r.raw, r.artist)) q.run(r.raw);
+        if (nm) hint.run(r.raw, nm); else if (doubtful(r.raw, r.artist)) q.run(r.raw);
       }
       meta('cursor', rows[rows.length - 1].id); d.exec('COMMIT');
     } catch (e) { d.exec('ROLLBACK'); throw e; }
   }
-  if (!ai.hasAI()) { prog('the rules did their part; the rest waits for Ollama or Claude'); return rows.length === 5000 ? { again: 60e3 } : { again: 3600e3 }; }
-  // 2. ask about some of the queue
-  const per = ai.usesOllama() ? 20 : 40, todo = d.prepare('SELECT raw FROM radio_names WHERE kind IS NULL LIMIT ?').all(per * 3).map(r => r.raw);
+  // 2. what the rules think isn't music: only if the name isn't an artist anywhere (KEXP, the station histories,
+  // MusicBrainz, Deezer). An artist found anywhere stays a play (user, 2026-12-05: "afraid of obscure stuff getting missed")
+  let ruled = 0;
+  for (const r of d.prepare('SELECT raw, hint FROM radio_names WHERE kind IS NULL AND hint IS NOT NULL LIMIT 40').all()) {
+    const x = rule(r.raw), name = x.artist || r.raw, k = await knownArtist(name), now = Math.round(Date.now() / 1000);
+    if (k.known) { d.prepare("UPDATE radio_names SET kind = 'kept', by = 'rules', at = ?, note = ? WHERE raw = ?").run(now, `kept: ${name} is an artist (${k.where})`, r.raw); restore.run(x.artist, x.song, r.raw); }
+    else { d.prepare("UPDATE radio_names SET kind = ?, by = 'rules', at = ?, note = ? WHERE raw = ?").run(r.hint, now, `${name}: not found as an artist on KEXP, the station histories, MusicBrainz or Deezer`, r.raw); clear.run(r.raw); }
+    ruled++;
+  }
+  if (ruled) prog(`checked ${ruled} the rules flagged as not music`);
+  if (!ai.hasAI()) { const more = rows.length === 5000 || d.prepare('SELECT 1 FROM radio_names WHERE kind IS NULL AND hint IS NOT NULL').get(); prog('the rules did their part; the rest waits for Ollama or Claude'); return more ? { again: 60e3 } : { again: 3600e3 }; }
+  // 3. ask the AI about some of the queue
+  const per = ai.usesOllama() ? 20 : 40, todo = d.prepare('SELECT raw FROM radio_names WHERE kind IS NULL AND hint IS NULL LIMIT ?').all(per * 3).map(r => r.raw);
   let done = 0;
   for (let i = 0; i < todo.length; i += per) {
     const batch = todo.slice(i, i + per);
     let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join("\n"), 3000, "radio-names")); } catch (e) { if (!done) throw e; break; }
-    const logId = ai.last.id, keptL = [];
-    const by = ai.aiName(), now = Math.round(Date.now() / 1000), up = d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ? WHERE raw = ?');
-    const plays = d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?');
+    const logId = ai.last.id, keptL = [], by = ai.aiName(), now = Math.round(Date.now() / 1000);
+    // decide first (the real-artist check is a lookup), then write it all at once
+    const dec = [];
+    for (const [k, raw] of batch.entries()) {
+      const a = (Array.isArray(out) ? out : []).find(x => x && +x.i === k);
+      const kind = a && ['song', 'show', 'station', 'ad', 'other'].includes(a.kind) ? a.kind : 'kept';
+      const inText = x => x && squash(raw).includes(squash(x));
+      if (kind === 'song' && inText(a.artist) && inText(a.song)) dec.push({ raw, kind: 'song', artist: String(a.artist).trim(), song: String(a.song).trim(), line: `${raw}  →  ${String(a.artist).trim()} / ${String(a.song).trim()}` });
+      else if (kind !== 'song' && kind !== 'kept') {
+        const x = rule(raw), kn = x.artist ? await knownArtist(x.artist) : { known: false };
+        if (kn.known) dec.push({ raw, kind: 'kept', note: `kept: the AI said ${kind}, but ${x.artist} is an artist (${kn.where})`, line: `${raw}  →  kept (${x.artist} is an artist on ${kn.where})` });
+        else dec.push({ raw, kind, line: `${raw}  →  not a song (${kind})` });
+      } else dec.push({ raw, kind: 'kept', line: `${raw}  →  left as it was${a ? ' (the answer used words not in the text)' : ' (no answer for it)'}` });   // an answer with words that aren't in the text: the rules' split stays
+    }
+    const up = d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ?, note = ? WHERE raw = ?');
     d.exec('BEGIN');
     try {
-      for (const [k, raw] of batch.entries()) {
-        const a = (Array.isArray(out) ? out : []).find(x => x && +x.i === k);
-        const kind = a && ['song', 'show', 'station', 'ad', 'other'].includes(a.kind) ? a.kind : 'kept';
-        const inText = x => x && squash(raw).includes(squash(x));
-        if (kind === 'song' && inText(a.artist) && inText(a.song)) { up.run('song', String(a.artist).trim(), String(a.song).trim(), by, now, raw); plays.run(String(a.artist).trim(), String(a.song).trim(), raw); keptL.push(`${raw}  →  ${String(a.artist).trim()} / ${String(a.song).trim()}`); }
-        else if (kind !== 'song' && kind !== 'kept') { up.run(kind, null, null, by, now, raw); plays.run(null, raw, raw); keptL.push(`${raw}  →  not a song (${kind})`); }
-        else { up.run('kept', null, null, by, now, raw); keptL.push(`${raw}  →  left as it was${a ? ' (the answer used words not in the text)' : ' (no answer for it)'}`); }   // an answer with words that aren't in the text: the rules' split stays
-        done++;
+      for (const x of dec) {
+        up.run(x.kind, x.artist || null, x.song || null, by, now, x.note || null, x.raw);
+        if (x.kind === 'song') restore.run(x.artist, x.song, x.raw); else if (x.kind !== 'kept') clear.run(x.raw);
+        keptL.push(x.line); done++;
       }
       d.exec('COMMIT');
     } catch (e) { d.exec('ROLLBACK'); throw e; }
     ai.kept(logId, keptL.join('\n'));
     prog(`sorted ${batch.length} names, e.g. "${String(batch[0]).slice(0, 50)}"`);
   }
-  if (!todo.length) prog('nothing waiting');
+  if (!todo.length && !ruled) prog('nothing waiting');
   const left = d.prepare('SELECT COUNT(*) AS n FROM radio_names WHERE kind IS NULL').get().n;
-  return left || rows.length === 5000 ? { again: 60e3, note: `${done} names sorted, ${left} to go` } : { note: done ? `${done} names sorted` : 'nothing new to sort' };
+  return left || rows.length === 5000 ? { again: 60e3, note: `${done + ruled} names sorted, ${left} to go` } : { note: done + ruled ? `${done + ruled} names sorted` : 'nothing new to sort' };
 }
 /* AI corrections (user, 2026-12-05: "a screen where you look at the corrections to monitor and roll back if needed"):
    every text the AI sorted, what the rules made of it, what it became, how many plays that changed. Undo puts the plays
@@ -358,7 +385,7 @@ function names({ kind = 'all', q = '', limit = 50, before = null } = {}) {
   const d = hist(), w = [kind === 'all' ? 'kind IS NOT NULL' : NAME_KINDS[kind] || 'kind IS NOT NULL'], a = [];
   if (q) { w.push('(raw LIKE ? OR artist LIKE ? OR song LIKE ?)'); const l = '%' + String(q).slice(0, 80) + '%'; a.push(l, l, l); }
   if (before) { w.push('COALESCE(at, 0) < ?'); a.push(+before); }
-  const rows = d.prepare(`SELECT raw, kind, artist, song, by, at FROM radio_names WHERE ${w.join(' AND ')} ORDER BY COALESCE(at, 0) DESC, raw LIMIT ?`).all(...a, Math.min(200, +limit || 50));
+  const rows = d.prepare(`SELECT raw, kind, artist, song, by, at, note, hint FROM radio_names WHERE ${w.join(' AND ')} ORDER BY COALESCE(at, 0) DESC, raw LIMIT ?`).all(...a, Math.min(200, +limit || 50));
   const plays = d.prepare('SELECT COUNT(*) AS n, GROUP_CONCAT(DISTINCT station) AS st FROM radio_plays WHERE raw = ?');
   const counts = Object.fromEntries(Object.entries(NAME_KINDS).map(([k, c]) => [k, d.prepare(`SELECT COUNT(*) AS n FROM radio_names WHERE ${c}`).get().n]));
   return { counts, rows: rows.map(r => { const p = plays.get(r.raw), rule = splitTitle(r.raw); return { ...r, plays: p.n, stations: p.st ? p.st.split(',').slice(0, 4) : [], rule: { artist: rule.artist, song: rule.song } }; }) };
