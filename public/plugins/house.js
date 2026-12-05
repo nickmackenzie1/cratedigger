@@ -135,9 +135,13 @@
     tagline: 'Makes the House theme the default',
     description: 'Switches CRATE DIGGER to the House theme (the look shared by the family suite) the first time. Pick any other theme in Themes as before.',
     setup(api) {
-      if (api.storage.get('defaulted')) return;
-      api.storage.set('defaulted', Date.now());
-      const TH = window.CadenceThemes; if (!TH || TH.current() !== 'cadence') return;
+      // 2026-12-04: the first version only switched from Cadence, but a new Life space starts on Calm, so it never
+      // switched anyone; it also marked itself done either way. A new key, and both old defaults count. A theme you
+      // picked yourself stays.
+      if (api.storage.get('defaulted2')) return;
+      api.storage.set('defaulted2', Date.now());
+      const TH = window.CadenceThemes, cur = TH && TH.current(), id = cur && typeof cur === 'object' ? cur.id : cur;   // current() gives the theme itself
+      if (!TH || !['cadence', 'calm'].includes(id)) return;
       TH.apply('house');
       if (api.ui.colorMode && api.ui.colorMode() !== 'dark') api.ui.setColorMode('dark');
     },
