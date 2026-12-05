@@ -105,6 +105,8 @@
       /* ------------ details panel */
       async function openPanel() {
         const h = await ping() || G.health, sys = api.system(), lat = G.lat.length ? G.lat : [0];
+        // the AI Radar and the background jobs use (Ollama found on the box, or Claude), from the music side
+        let ai = null; try { const r = await fetch('api/radar/ai-usage'); if (r.ok) ai = (await r.json()).ai || null; } catch (e) {}
         const avg = Math.round(lat.reduce((a, b) => a + b, 0) / lat.length), E = api.ui.esc;
         api.ui.modal('System', `
           <div class="st-grid">
@@ -114,8 +116,8 @@
             <div class="st-tile"><div class="v">${sys.plugins}</div><div class="l">Plugins active</div></div>
             ${h ? `<div class="st-tile"><div class="v">${fmtUp(h.uptime || 0)}</div><div class="l">Server uptime · ${E(h.node || '')}</div></div>
             <div class="st-tile"><div class="v">${fmtBytes(h.dataBytes)}</div><div class="l">Data · ${h.backups} daily backups</div></div>
-            <div class="st-tile"><div class="v">${h.logos}</div><div class="l">Logos cached · ${h.companies} sites read</div></div>
-            <div class="st-tile"><div class="v">${h.ai ? 'Online' : 'Off'}</div><div class="l">AI ${h.model ? '· ' + E(h.model) : ''}</div></div>
+            <div class="st-tile"><div class="v">${h.logos}</div><div class="l">Logos cached</div></div>
+            <div class="st-tile"><div class="v">${ai ? E(ai.split(' (')[0]) : 'Off'}</div><div class="l">AI${ai && ai.includes(' (') ? ' · ' + E(ai.split(' (')[1].replace(/\)$/, '')) : ''}</div></div>
             <div class="st-tile"><div class="v">${h.auth ? 'On' : 'Off'}</div><div class="l">Login protection</div></div>
             <div class="st-tile"><div class="v">v${E(h.version || '?')}</div><div class="l">Server · app v${E(sys.version)}</div></div>` : ''}
           </div>

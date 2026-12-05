@@ -41,7 +41,7 @@ export function usage() {
 
 /* Finding Ollama by itself (user, 2026-12-05: "can you add the Ollama reference for me?"): Stereo runs in a container on
    the same box as Ollama, so with no OLLAMA_URL set it tries the box's usual addresses from inside a container and uses
-   the first that answers, and a model you've pulled (qwen3:8b if it's there). Checked at start and every 10 minutes while
+   the first that answers, and a model you've pulled (qwen3:8b if it's there). Checked at start and every minute while
    none answers. OLLAMA_URL set to an address uses that; set to "off", Ollama isn't used. */
 const GUESSES = () => (process.env.OLLAMA_GUESSES || "http://host.containers.internal:11434,http://host.docker.internal:11434,http://172.17.0.1:11434,http://10.88.0.1:11434")
   .split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
@@ -60,7 +60,7 @@ async function look() {
 export function findOllama({ force = false } = {}) {
   const set = String(process.env.OLLAMA_URL || "").trim();
   if (set || process.env.CI) return Promise.resolve(null);
-  if (!force && (found || Date.now() - lastLook < 10 * 60e3)) return looking || Promise.resolve(found);
+  if (!force && (found || Date.now() - lastLook < 60e3)) return looking || Promise.resolve(found);   // none yet: look again after a minute
   lastLook = Date.now(); looking = look().finally(() => { looking = null; });
   return looking;
 }
