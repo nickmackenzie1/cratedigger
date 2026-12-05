@@ -7,7 +7,9 @@ lists the views; always the Life space). Written on screen as **CRATE DIGGER**, 
 `docs/HANDOFF.md` has the user's rules and the open backlog. `docs/PLUGINS.md` covers the plugin and theme API.
 
 ## Rules (from the user, these override everything)
-- **No Tailscale. Never expose the NAS to the internet** (no port forwarding, DDNS, or Let's Encrypt HTTP challenge).
+- **No Tailscale, no Cloudflare. Never expose an app to the internet** (no Let's Encrypt HTTP challenge, no app port
+  forwarded). The only way in from outside is our own WireGuard VPN (user, 2026-12-04): wg-easy on the TV box, the one
+  forwarded router port (UDP 51820), the Synology's DDNS name. Stereo now runs on the TV box (192.168.4.25:8585).
 - **Secrets stay on the NAS only:** `.env`, `certs/`, `.mkcert-ca/`, `data/`. Never commit them or send them to the browser.
 - **Every push gets a new release number:** run `npm run bump` (or `npm run bump minor` for a big batch) before committing.
 - **Calm, anxiety-safe UI:** no alarming red, no countdown pressure, no badge counts. Use plain labels.
