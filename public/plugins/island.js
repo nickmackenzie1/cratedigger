@@ -172,8 +172,8 @@
     const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return { html: `<span class="isl-dot ${G.sync}"></span><span class="isl-time">${t}</span>${bell()}`, onClick: G.panelFn ? () => G.panelFn(G.pill) : null };
   }
-  // unread notifications: a bell with a count in the pill; clicking the pill opens the notification centre
-  const bell = () => G.badge ? `<span class="isl-bell"><svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><b>${G.badge > 9 ? '9+' : G.badge}</b></span>` : '';
+  // unread notifications: a bell in the pill (no number); clicking the pill opens the notification centre
+  const bell = () => G.badge ? `<span class="isl-bell"><svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></span>` : '';   // no count (calm UI: no badge counts); the bell alone says there's something new
   function idle() { if (G.cur) return; morph(idleView()); }
   clearInterval(G.clock); G.clock = setInterval(() => { if (!G.cur) { const v = idleView(); const tEl = G.pill.querySelector('.isl-time'); const lt = G.pill.querySelector('[data-live-tick]'); if (tEl && !G.lives.size) tEl.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); else if (lt && v.tick) lt.textContent = v.tick(); else if (!tEl && !lt) idle(); } }, 1000);
 

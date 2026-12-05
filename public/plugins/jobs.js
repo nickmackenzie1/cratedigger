@@ -76,9 +76,9 @@
             <div class="jb-sum">${[['running', 'Running'], ['waiting', 'Waiting'], ['scheduled', 'Scheduled'], ['paused', 'Paused']].map(([s, l]) => `<div class="jb-pill${n(s) ? '' : ' zero'}"><b>${n(s)}</b>${l}</div>`).join('')}</div>
             <div class="jb-all">${live ? `<button class="btn ghost" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost" id="jb-re">${ic('refresh-cw')} Refresh</button></div>
           </div>
-          <p class="muted jb-intro">Heavy jobs take turns, one at a time, and most wait while you're using Cadence. Run now skips the wait.</p>
-          ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
+          <p class="muted jb-intro">Heavy jobs take turns, one at a time, and most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.</p>
           ${usageHtml()}
+          ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
           ${checksHtml()}
         </div>`;
         root.querySelectorAll('[data-jo]').forEach(b => b.onclick = () => { const k = b.dataset.jo; G.open[k] = !G.open[k]; draw(); });
@@ -89,6 +89,12 @@
         const re = root.querySelector('#jb-re'); if (re) re.onclick = () => load();
         const ck = root.querySelector('#jb-check'); if (ck) ck.onclick = runChecks;
         root.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { AU.span = b.dataset.au; draw(); loadUsage(); });
+        const ar = root.querySelector('[data-aurun]'); if (ar) ar.onclick = async () => {   // user, 2026-12-05: "can I force a first pass?"
+          const want = ['radar-scan', 'writer-picks', 'radio-names', 'song-match', 'charts-sweep', 'venue-pages'];
+          const jobs = want.map(n => G.list.find(j => j.name === n)).filter(Boolean);
+          for (const j of jobs) { try { await fetch(url(j), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run' }) }); } catch (e) {} }
+          api.ui.toast(`Started ${jobs.length} AI jobs. Their progress shows below`); setTimeout(() => { loadUsage(); }, 30e3);
+        };
       }
       // ---- AI use (user, 2026-12-04: "can I see our token usage"): tokens read and written, per job and AI ----
       const AU = { d: null, span: 'week' };
@@ -105,6 +111,7 @@
           <div class="jb-ck jb-ai">
             <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'}</p>
               <div class="seg">${[['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']].map(([k, l]) => `<button data-au="${k}" class="${AU.span === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+            ${d.ai ? `<p style="margin:10px 0 0"><button class="btn" data-aurun="1">${api.ui.icon('play')} Run the AI jobs now</button> <span class="muted">Radar scans first, then the rest read what's new. They take turns, so it can take a while.</span></p>` : ''}
             <div class="jb-ai-sum"><div><b>${num(tin + tout)}</b><span>tokens</span></div><div><b>${num(tin)}</b><span>read</span></div><div><b>${num(tout)}</b><span>written</span></div><div><b>${num(calls)}</b><span>questions</span></div></div>
             ${(d.days || []).length > 1 ? `<div class="jb-ai-days" title="Tokens per day, the last 30 days">${d.days.map(x => `<i style="height:${Math.max(2, Math.round((x.tin + x.tout) / max * 100))}%" title="${E(x.day)}: ${num(x.tin + x.tout)} tokens"></i>`).join('')}</div>` : ''}
             ${rows.length ? `<ul class="jb-ai-l">${rows.map(r => `<li><b>${E(JOBN[r.job] || r.job)}</b><span class="muted">${E(aiLabel(r.ai))}</span><span>${num(r.tin + r.tout)} tokens · ${num(r.calls)} question${r.calls === 1 ? '' : 's'} · ${dur(Math.round(r.ms / Math.max(1, r.calls - r.fails)))} each${r.fails ? ` · ${num(r.fails)} didn't answer` : ''}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin:10px 0 0">Nothing asked ${AU.span === 'today' ? 'today' : 'in this time'}.</p>`}
@@ -156,7 +163,7 @@
           </div>` : ''}
         </section>`;
       }
-      api.views.add({ id: 'jobs', title: 'Background work', icon: '⏱️', subtitle: 'What the NAS does on its own, and when', render: el => {
+      api.views.add({ id: 'jobs', title: 'Background work', icon: '⏱️', subtitle: 'What the server does on its own, and when', render: el => {
         if (api.system().mode !== 'nas') { el.innerHTML = '<p class="muted">Background work runs on the NAS.</p>'; return; }
         root = el; draw();
         if (!G.list || Date.now() - G.at > 4000) load();
