@@ -357,3 +357,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   MusicBrainz and Deezer (answers kept in matches.db). The rules' not-music calls are now only hints (radio_names.hint)
   until checked; the AI's show/station/ad calls get the same check. Found anywhere: the play stays (kind 'kept', with
   the reason in radio_names.note, shown on AI corrections). The 0.13.13 rule calls were put back and checked again.
+- Threshold (user, 2026-12-05: "maybe do a threshold?"): a text is only dropped as not music once it has come round at
+  least 5 times on at least 2 different days (RADIO_NOT_MUSIC_PLAYS / RADIO_NOT_MUSIC_DAYS), as well as not being an
+  artist anywhere. Until then it keeps its plays and waits (AI corrections → Waiting says how far along it is). The
+  AI's "not a song" answers below the threshold wait the same way and aren't asked again.

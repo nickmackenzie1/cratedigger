@@ -23,7 +23,7 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: { content: JSON.stringify(ans) } })); }); });
   await new Promise(r => srv.listen(0, r));
   try {
-    Object.assign(process.env, { DATA_DIR: dir, RADIO_HISTORY: '0', OLLAMA_URL: `http://127.0.0.1:${srv.address().port}`, RADAR_MB_API: `http://127.0.0.1:${srv.address().port}`, DEEZER_API: `http://127.0.0.1:${srv.address().port}` }); delete process.env.ANTHROPIC_API_KEY;
+    Object.assign(process.env, { DATA_DIR: dir, RADIO_HISTORY: '0', OLLAMA_URL: `http://127.0.0.1:${srv.address().port}`, RADAR_MB_API: `http://127.0.0.1:${srv.address().port}`, RADIO_NOT_MUSIC_PLAYS: '2', RADIO_NOT_MUSIC_DAYS: '2', DEEZER_API: `http://127.0.0.1:${srv.address().port}` }); delete process.env.ANTHROPIC_API_KEY;
     const req = createRequire(import.meta.url);
     for (const k of Object.keys(req.cache)) if (/[\\/]server[\\/]/.test(k)) delete req.cache[k];   // another test in this worker may have loaded them with its own data folder
     const radio = req('../server/services/radio.js');
@@ -47,6 +47,11 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     add.run('cfrc', 6, 'Someone / Hello', null, 'Someone / Hello');
     add.run('chry', 7, 'CHRY Babies', 'Ocean', 'CHRY Babies - Ocean');   // the station's call letters, but a real band
     add.run('chry', 8, 'VIBE 105', 'Station ID', 'VIBE 105 - Station ID');
+    add.run('chry', 9, 'CHRY Juniors', 'Wave', 'CHRY Juniors - Wave');   // flagged by the rules, played once: waits, keeps its play
+    // the next day, the station names come round again (here 2 plays on 2 days is enough to be dropped)
+    add.run('cfrc', 90003, 'CFRC 101.9fm', 'Frisson Radio', 'CFRC 101.9fm - Frisson Radio');
+    add.run('chry', 90007, 'CHRY Babies', 'Ocean', 'CHRY Babies - Ocean');
+    add.run('chry', 90008, 'VIBE 105', 'Station ID', 'VIBE 105 - Station ID');
     const r = await radio.namesStep();
     expect(r.note).toContain('6 names sorted');   // 3 by the AI; CFRC's and VIBE 105's own names and CHRY Babies by the rules
     expect(asked.length).toBe(3);   // Alvvays was fine by the rules; the repeated text once; CFRC's name by rule
@@ -55,12 +60,14 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     const rows = d.prepare('SELECT at, artist, song FROM radio_plays ORDER BY at').all().map(x => [x.artist, x.song]);
     expect(rows).toEqual([['Alvvays', 'Archie, Marry Me'], ['Glass Lantern', 'Low Light'], [null, 'CFRC 101.9fm - Frisson Radio'],
       ['Weird Nightmare', 'Searching For'], ['Glass Lantern', 'Low Light'], ['Someone / Hello', null],
-      ['CHRY Babies', 'Ocean'], [null, 'VIBE 105 - Station ID']]);   // CHRY Babies: the call letters, but Deezer knows them, so they stay   // "Made Up Band" isn't in the text: left alone
+      ['CHRY Babies', 'Ocean'], [null, 'VIBE 105 - Station ID'], ['CHRY Juniors', 'Wave'],
+      [null, 'CFRC 101.9fm - Frisson Radio'], ['CHRY Babies', 'Ocean'], [null, 'VIBE 105 - Station ID']]);   // CHRY Babies: the call letters, but Deezer knows them, so they stay   // "Made Up Band" isn't in the text: left alone
     // AI corrections: listed with what the rules made of each, undone, fixed by hand, asked again
     let n = radio.names();
     expect(n.counts).toMatchObject({ changed: 2, notsong: 2, kept: 2, undone: 0 });
     expect(n.rows.find(r => r.raw.startsWith('CHRY')).note).toBe('kept: CHRY Babies is an artist (Deezer)');
     expect(n.rows.find(r => r.raw.startsWith('VIBE')).note).toMatch(/^VIBE 105: not found as an artist/);
+    expect(radio.names({ kind: 'waiting' }).rows).toEqual([expect.objectContaining({ raw: 'CHRY Juniors - Wave', note: expect.stringMatching(/waits until it has come round 2 times on 2 days \(1 play on 1 day so far\)/) })]);
     const wn = n.rows.find(r => r.raw.startsWith('WEIRD'));
     expect(wn).toMatchObject({ kind: 'song', artist: 'Weird Nightmare', song: 'Searching For', plays: 1, stations: ['cfrc'], rule: { artist: null } });
     radio.undoName('Low Light by Glass Lantern');
