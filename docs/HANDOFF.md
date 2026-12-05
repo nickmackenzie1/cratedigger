@@ -343,3 +343,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   what the AI is reading this second, then Working now / Waiting their turn / Part-way through / Coming up, with bars,
   counts, speed and time left, refreshed every 2 s while the page is open. Progress reported by: radio-names,
   song-match, writer-picks, venue-pages, charts-sweep, radar-scan (its current step).
+- AI corrections page (user, 2026-12-05: "a screen where you look at the corrections to monitor and roll back"):
+  plugins/corrections.js, #view-corrections (linked from AI use). Radio names: what the station sent, the rules' split,
+  what the AI made of it, plays changed; Undo (back to the rules' split, kind 'undone', never asked again), Fix (your
+  own artist and song, by 'you'), Ask again. Song matches: Undo (no match) or Ask again. Filters and search.

@@ -44,7 +44,21 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
     const rows = d.prepare('SELECT at, artist, song FROM radio_plays ORDER BY at').all().map(x => [x.artist, x.song]);
     expect(rows).toEqual([['Alvvays', 'Archie, Marry Me'], ['Glass Lantern', 'Low Light'], [null, 'CFRC 101.9fm - Frisson Radio'],
       ['Weird Nightmare', 'Searching For'], ['Glass Lantern', 'Low Light'], ['Someone / Hello', null]]);   // "Made Up Band" isn't in the text: left alone
-    // nothing new: nothing asked
-    asked = []; expect((await radio.namesStep()).note).toBe('nothing new to sort'); expect(asked).toEqual([]);
+    // AI corrections: listed with what the rules made of each, undone, fixed by hand, asked again
+    let n = radio.names();
+    expect(n.counts).toMatchObject({ changed: 2, notsong: 1, kept: 1, undone: 0 });
+    const wn = n.rows.find(r => r.raw.startsWith('WEIRD'));
+    expect(wn).toMatchObject({ kind: 'song', artist: 'Weird Nightmare', song: 'Searching For', plays: 1, stations: ['cfrc'], rule: { artist: null } });
+    radio.undoName('Low Light by Glass Lantern');
+    expect(d.prepare("SELECT artist, song FROM radio_plays WHERE raw = 'Low Light by Glass Lantern'").all()).toEqual([{ artist: null, song: 'Low Light by Glass Lantern' }, { artist: null, song: 'Low Light by Glass Lantern' }]);
+    expect(radio.names({ kind: 'undone' }).rows.map(r => r.raw)).toEqual(['Low Light by Glass Lantern']);
+    radio.fixName('CFRC 101.9fm - Frisson Radio', 'Frisson', 'Radio');
+    expect(d.prepare("SELECT artist, song FROM radio_plays WHERE at = 3").get()).toEqual({ artist: 'Frisson', song: 'Radio' });
+    expect(radio.names({ kind: 'yours' }).rows).toHaveLength(2);
+    // a new play of an undone text keeps the rules' split
+    expect(() => radio.fixName('nope', 'a', 'b')).toThrow('not found');
+
+    asked = []; expect((await radio.namesStep()).note).toBe('nothing new to sort'); expect(asked).toEqual([]);   // undone and fixed ones aren't asked again
+    radio.askAgain('Someone / Hello'); await radio.namesStep(); expect(asked).toHaveLength(1);
   } finally { process.env = env; srv.close(); rmSync(dir, { recursive: true, force: true }); }
 });

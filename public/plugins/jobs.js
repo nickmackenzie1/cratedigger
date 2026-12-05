@@ -166,7 +166,7 @@
         const max = Math.max(1, ...(d.days || []).map(x => x.tin + x.tout));
         return `<h3 class="jb-gh">AI use</h3>
           <div class="jb-ck jb-ai">
-            <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'}</p>
+            <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'} <a href="#view-corrections">See what it changed, and undo any of it</a></p>
               <div class="seg">${[['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']].map(([k, l]) => `<button data-au="${k}" class="${AU.span === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
             ${d.ai ? `<p style="margin:10px 0 0"><button class="btn" data-aurun="1">${api.ui.icon('play')} Run the AI jobs now</button> <span class="muted">Radar scans first, then the rest read what's new. They take turns, so it can take a while.</span></p>` : ''}
             <div class="jb-ai-sum"><div><b>${num(tin + tout)}</b><span>tokens</span></div><div><b>${num(tin)}</b><span>read</span></div><div><b>${num(tout)}</b><span>written</span></div><div><b>${num(calls)}</b><span>questions</span></div></div>

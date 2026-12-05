@@ -6,6 +6,13 @@ const radio = require('../services/radio');
 
 module.exports = async function radioRoutes(req, res, { url, p }) {
   if (!p.startsWith('/api/radio')) return NEXT;
+  // AI corrections: the radio names the AI tidied, to check and undo
+  if (p === '/api/radio/names' && req.method === 'GET') return send(res, 200, radio.names({ kind: url.searchParams.get('kind') || 'all', q: url.searchParams.get('q') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
+  if (p === '/api/radio/names' && req.method === 'POST') {
+    const b = await readJson(req);
+    try { return send(res, 200, b.action === 'undo' ? radio.undoName(b.raw) : b.action === 'again' ? radio.askAgain(b.raw) : b.action === 'fix' ? radio.fixName(b.raw, b.artist, b.song) : (() => { const e = new Error('unknown action'); e.code = 400; throw e; })()); }
+    catch (e) { return send(res, e.code || 500, { error: e.message }); }
+  }
   if (p === '/api/radio/follow' && req.method === 'POST') {
     try { return send(res, 200, radio.follow(await readJson(req))); } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); }
   }

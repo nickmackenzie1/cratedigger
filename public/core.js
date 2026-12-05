@@ -1308,6 +1308,7 @@
     return d ? `<svg class="lu ${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>` : '';
   }
   const EMOJI_ICONS = {
+    '↩️': 'undo-2',
     '💿': 'disc-3',
     '🎧': 'headphones',
     '📻': 'radio',

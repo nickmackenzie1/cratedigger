@@ -237,7 +237,9 @@ function hist() {
     CREATE INDEX IF NOT EXISTS radio_plays_station ON radio_plays(station, at);
     CREATE TABLE IF NOT EXISTS radio_follow (station TEXT PRIMARY KEY, name TEXT, url TEXT, since INTEGER);
     CREATE TABLE IF NOT EXISTS radio_names (raw TEXT PRIMARY KEY, kind TEXT, artist TEXT, song TEXT, by TEXT, at INTEGER);
-    CREATE TABLE IF NOT EXISTS radio_names_meta (k TEXT PRIMARY KEY, v);`);
+    CREATE TABLE IF NOT EXISTS radio_names_meta (k TEXT PRIMARY KEY, v);
+    CREATE INDEX IF NOT EXISTS radio_plays_raw ON radio_plays(raw);
+    CREATE INDEX IF NOT EXISTS radio_names_at ON radio_names(at);`);
   return hdb;
 }
 function remember(station, n) {
@@ -265,7 +267,7 @@ const squash = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
 function named(n) {
   try {
     const r = hist().prepare('SELECT kind, artist, song FROM radio_names WHERE raw = ? AND kind IS NOT NULL').get(n.raw);
-    if (!r || r.kind === 'kept') return n;   // kept: the AI's answer didn't hold up, so the rules' split stands
+    if (!r || r.kind === 'kept' || r.kind === 'undone') return n;   // kept: the AI's answer didn't hold up; undone: you took it back. The rules' split stands
     return r.kind === 'song' ? { ...n, artist: r.artist, song: r.song } : { ...n, artist: null, song: n.raw };
   } catch { return n; }
 }
@@ -314,6 +316,40 @@ async function namesStep() {
   if (!todo.length) prog('nothing waiting');
   const left = d.prepare('SELECT COUNT(*) AS n FROM radio_names WHERE kind IS NULL').get().n;
   return left || rows.length === 5000 ? { again: 60e3, note: `${done} names sorted, ${left} to go` } : { note: done ? `${done} names sorted` : 'nothing new to sort' };
+}
+/* AI corrections (user, 2026-12-05: "a screen where you look at the corrections to monitor and roll back if needed"):
+   every text the AI sorted, what the rules made of it, what it became, how many plays that changed. Undo puts the plays
+   back to the rules' split and keeps it that way (never asked again); Fix is your own artist and song; Ask again puts
+   it back in the queue. */
+const NAME_KINDS = { changed: "kind = 'song'", notsong: "kind IN ('show', 'station', 'ad', 'other')", kept: "kind = 'kept'", undone: "kind = 'undone'", yours: "by = 'you'", waiting: 'kind IS NULL' };
+function names({ kind = 'all', q = '', limit = 50, before = null } = {}) {
+  const d = hist(), w = [kind === 'all' ? 'kind IS NOT NULL' : NAME_KINDS[kind] || 'kind IS NOT NULL'], a = [];
+  if (q) { w.push('(raw LIKE ? OR artist LIKE ? OR song LIKE ?)'); const l = '%' + String(q).slice(0, 80) + '%'; a.push(l, l, l); }
+  if (before) { w.push('COALESCE(at, 0) < ?'); a.push(+before); }
+  const rows = d.prepare(`SELECT raw, kind, artist, song, by, at FROM radio_names WHERE ${w.join(' AND ')} ORDER BY COALESCE(at, 0) DESC, raw LIMIT ?`).all(...a, Math.min(200, +limit || 50));
+  const plays = d.prepare('SELECT COUNT(*) AS n, GROUP_CONCAT(DISTINCT station) AS st FROM radio_plays WHERE raw = ?');
+  const counts = Object.fromEntries(Object.entries(NAME_KINDS).map(([k, c]) => [k, d.prepare(`SELECT COUNT(*) AS n FROM radio_names WHERE ${c}`).get().n]));
+  return { counts, rows: rows.map(r => { const p = plays.get(r.raw), rule = splitTitle(r.raw); return { ...r, plays: p.n, stations: p.st ? p.st.split(',').slice(0, 4) : [], rule: { artist: rule.artist, song: rule.song } }; }) };
+}
+function setName(raw, { kind, artist = null, song = null, by }) {
+  const d = hist(), r = d.prepare('SELECT raw FROM radio_names WHERE raw = ?').get(String(raw || ''));
+  if (!r) { const e = new Error('not found'); e.code = 404; throw e; }
+  const now = Math.round(Date.now() / 1000);
+  d.exec('BEGIN');
+  try {
+    d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ? WHERE raw = ?').run(kind, artist, song, by, kind == null ? null : now, r.raw);
+    const rule = splitTitle(r.raw), use = kind === 'song' ? { artist, song } : ['show', 'station', 'ad', 'other'].includes(kind) ? { artist: null, song: r.raw } : { artist: rule.artist, song: rule.song };
+    d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?').run(use.artist, use.song, r.raw);
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  return { ok: true };
+}
+const undoName = raw => setName(raw, { kind: 'undone', by: 'you' });
+const askAgain = raw => setName(raw, { kind: null, by: null });
+function fixName(raw, artist, song) {
+  artist = String(artist || '').trim().slice(0, 150); song = String(song || '').trim().slice(0, 250);
+  if (!artist || !song) { const e = new Error('an artist and a song, please'); e.code = 400; throw e; }
+  return setName(raw, { kind: 'song', artist, song, by: 'you' });
 }
 require('../lib/scheduler').add('radio-names', namesStep, { label: 'Radio: tidier song names (Ollama or Claude, once per text)', quiet: true, every: 30 * 60e3, first: +process.env.RADIO_NAMES_DELAY || 5 * 60e3, retry: 30 * 60e3 });
 
@@ -549,4 +585,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { names, undoName, fixName, askAgain, namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

@@ -64,4 +64,23 @@ async function step() {
 }
 require('./scheduler').add('song-match', step, { label: 'Song matching, second try (Ollama or Claude, once per song)', quiet: true, every: 30 * 60e3, first: +process.env.SONG_MATCH_DELAY || 6 * 60e3, retry: 30 * 60e3 });
 
-module.exports = { get, ask, step };
+// AI corrections: the matches made, to check and undo (undone: no match, never asked again; again: back in the queue)
+function list({ q = '', limit = 50, before = null, kind = 'all' } = {}) {
+  const d = open(), w = ['by IS NOT NULL'], a = [];
+  if (kind === 'matched') w.push("k IS NOT NULL"); else if (kind === 'none') w.push("k IS NULL AND by != 'you'"); else if (kind === 'undone') w.push("by = 'you'");
+  if (q) { w.push('about LIKE ?'); a.push('%' + String(q).slice(0, 80) + '%'); }
+  if (before) { w.push('at < ?'); a.push(+before); }
+  const counts = { matched: d.prepare('SELECT COUNT(*) AS n FROM sm WHERE by IS NOT NULL AND k IS NOT NULL').get().n, none: d.prepare("SELECT COUNT(*) AS n FROM sm WHERE by IS NOT NULL AND by != 'you' AND k IS NULL").get().n,
+    undone: d.prepare("SELECT COUNT(*) AS n FROM sm WHERE by = 'you'").get().n, waiting: d.prepare('SELECT COUNT(*) AS n FROM sm WHERE by IS NULL').get().n };
+  const rows = d.prepare(`SELECT scope, q, k, about, by, at FROM sm WHERE ${w.join(' AND ')} ORDER BY at DESC LIMIT ?`).all(...a, Math.min(200, +limit || 50));
+  return { counts, rows: rows.map(r => { const ab = JSON.parse(r.about || '{}'), c = (ab.candidates || []).find(x => x.k === r.k); return { scope: r.scope, q: r.q, artist: ab.artist, asked: ab.title, matched: c ? c.title : null, by: r.by, at: r.at }; }) };
+}
+function setMatch(scope, q, action) {
+  const d = open(), r = d.prepare('SELECT 1 FROM sm WHERE scope = ? AND q = ?').get(scope, q);
+  if (!r) { const e = new Error('not found'); e.code = 404; throw e; }
+  if (action === 'undo') d.prepare("UPDATE sm SET k = NULL, by = 'you', at = ? WHERE scope = ? AND q = ?").run(Math.round(Date.now() / 1000), scope, q);
+  else if (action === 'again') d.prepare('UPDATE sm SET k = NULL, by = NULL, at = NULL WHERE scope = ? AND q = ?').run(scope, q);
+  else { const e = new Error('unknown action'); e.code = 400; throw e; }
+  return { ok: true };
+}
+module.exports = { get, ask, step, list, setMatch };
