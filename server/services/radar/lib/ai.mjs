@@ -1,5 +1,6 @@
 // The AI that reads posts for Radar (plumbing only: nothing it writes is shown). Two options (user, 2026-12-04):
-//   - Ollama on your own network (OLLAMA_URL, like http://192.168.4.25:11434, and OLLAMA_MODEL): free, stays in the house
+//   - Ollama on your own network: found by itself on the same box, or OLLAMA_URL (like http://192.168.4.25:11434) and
+//     OLLAMA_MODEL: free, stays in the house
 //   - Claude (ANTHROPIC_API_KEY): used when there's no Ollama, and as the fallback when Ollama doesn't answer
 // Neither set: the rules in extract.mjs and sources.mjs do the reading.
 import { AI_MODEL } from "./config.mjs";
@@ -38,8 +39,45 @@ export function usage() {
   catch { return { today: [], week: [], month: [], all: [], days: [] }; }
 }
 
-const ollamaUrl = () => String(process.env.OLLAMA_URL || "").trim().replace(/\/+$/, "");
-export const OLLAMA_MODEL = () => String(process.env.OLLAMA_MODEL || "").trim() || "qwen3:8b";
+/* Finding Ollama by itself (user, 2026-12-05: "can you add the Ollama reference for me?"): Stereo runs in a container on
+   the same box as Ollama, so with no OLLAMA_URL set it tries the box's usual addresses from inside a container and uses
+   the first that answers, and a model you've pulled (qwen3:8b if it's there). Checked at start and every 10 minutes while
+   none answers. OLLAMA_URL set to an address uses that; set to "off", Ollama isn't used. */
+const GUESSES = () => (process.env.OLLAMA_GUESSES || "http://host.containers.internal:11434,http://host.docker.internal:11434,http://172.17.0.1:11434,http://10.88.0.1:11434")
+  .split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+let found = null, models = [], lastLook = 0, looking = null;
+async function look() {
+  for (const u of GUESSES()) {
+    try {
+      const r = await fetch(u + "/api/tags", { signal: AbortSignal.timeout(2500) });
+      if (!r.ok) continue;
+      const j = await r.json(); models = (j.models || []).map((m) => m.name || m.model).filter(Boolean);
+      if (models.length) { if (found !== u) console.log(`  Ollama found at ${u} (${models.length} model${models.length === 1 ? "" : "s"})`); found = u; return u; }
+    } catch {}
+  }
+  found = null; return null;
+}
+export function findOllama({ force = false } = {}) {
+  const set = String(process.env.OLLAMA_URL || "").trim();
+  if (set || process.env.CI) return Promise.resolve(null);
+  if (!force && (found || Date.now() - lastLook < 10 * 60e3)) return looking || Promise.resolve(found);
+  lastLook = Date.now(); looking = look().finally(() => { looking = null; });
+  return looking;
+}
+findOllama();
+const ollamaUrl = () => {
+  const set = String(process.env.OLLAMA_URL || "").trim();
+  if (/^off$/i.test(set)) return "";
+  if (set) return set.replace(/\/+$/, "");
+  findOllama();   // looks again now and then while none answers
+  return found || "";
+};
+export const ollamaFound = () => (!String(process.env.OLLAMA_URL || "").trim() && found) || null;
+export const OLLAMA_MODEL = () => {
+  const set = String(process.env.OLLAMA_MODEL || "").trim(); if (set) return set;
+  if (!models.length || models.includes("qwen3:8b")) return "qwen3:8b";
+  return models.find((m) => !/embed/i.test(m)) || models[0];
+};
 export const hasAI = () => !!(ollamaUrl() || process.env.ANTHROPIC_API_KEY);
 // a local model has a smaller window (8k, like Open WebUI's setting, so the model isn't reloaded between the two):
 // send it fewer posts at a time

@@ -119,7 +119,7 @@ function status() {
   const s = readSettings();
   // Last.fm keys need Pro from 1 Dec 2026: when it turned the key down, say so (ListenBrainz counts are used instead)
   let lastfmDown = null; try { const r = mods && mods.store.getKv('lastfmRejected'); if (r && process.env.LASTFM_API_KEY && r.key === process.env.LASTFM_API_KEY.slice(-6)) lastfmDown = r.at; } catch {}
-  return { ...s, job, log: log.slice(-40), koito: koitoLink(), keys: { ai: !!(process.env.OLLAMA_URL || process.env.ANTHROPIC_API_KEY), ollama: !!process.env.OLLAMA_URL, claude: !!process.env.ANTHROPIC_API_KEY, lastfm: !!process.env.LASTFM_API_KEY && !lastfmDown, lastfmDown, ntfy: !!process.env.NTFY_TOPIC, spotify: !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) } };
+  return { ...s, job, log: log.slice(-40), koito: koitoLink(), keys: { ai: aiMod ? aiMod.hasAI() : !!(process.env.OLLAMA_URL || process.env.ANTHROPIC_API_KEY), ollama: aiMod ? aiMod.usesOllama() : !!process.env.OLLAMA_URL, ollamaFound: aiMod ? aiMod.ollamaFound() : null, ollamaModel: aiMod && aiMod.usesOllama() ? aiMod.OLLAMA_MODEL() : null, claude: !!process.env.ANTHROPIC_API_KEY, lastfm: !!process.env.LASTFM_API_KEY && !lastfmDown, lastfmDown, ntfy: !!process.env.NTFY_TOPIC, spotify: !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) } };
 }
 // ---- raw tables for the Database view (read-only): the radar_* tables in cadence.db, KEXP's in kexp.db ----
 async function raw(name, offset = 0, limit = 50) {
@@ -203,6 +203,8 @@ async function writerPicksStep() {
 }
 sched.add('writer-picks', writerPicksStep, { label: 'Writers: the records each blog post is about (Ollama or Claude, once per post)', quiet: true, every: 3 * 3600e3, first: +process.env.WRITERS_DELAY || 8 * 60e3, retry: 3600e3 });
 sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { label: 'Shows: reading venue pages (Ollama or Claude, when a page changes)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_PAGES_DELAY || 10 * 60e3, retry: 3600e3 });
+// the AI settings module, loaded once (it also starts looking for Ollama on this box)
+let aiMod = null; import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href).then(m => { aiMod = m; }, () => {});
 async function writers(q = {}) { const { store } = await load(); return store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null }); }
 
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);

@@ -28,3 +28,19 @@ test('Radar asks Ollama (model, no thinking, the 8k window), drops <think>, and 
     process.env.ANTHROPIC_API_KEY = 'x'; expect(ai.aiName()).toBe('Claude'); expect(ai.usesOllama()).toBe(false);
   } finally { process.env = env; srv.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('with no address set, Ollama on the same box is found by itself, with a model that is pulled', async () => {
+  const srv = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(req.url === '/api/tags' ? { models: [{ name: 'nomic-embed-text:latest' }, { name: 'llama3.2:3b' }] } : {})); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const env = { ...process.env };
+  try {
+    delete process.env.OLLAMA_URL; delete process.env.OLLAMA_MODEL; delete process.env.ANTHROPIC_API_KEY; delete process.env.CI;
+    process.env.OLLAMA_GUESSES = `http://127.0.0.1:1,http://127.0.0.1:${srv.address().port}`;   // the first doesn't answer
+    const ai = await import('../server/services/radar/lib/ai.mjs?found');   // a fresh copy: it looks when loaded
+    await ai.findOllama({ force: true });
+    expect(ai.ollamaFound()).toBe(`http://127.0.0.1:${srv.address().port}`);
+    expect(ai.usesOllama()).toBe(true); expect(ai.OLLAMA_MODEL()).toBe('llama3.2:3b');   // qwen3:8b isn't pulled; not the embedding model
+    process.env.OLLAMA_URL = 'off'; expect(ai.usesOllama()).toBe(false); expect(ai.hasAI()).toBe(false);
+  } finally { process.env = env; srv.close(); }
+});

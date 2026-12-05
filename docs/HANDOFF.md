@@ -326,3 +326,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   The `venue-pages` job (twice a day, and straight away when one is added) fetches each page (safeFetch, public only),
   and the AI lists its shows only when the page has changed (or after a week); acts not on the page and dates not
   written there are dropped (radar/lib/shows.mjs checkEvents). Listed as "From venue pages", linked to the page.
+- Ollama found by itself (user, 2026-12-05: "add the Ollama reference for me"; from the box, containers reach it at
+  http://host.containers.internal:11434, other devices at http://192.168.4.25:11434). With no OLLAMA_URL, radar/lib/ai.mjs
+  tries host.containers.internal first (then host.docker.internal and the usual bridge gateways), every 10 minutes
+  until one answers, and picks qwen3:8b if pulled (else the first non-embedding model). OLLAMA_URL=off turns it off.
