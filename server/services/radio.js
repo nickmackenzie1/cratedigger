@@ -235,16 +235,82 @@ function hist() {
   require('../lib/sqlite-tune').tune(hdb, { cacheMB: 8, mmapMB: 64 });
   hdb.exec(`CREATE TABLE IF NOT EXISTS radio_plays (id INTEGER PRIMARY KEY AUTOINCREMENT, station TEXT NOT NULL, at INTEGER NOT NULL, artist TEXT, song TEXT, raw TEXT);
     CREATE INDEX IF NOT EXISTS radio_plays_station ON radio_plays(station, at);
-    CREATE TABLE IF NOT EXISTS radio_follow (station TEXT PRIMARY KEY, name TEXT, url TEXT, since INTEGER);`);
+    CREATE TABLE IF NOT EXISTS radio_follow (station TEXT PRIMARY KEY, name TEXT, url TEXT, since INTEGER);
+    CREATE TABLE IF NOT EXISTS radio_names (raw TEXT PRIMARY KEY, kind TEXT, artist TEXT, song TEXT, by TEXT, at INTEGER);
+    CREATE TABLE IF NOT EXISTS radio_names_meta (k TEXT PRIMARY KEY, v);`);
   return hdb;
 }
 function remember(station, n) {
   if (!n || !n.raw) return;
   try {
+    n = named(n);
     const d = hist(), last = d.prepare('SELECT raw FROM radio_plays WHERE station = ? ORDER BY at DESC, id DESC LIMIT 1').get(station);
     if (!last || last.raw !== n.raw) d.prepare('INSERT INTO radio_plays (station, at, artist, song, raw) VALUES (?, ?, ?, ?, ?)').run(station, Math.round(Date.now() / 1000), n.artist, n.song, n.raw);
   } catch (e) { console.warn('radio history', e.message); }
 }
+/* Tidier names (user, 2026-12-04: "point Radar at Ollama… what else can we do with Ollama"). Stations send messy
+   now-playing text ("ARTIST / Song (live in studio)", "CFRC 101.9fm - Frisson Radio", "Song by Artist"). The rules split
+   on " - "; a text the rules aren't sure about is asked about once, by Ollama (or Claude, Radar's AI settings), and the
+   answer is kept in radio_names and used for every play with that text, old and new. The AI may only pick words out of
+   the text: an artist or song that isn't in it is thrown away, so nothing it invents reaches a page. What isn't a
+   song (a show, the station's name, an ad) keeps its text but no artist, so it isn't counted as a play of anyone. */
+const SEP = /\s[-–—]\s/g;
+function doubtful(raw, artist) {
+  const t = String(raw || '');
+  if (!artist || (t.match(SEP) || []).length !== 1 || artist.length > 60) return true;
+  return /[\/|"“”]|\bby\b|\bnow playing\b|\b(live|in studio|session|fm|radio|show|hour|presents|podcast|news|weather|station)\b/i.test(t);
+}
+const squash = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// a decided text's answer for a new play (unchanged when nothing is decided yet)
+function named(n) {
+  try {
+    const r = hist().prepare('SELECT kind, artist, song FROM radio_names WHERE raw = ? AND kind IS NOT NULL').get(n.raw);
+    if (!r || r.kind === 'kept') return n;   // kept: the AI's answer didn't hold up, so the rules' split stands
+    return r.kind === 'song' ? { ...n, artist: r.artist, song: r.song } : { ...n, artist: null, song: n.raw };
+  } catch { return n; }
+}
+const NAMES_PROMPT = 'Each numbered line is the now-playing text a radio station sent. Say what each one is and split it, copying words '
+  + 'exactly from the text: never add, translate or correct anything. kind is "song" for a piece of music, "show" for a programme or DJ, '
+  + '"station" for the station\'s own name or slogan, "ad" for an advert, "other" for anything else. For a song, artist and song are the '
+  + 'performer and the title as written, leaving out extras like "(live in studio)", "now playing" or the show\'s name. '
+  + 'Reply with JSON only: [{"i":0,"kind":"song","artist":"…","song":"…"}]\n\n';
+async function namesStep() {
+  const ai = await import('./radar/lib/ai.mjs');
+  if (!ai.hasAI()) return { again: 3600e3 };
+  const d = hist(), meta = (k, v) => v === undefined ? ((d.prepare('SELECT v FROM radio_names_meta WHERE k = ?').get(k) || {}).v ?? null) : d.prepare('INSERT OR REPLACE INTO radio_names_meta (k, v) VALUES (?, ?)').run(k, v);
+  // 1. queue the texts the rules aren't sure about (a few thousand plays at a time)
+  const cur = +meta('cursor') || 0, rows = d.prepare('SELECT id, raw, artist FROM radio_plays WHERE id > ? ORDER BY id LIMIT 5000').all(cur);
+  if (rows.length) {
+    const q = d.prepare('INSERT OR IGNORE INTO radio_names (raw) VALUES (?)');
+    d.exec('BEGIN'); try { for (const r of rows) if (r.raw && doubtful(r.raw, r.artist)) q.run(r.raw); meta('cursor', rows[rows.length - 1].id); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
+  }
+  // 2. ask about some of the queue
+  const per = ai.usesOllama() ? 20 : 40, todo = d.prepare('SELECT raw FROM radio_names WHERE kind IS NULL LIMIT ?').all(per * 3).map(r => r.raw);
+  let done = 0;
+  for (let i = 0; i < todo.length; i += per) {
+    const batch = todo.slice(i, i + per);
+    let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join('\n'), 3000)); } catch (e) { if (!done) throw e; break; }
+    const by = ai.aiName(), now = Math.round(Date.now() / 1000), up = d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ? WHERE raw = ?');
+    const plays = d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?');
+    d.exec('BEGIN');
+    try {
+      for (const [k, raw] of batch.entries()) {
+        const a = (Array.isArray(out) ? out : []).find(x => x && +x.i === k);
+        const kind = a && ['song', 'show', 'station', 'ad', 'other'].includes(a.kind) ? a.kind : 'kept';
+        const inText = x => x && squash(raw).includes(squash(x));
+        if (kind === 'song' && inText(a.artist) && inText(a.song)) { up.run('song', String(a.artist).trim(), String(a.song).trim(), by, now, raw); plays.run(String(a.artist).trim(), String(a.song).trim(), raw); }
+        else if (kind !== 'song' && kind !== 'kept') { up.run(kind, null, null, by, now, raw); plays.run(null, raw, raw); }
+        else up.run('kept', null, null, by, now, raw);   // an answer with words that aren't in the text: the rules' split stays
+        done++;
+      }
+      d.exec('COMMIT');
+    } catch (e) { d.exec('ROLLBACK'); throw e; }
+  }
+  const left = d.prepare('SELECT COUNT(*) AS n FROM radio_names WHERE kind IS NULL').get().n;
+  return left || rows.length === 5000 ? { again: 60e3, note: `${done} names sorted, ${left} to go` } : { note: done ? `${done} names sorted` : 'nothing new to sort' };
+}
+require('../lib/scheduler').add('radio-names', namesStep, { label: 'Radio: tidier song names (Ollama or Claude, once per text)', quiet: true, every: 30 * 60e3, first: +process.env.RADIO_NAMES_DELAY || 5 * 60e3, retry: 30 * 60e3 });
+
 // station id → its stream: a preset (looked up), or a saved station whose address the page sends along
 async function streamFor(id, u) {
   const p = PRESETS.find(x => x.id === id);
@@ -477,4 +543,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

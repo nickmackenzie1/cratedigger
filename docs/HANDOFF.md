@@ -306,3 +306,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   when there's no Ollama or Ollama fails. The one-line description under each pick and the weekly digest's intro are
   plain facts now (they were written by Claude, against the "real, not synthetic" rule); old picks' lines are replaced
   with the facts kept for them when they're read.
+- Ollama for more (user, 2026-12-04, picked 1, 2, 4, 5 of: tidier radio names, song matching, better download picks,
+  writers' picks, local shows, searchable podcasts). Tidier radio names: radio.js `radio-names` job (radio_names table,
+  once per text, only texts the rules aren't sure about; words not in the text are thrown away; shows/station
+  names/ads lose their artist so they aren't counted).
