@@ -310,3 +310,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   writers' picks, local shows, searchable podcasts). Tidier radio names: radio.js `radio-names` job (radio_names table,
   once per text, only texts the rules aren't sure about; words not in the text are thrown away; shows/station
   names/ads lose their artist so they aren't counted).
+- Song matching, second try: lib/song-match.js (data/matches.db). Charts (song, album, peaks) and Pitchfork (album,
+  scores): when songKey misses but the artist is there, the question is put aside and the `song-match` job asks once;
+  the answer can only be one of the real titles. `charts-sweep` goes through KEXP's and the stations' songs already
+  played (most played first, nightly) so old data gets matched too (user: "should it clean up data we already have?").
+- AI use (user, 2026-12-04: "can I see our token usage… locally"): every AI answer's tokens (read and written), time
+  and failures are counted per day, job and AI in data/ai-usage.db (radar/lib/ai.mjs); the Background work page has
+  an "AI use" section (today, 7 days, 30 days, all; tokens per day; per job). /api/radar/ai-usage.

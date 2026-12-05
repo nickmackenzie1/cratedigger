@@ -21,7 +21,9 @@ test('the rules handle "Artist - Song"; Ollama sorts the rest once; invented wor
   await new Promise(r => srv.listen(0, r));
   try {
     Object.assign(process.env, { DATA_DIR: dir, RADIO_HISTORY: '0', OLLAMA_URL: `http://127.0.0.1:${srv.address().port}` }); delete process.env.ANTHROPIC_API_KEY;
-    const radio = createRequire(import.meta.url)('../server/services/radio.js');
+    const req = createRequire(import.meta.url);
+    for (const k of Object.keys(req.cache)) if (/[\\/]server[\\/]/.test(k)) delete req.cache[k];   // another test in this worker may have loaded them with its own data folder
+    const radio = req('../server/services/radio.js');
     expect(radio.doubtful('Alvvays - Archie, Marry Me', 'Alvvays')).toBe(false);
     expect(radio.doubtful('Low Light by Glass Lantern', null)).toBe(true);
     const { DatabaseSync } = await import('node:sqlite');

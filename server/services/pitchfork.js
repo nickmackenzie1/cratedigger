@@ -115,15 +115,22 @@ async function importStep() {
 const link = r => r.url || `https://pitchfork.com/search/?query=${encodeURIComponent(r.artist + ' ' + r.album)}`;
 const shape = (r, full) => ({ artist: r.artist, album: r.album, year: r.year, score: r.score, reviewer: r.reviewer, genre: r.genre, label: r.label, date: r.date, url: link(r), linked: !!r.url, blurb: r.blurb, ...(full ? { review: r.review } : {}) });
 function forArtist(name) { return open().prepare('SELECT * FROM pf_reviews WHERE ak = ? ORDER BY date DESC').all(norm(name)).map(r => shape(r, false)); }
+// the second try (lib/song-match.js): an album by a reviewed artist that the spelling rules couldn't place
+const SM = require('../lib/song-match');
+function askPf(artist, album) {
+  const a = String(artist).split(/,\s*/)[0], cands = open().prepare('SELECT k, album FROM pf_reviews WHERE ak = ? LIMIT 40').all(norm(a));
+  if (cands.length && SK.titleKey(album)) SM.ask('pf', key(a, album), { artist: a, title: String(album), candidates: cands.map(c => ({ k: c.k, title: c.album })) });
+}
 function forAlbum(artist, album, full = true) {
   const d = open(); let rows = d.prepare('SELECT * FROM pf_reviews WHERE k = ?').all(key(artist, album));
   if (!rows.length) { const na = SK.titleKey(album); rows = d.prepare('SELECT * FROM pf_reviews WHERE ak = ?').all(norm(String(artist).split(/,\s*/)[0])).filter(r => { const nb = SK.titleKey(r.album); return nb && na && (nb.startsWith(na) || na.startsWith(nb)); }); }
+  if (!rows.length) { const got = SM.get('pf', key(String(artist).split(/,\s*/)[0], album)); if (got) rows = d.prepare('SELECT * FROM pf_reviews WHERE k = ?').all(got); else if (got === undefined) askPf(artist, album); }
   return rows.map(r => shape(r, full));
 }
 // many records at once (Your records, Radar): just the scores
 function scores(items) {
   const d = open(), st = d.prepare('SELECT score, url, artist, album, reviewer, date FROM pf_reviews WHERE k = ? LIMIT 1'), out = {};
-  for (const it of (Array.isArray(items) ? items : []).slice(0, 1000)) { const k = key(String(it.artist).split(/,\s*/)[0], it.title || it.album); const r = st.get(k); if (r) out[(it.artist + '|' + (it.title || it.album)).toLowerCase()] = { score: r.score, url: link(r), reviewer: r.reviewer, date: r.date }; }
+  for (const it of (Array.isArray(items) ? items : []).slice(0, 1000)) { const k = key(String(it.artist).split(/,\s*/)[0], it.title || it.album); let r = st.get(k); if (!r) { const got = SM.get('pf', k); if (got) r = st.get(got); } if (r) out[(it.artist + '|' + (it.title || it.album)).toLowerCase()] = { score: r.score, url: link(r), reviewer: r.reviewer, date: r.date }; }
   return out;
 }
 function status() { const d = open(); return { reviews: (d.prepare('SELECT COUNT(*) AS n FROM pf_reviews').get() || {}).n || 0, linked: (d.prepare('SELECT COUNT(*) AS n FROM pf_reviews WHERE url IS NOT NULL').get() || {}).n || 0, csv: meta('csv') === '1', jsonl: meta('jsonl') === '1' }; }

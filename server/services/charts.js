@@ -89,8 +89,20 @@ async function importStep() {
 // ---- reading ----
 const shape = r => r && ({ chart: r.chart, name: CHARTS[r.chart].name, title: r.title, artist: r.artist, peak: r.peak, peakWeek: r.peak_week, first: r.first_week, last: r.last_week, weeks: r.weeks });
 // a song (Hot 100) or an album (Billboard 200)
-function song(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'hot100' AND k = ?").all(songKey(artist, title)).map(shape)[0] || null; }
-function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'bb200' AND k = ?").all(songKey(artist, title)).map(shape)[0] || null; }
+// No exact match but the artist charted: the second try (lib/song-match.js) may already know which of their titles
+// it is; if it hasn't been asked, the question is put aside for the background job (the page doesn't wait).
+const SM = require('../lib/song-match');
+function keyFor(chart, artist, title, queue = true) {
+  const k = songKey(artist, title), d = open();
+  if (d.prepare('SELECT 1 FROM ch_songs WHERE chart = ? AND k = ?').get(chart, k)) return k;
+  const got = SM.get(chart, k); if (got) return got; if (got !== undefined || !queue) return k;
+  const ak = artistKey(artist); if (!ak || !titleKey(title)) return k;
+  const cands = d.prepare('SELECT k, title FROM ch_songs WHERE chart = ? AND ak = ? ORDER BY peak LIMIT 40').all(chart, ak);
+  if (cands.length) SM.ask(chart, k, { artist: String(artist), title: String(title), candidates: cands.map(c => ({ k: c.k, title: c.title })) });
+  return k;
+}
+function song(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'hot100' AND k = ?").all(keyFor('hot100', artist, title)).map(shape)[0] || null; }
+function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'bb200' AND k = ?").all(keyFor('bb200', artist, title)).map(shape)[0] || null; }
 // everything an artist charted, best first
 function artist(name) {
   const rows = open().prepare('SELECT * FROM ch_songs WHERE ak = ? ORDER BY peak, first_week').all(artistKey(name));
@@ -106,8 +118,29 @@ function week(chart = 'hot100', day = null) {
 // many songs at once (KEXP lists, Radar, Your records): just the peaks
 function peaks(items, chart = 'hot100') {
   const st = open().prepare('SELECT peak, peak_week, weeks FROM ch_songs WHERE chart = ? AND k = ?'), out = {};
-  for (const it of (Array.isArray(items) ? items : []).slice(0, 1000)) { const r = st.get(chart, songKey(it.artist, it.title)); if (r) out[(it.artist + '|' + it.title).toLowerCase()] = { peak: r.peak, peakWeek: r.peak_week, weeks: r.weeks }; }
+  let asks = 0;   // a long list puts at most 50 questions aside at a time
+  for (const it of (Array.isArray(items) ? items : []).slice(0, 1000)) { const r = st.get(chart, keyFor(chart, it.artist, it.title, asks++ < 50)); if (r) out[(it.artist + '|' + it.title).toLowerCase()] = { peak: r.peak, peakWeek: r.peak_week, weeks: r.weeks }; }
   return out;
+}
+// the songs already played (KEXP's and the stations' summaries, most played first) checked against the Hot 100 a few
+// hundred at a time, so old plays get the second try too, not only the ones a page asks about (user, 2026-12-04:
+// "should it clean up data we already have?"). Only songs whose artist charted are looked at; questions go to the
+// song-match job, which asks once each.
+function sweepStep() {
+  const { DatabaseSync } = require('node:sqlite'), d = open();
+  const charted = new Set(d.prepare("SELECT DISTINCT ak FROM ch_songs WHERE chart = 'hot100'").all().map(r => r.ak));
+  if (!charted.size) return { again: 24 * 3600e3, note: 'no chart yet' };
+  const srcs = [['kexp', path.join(DATA_DIR, 'kexp.db'), 'SELECT artist, song FROM kexp_songs ORDER BY plays DESC LIMIT 2000 OFFSET ?'],
+    ['stations', path.join(DATA_DIR, 'stations.db'), 'SELECT MIN(artist) AS artist, MIN(song) AS song FROM st_songs GROUP BY k ORDER BY SUM(plays) DESC LIMIT 2000 OFFSET ?']];
+  let asked = 0, more = false;
+  for (const [name, file, sql] of srcs) {
+    if (!fs.existsSync(file)) continue;
+    const at = +meta('sweep_' + name) || 0; let rows = [];
+    try { const x = new DatabaseSync(file, { readOnly: true }); try { rows = x.prepare(sql).all(at); } finally { x.close(); } } catch { continue; }
+    for (const r of rows) if (r.artist && r.song && charted.has(artistKey(r.artist)) && asked < 300) { keyFor('hot100', r.artist, r.song); asked++; }
+    if (rows.length === 2000) { meta('sweep_' + name, String(at + 2000)); more = true; } else meta('sweep_' + name, '0');   // the end: next week, from the top (new songs only)
+  }
+  return more ? { again: 3600e3, note: `${asked} songs checked` } : { again: 7 * 864e5, note: `${asked} songs checked, all caught up` };
 }
 function status() {
   const d = open(), c = {};
@@ -116,6 +149,7 @@ function status() {
 }
 
 if (process.env.CHARTS === '1' || (!process.env.CI && process.env.CHARTS !== '0')) {
+  sched.add('charts-sweep', sweepStep, { label: 'Charts: matching songs already played (second try)', quiet: true, hours: [1, 7], every: 24 * 3600e3, first: 30 * 60e3, retry: 6 * 3600e3 });
   sched.add('charts', importStep, { label: 'Charts: Billboard Hot 100 and Billboard 200 (weekly, when they change)', heavy: true, quiet: true, every: 7 * 864e5, first: 15 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };
+module.exports = { sweepStep, FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };

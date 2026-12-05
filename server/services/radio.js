@@ -289,7 +289,7 @@ async function namesStep() {
   let done = 0;
   for (let i = 0; i < todo.length; i += per) {
     const batch = todo.slice(i, i + per);
-    let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join('\n'), 3000)); } catch (e) { if (!done) throw e; break; }
+    let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join("\n"), 3000, "radio-names")); } catch (e) { if (!done) throw e; break; }
     const by = ai.aiName(), now = Math.round(Date.now() / 1000), up = d.prepare('UPDATE radio_names SET kind = ?, artist = ?, song = ?, by = ?, at = ? WHERE raw = ?');
     const plays = d.prepare('UPDATE radio_plays SET artist = ?, song = ? WHERE raw = ?');
     d.exec('BEGIN');

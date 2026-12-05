@@ -114,7 +114,7 @@ POSTS:
 
 async function aiBatch(batch) {
   const payload = batch.map((p) => ({ id: p.id, sub: p.sub, title: p.title, comments: (p.commentTexts || []).slice(0, 10) }));
-  const out = parseJson(await askAI(PROMPT + JSON.stringify(payload), 6000));
+  const out = parseJson(await askAI(PROMPT + JSON.stringify(payload), 6000, "radar-posts"));
   return new Map(out.map((o) => [o.id, o]));
 }
 

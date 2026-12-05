@@ -465,7 +465,7 @@ async function headlines(items) {
       try {
         const res = parseJson(await askAI("For each music headline, give the main artist it's about and the song/album title if any. "
           + 'Skip lists, roundups and non-music headlines. Reply with JSON only: [{"i":0,"artist":"…","title":"…","type":"album|ep|track|article","genres":["…"]}].\n\n'
-          + batch.map((it, k) => `${k}. [${it.feed}] ${it.title}${tagsOf(it).length ? " (tags: " + tagsOf(it).slice(0, 6).join(", ") + ")" : ""}${it.summary ? " — " + it.summary.slice(0, 140) : ""}`).join("\n"), 2500));
+          + batch.map((it, k) => `${k}. [${it.feed}] ${it.title}${tagsOf(it).length ? " (tags: " + tagsOf(it).slice(0, 6).join(", ") + ")" : ""}${it.summary ? " — " + it.summary.slice(0, 140) : ""}`).join("\n"), 2500, "radar-headlines"));
         for (const r of arr(res)) { const it = batch[r.i]; if (it && r.artist) add(it, r); }
         continue;
       } catch (e) { console.log(`  ! AI headline reading failed (using rules): ${e.message}`); }

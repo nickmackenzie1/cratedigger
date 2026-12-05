@@ -78,6 +78,7 @@
           </div>
           <p class="muted jb-intro">Heavy jobs take turns, one at a time, and most wait while you're using Cadence. Run now skips the wait.</p>
           ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
+          ${usageHtml()}
           ${checksHtml()}
         </div>`;
         root.querySelectorAll('[data-jo]').forEach(b => b.onclick = () => { const k = b.dataset.jo; G.open[k] = !G.open[k]; draw(); });
@@ -87,6 +88,27 @@
         root.querySelectorAll('[data-jall]').forEach(b => b.onclick = () => all(b.dataset.jall));
         const re = root.querySelector('#jb-re'); if (re) re.onclick = () => load();
         const ck = root.querySelector('#jb-check'); if (ck) ck.onclick = runChecks;
+        root.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { AU.span = b.dataset.au; draw(); loadUsage(); });
+      }
+      // ---- AI use (user, 2026-12-04: "can I see our token usage"): tokens read and written, per job and AI ----
+      const AU = { d: null, span: 'week' };
+      const loadUsage = () => fetch('api/radar/ai-usage').then(r => r.ok ? r.json() : null).then(d => { if (d) { AU.d = d; if (api.ui.currentRoute() === 'view-jobs') draw(); } }, () => {});
+      loadUsage();
+      const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', other: 'Other' };
+      const num = n => (n || 0).toLocaleString();
+      const aiLabel = a => { const [who, m] = String(a).split(/:(.*)/); return (who === 'ollama' ? 'Ollama' : who === 'claude' ? 'Claude' : who) + (m ? ` (${m})` : ''); };
+      function usageHtml() {
+        const d = AU.d; if (!d) return '';
+        const rows = d[AU.span] || [], tin = rows.reduce((a, r) => a + r.tin, 0), tout = rows.reduce((a, r) => a + r.tout, 0), calls = rows.reduce((a, r) => a + r.calls, 0);
+        const max = Math.max(1, ...(d.days || []).map(x => x.tin + x.tout));
+        return `<h3 class="jb-gh">AI use</h3>
+          <div class="jb-ck jb-ai">
+            <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'}</p>
+              <div class="seg">${[['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']].map(([k, l]) => `<button data-au="${k}" class="${AU.span === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+            <div class="jb-ai-sum"><div><b>${num(tin + tout)}</b><span>tokens</span></div><div><b>${num(tin)}</b><span>read</span></div><div><b>${num(tout)}</b><span>written</span></div><div><b>${num(calls)}</b><span>questions</span></div></div>
+            ${(d.days || []).length > 1 ? `<div class="jb-ai-days" title="Tokens per day, the last 30 days">${d.days.map(x => `<i style="height:${Math.max(2, Math.round((x.tin + x.tout) / max * 100))}%" title="${E(x.day)}: ${num(x.tin + x.tout)} tokens"></i>`).join('')}</div>` : ''}
+            ${rows.length ? `<ul class="jb-ai-l">${rows.map(r => `<li><b>${E(JOBN[r.job] || r.job)}</b><span class="muted">${E(aiLabel(r.ai))}</span><span>${num(r.tin + r.tout)} tokens · ${num(r.calls)} question${r.calls === 1 ? '' : 's'} · ${dur(Math.round(r.ms / Math.max(1, r.calls - r.fails)))} each${r.fails ? ` · ${num(r.fails)} didn't answer` : ''}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin:10px 0 0">Nothing asked ${AU.span === 'today' ? 'today' : 'in this time'}.</p>`}
+          </div>`;
       }
       // ---- Check outside services (2026-11-19): every service THING reaches, asked once, and whether THING can read it ----
       const CK = { d: null, busy: false };
@@ -152,6 +174,9 @@
         .jb-pill b{font-size:16px;color:var(--text)}.jb-pill.zero{opacity:.75}
         .jb-all{display:flex;gap:6px;flex-wrap:wrap}.jb-all svg{width:15px;height:15px}
         .jb-intro{margin:10px 0 4px;font-size:13px}
+        .jb-ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.jb-ai-sum div{display:flex;flex-direction:column}.jb-ai-sum b{font-size:20px;font-variant-numeric:tabular-nums}.jb-ai-sum span{font-size:12px;color:var(--muted)}
+        .jb-ai-days{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:12px}.jb-ai-days i{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0;min-height:2px}
+        .jb-ai-l{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}.jb-ai-l li{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;align-items:baseline}
         .jb-ck{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:12px 14px;margin-bottom:24px}.jb-ck-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.jb-ck-top p{margin:0;flex:1;min-width:220px;font-size:13px}
         .jb-ck-l{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px 16px}.jb-ck-l li{display:flex;gap:8px;align-items:flex-start;font-size:13px}.jb-ck-l li svg{flex:none;margin-top:2px;width:15px;height:15px}
         .jb-ck-l .ck-n{font-size:12px}.ck-ok svg{color:var(--good,#3a9d6a)}.ck-nokey svg{color:var(--muted)}.ck-unreadable svg,.ck-down svg{color:var(--warn,#c08a2b)}
