@@ -317,3 +317,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - AI use (user, 2026-12-04: "can I see our token usage… locally"): every AI answer's tokens (read and written), time
   and failures are counted per day, job and AI in data/ai-usage.db (radar/lib/ai.mjs); the Background work page has
   an "AI use" section (today, 7 days, 30 days, all; tokens per day; per job). /api/radar/ai-usage.
+- Writers page (user picked it 2026-12-04, after Manual Play): plugins/writers.js, #view-writers. Radar now keeps every
+  blog post it reads in radar_posts (text, link, what the headline is about) and doesn't read a headline again on the
+  next scan (it used to send every headline to the AI on every scan). The `writer-picks` job has the AI read each new
+  post once (last 60 days) for every record in it; names not in the post are dropped. The page: posts newest first,
+  per writer or all, the writer's own headline linked back, each record with play, artist page, Want to hear.

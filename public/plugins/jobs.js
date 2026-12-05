@@ -94,7 +94,7 @@
       const AU = { d: null, span: 'week' };
       const loadUsage = () => fetch('api/radar/ai-usage').then(r => r.ok ? r.json() : null).then(d => { if (d) { AU.d = d; if (api.ui.currentRoute() === 'view-jobs') draw(); } }, () => {});
       loadUsage();
-      const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', other: 'Other' };
+      const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', 'writer-picks': 'Writers: reading blog posts', other: 'Other' };
       const num = n => (n || 0).toLocaleString();
       const aiLabel = a => { const [who, m] = String(a).split(/:(.*)/); return (who === 'ollama' ? 'Ollama' : who === 'claude' ? 'Claude' : who) + (m ? ` (${m})` : ''); };
       function usageHtml() {

@@ -224,6 +224,51 @@ export function getKv(key, dflt = null) {
 }
 export function setKv(key, v) { if (open()) db.prepare("INSERT INTO radar_kv (key, json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at").run(key, J(v), Date.now()); }
 // returns how many were new; anything already known gets last_seen/rank updated, charts get a point per run
+// ---- Writers (user, 2026-12-05, after Manual Play): every blog post Radar reads, kept with its text, what its headline
+// says it's about (the rules or the AI; also a cache so the same headline isn't read again each scan) and, once the AI
+// has read the post itself, every release it writes about (words copied from the post only). ----
+function postsTable() {
+  db.exec(`CREATE TABLE IF NOT EXISTS radar_posts (uid TEXT PRIMARY KEY, feed TEXT, title TEXT, url TEXT, date TEXT, image TEXT, text TEXT, listen TEXT,
+    head TEXT, picks TEXT, by TEXT, first_seen INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS radar_posts_feed ON radar_posts(feed, first_seen);
+    CREATE INDEX IF NOT EXISTS radar_posts_todo ON radar_posts(first_seen) WHERE picks IS NULL;`);
+}
+// what each known post's headline was found to be about: uid -> the find (or null: nothing in it), only for posts already read
+export function postHeads(uids) {
+  const out = new Map(); if (!open() || !uids.length) return out; postsTable();
+  const q = db.prepare("SELECT head FROM radar_posts WHERE uid = ?");
+  for (const u of uids) { const r = q.get(u); if (r) out.set(u, r.head ? JSON.parse(r.head) : null); }
+  return out;
+}
+export function savePosts(rows, ts = Math.round(Date.now() / 1000)) {
+  if (!open() || !rows.length) return 0; postsTable(); let n = 0;
+  tx(() => {
+    const ins = db.prepare("INSERT OR IGNORE INTO radar_posts (uid, feed, title, url, date, image, text, listen, head, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const p of rows) n += ins.run(String(p.uid).slice(0, 300), p.feed || null, p.title || null, p.url || null, p.date || null, p.image || null, p.text || null,
+      p.listen && p.listen.length ? JSON.stringify(p.listen) : null, p.head ? JSON.stringify(p.head) : null, ts).changes;
+    db.prepare("DELETE FROM radar_posts WHERE first_seen < ?").run(ts - 400 * 86400);   // a year and a bit
+  });
+  return n;
+}
+// posts the AI hasn't read yet, newest first (only recent ones, with enough text to read)
+export function postsToRead(limit = 10, since = Math.round(Date.now() / 1000) - 60 * 86400) {
+  if (!open()) return []; postsTable();
+  return db.prepare("SELECT uid, feed, title, text FROM radar_posts WHERE picks IS NULL AND first_seen >= ? AND length(text) > 60 ORDER BY first_seen DESC LIMIT ?").all(since, limit);
+}
+export function setPostPicks(uid, picks, by) { if (open()) { postsTable(); db.prepare("UPDATE radar_posts SET picks = ?, by = ? WHERE uid = ?").run(JSON.stringify(picks || []), by || null, uid); } }
+// the Writers page: each feed with how many posts, and the posts (newest first) with the releases they're about
+export function writers({ feed = null, limit = 60, before = null } = {}) {
+  if (!open()) return { feeds: [], posts: [] }; postsTable();
+  const feeds = db.prepare("SELECT feed, COUNT(*) AS posts, MAX(first_seen) AS last FROM radar_posts WHERE feed IS NOT NULL GROUP BY feed ORDER BY MAX(first_seen) DESC").all();
+  const rows = db.prepare(`SELECT uid, feed, title, url, date, image, listen, head, picks, by, first_seen FROM radar_posts WHERE (head IS NOT NULL OR (picks IS NOT NULL AND picks != '[]'))
+    ${feed ? "AND feed = ?" : ""} ${before ? "AND first_seen < ?" : ""} ORDER BY first_seen DESC LIMIT ?`).all(...[feed, before].filter((x) => x != null), Math.min(200, limit));
+  const posts = rows.map((r) => {
+    const picks = r.picks ? JSON.parse(r.picks) : null, head = r.head ? JSON.parse(r.head) : null;
+    const rel = picks && picks.length ? picks : head ? [{ artist: head.artist, title: head.title && head.title !== r.title ? head.title : null, type: head.type || null }] : [];
+    return { uid: r.uid, feed: r.feed, title: r.title, url: r.url, date: r.date, image: r.image, at: r.first_seen, listen: r.listen ? JSON.parse(r.listen) : [], releases: rel, read: !!picks };
+  }).filter((p) => p.releases.length);
+  return { feeds, posts };
+}
 export function upsertSignals(rows, ts) {
   if (!open()) throw new Error("other sources need the database (node:sqlite)");
   let fresh = 0;

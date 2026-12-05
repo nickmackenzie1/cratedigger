@@ -269,7 +269,7 @@ export const SOURCES = {
   },
   blogs: {
     name: "Blogs and magazines", kind: "Headlines", site: null,
-    async fetch(cfg) {
+    async fetch(cfg, ctx) {
       if (!parseFeed) throw new Error("feed parser not available");
       const items = [], errors = [];
       for (const b of blogList(cfg)) {
@@ -280,7 +280,7 @@ export const SOURCES = {
         catch (e) { errors.push(`${b.name}: ${e.message}`); }
       }
       if (!items.length && errors.length) throw new Error(errors.join("; "));
-      const found = await headlines(items);
+      const found = await headlines(items, ctx && ctx.store);
       return Object.assign(found, { warnings: errors });
     },
   },
@@ -446,8 +446,14 @@ export function releaseDate(text, posted) {
   if (!m[3] && Date.UTC(y, mon, day) < Date.UTC(p.getUTCFullYear(), p.getUTCMonth(), p.getUTCDate()) - 7 * 86400e3) y++;
   return `${y}-${String(mon + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
-async function headlines(items) {
+// store (optional): posts already read come back from radar_posts instead of being read again (and the AI asked again);
+// new ones are kept there with their text for the Writers page
+async function headlines(allItems, store = null) {
+  const uidOf = (it) => String(it.link || `${it.feed}|${it.title}`).slice(0, 300);
+  const known = store && store.postHeads ? store.postHeads(allItems.map(uidOf)) : new Map(), heads = new Map();
+  const items = allItems.filter((it) => !known.has(uidOf(it)));
   const out = [], add = (it, f) => {
+    heads.set(uidOf(it), { artist: f.artist, title: f.title || null, type: f.type || null, genres: f.genres || [] });
     const artist = (tagsOf(it).find((c) => c.toLowerCase() === String(f.artist).toLowerCase())) || f.artist;   // the tag's spelling
     const genres = [...(f.genres || []), ...tagsOf(it).filter((c) => c.toLowerCase() !== artist.toLowerCase() && !String(it.title).toLowerCase().includes(c.toLowerCase()) && c.split(" ").length <= 3).map((c) => c.toLowerCase())];
     const announce = ANNOUNCE.test(it.title), release = announce ? releaseDate(`${it.title}. ${it.summary || ""}`, it.date) : null;
@@ -471,9 +477,12 @@ async function headlines(items) {
       } catch (e) { console.log(`  ! AI headline reading failed (using rules): ${e.message}`); }
       for (const it of batch) { const f = byRules(it); if (f) add(it, f); }
     }
-    return out;
-  }
-  for (const it of items) { const f = byRules(it); if (f) add(it, f); }
+  } else for (const it of items) { const f = byRules(it); if (f) add(it, f); }
+  for (const it of allItems) { const h = known.get(uidOf(it)); if (h) add(it, h); }
+  if (store && store.savePosts) try {
+    store.savePosts(items.map((it) => ({ uid: uidOf(it), feed: it.feed, title: it.title, url: it.link || null, date: it.date || null, image: it.image || null,
+      text: it.text || it.summary || null, listen: it.listen, head: heads.get(uidOf(it)) || null })));
+  } catch (e) { console.log(`  ! keeping posts for Writers failed: ${e.message}`); }
   return out;
 }
 
@@ -489,7 +498,7 @@ export function tagsFor(cfg, state) {
 
 export async function runSources(cfg, { store, state, only = null, log = console.log } = {}) {
   cfg = { ...DEFAULT_CFG, ...(cfg || {}), on: { ...DEFAULT_CFG.on, ...(cfg?.on || {}) } };
-  const ctx = { tags: tagsFor(cfg, state) }, ts = now(), summary = [];
+  const ctx = { tags: tagsFor(cfg, state), store }, ts = now(), summary = [];
   for (const [id, src] of Object.entries(SOURCES)) {
     if (only ? !only.includes(id) : !cfg.on[id]) continue;
     if (src.needs && !process.env[src.needs]) { store.addSourceRun({ ts, source: id, ok: 0, n: 0, fresh: 0, ms: 0, error: `skipped: needs ${src.needs}` }); continue; }

@@ -175,6 +175,35 @@ async function dataFresh() {
   return new Promise((ok, no) => { const id = ++dwSeq; dwWait.set(id, { ok, no }); w.ref(); w.postMessage({ id }); });
 }
 // what you listened to (the player sends one line per song heard; nothing about you leaves the NAS)
+// ---- Writers (user, 2026-12-05): the AI reads each new blog post once and lists every release it writes about. It may
+// only copy names that are in the post; the page shows the writer's own headline and link, never the AI's words. ----
+const WRITER_PROMPT = 'Below is a music blog post. List every record it writes about or recommends: the artist and the song, '
+  + 'EP or album title, copied exactly as the post writes them. Leave out artists only mentioned in passing (as an influence, '
+  + 'a comparison, a past tour). Reply with JSON only: [{"artist":"…","title":"…","type":"track|ep|album"}], [] if none.\n\n';
+const squashW = x => String(x || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+async function writerPicksStep() {
+  const ai = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href);
+  if (!ai.hasAI()) return { again: 3600e3 };
+  const { store } = await load(), per = ai.usesOllama() ? 6 : 12, posts = store.postsToRead(per);
+  let done = 0, found = 0;
+  for (const p of posts) {
+    let text;
+    try { text = await ai.askAI(WRITER_PROMPT + `Title: ${p.title}\n\n${p.text}`, 1200, 'writer-picks'); } catch (e) { if (!done) throw e; break; }
+    let out = []; try { out = ai.parseJson(text); } catch {}   // an answer that isn't a list: read, nothing found
+    const hay = squashW(p.title + '\n' + p.text), seen = new Set(), picks = [];
+    for (const x of Array.isArray(out) ? out : []) {
+      if (!x || !x.artist || !hay.includes(squashW(x.artist))) continue;   // a name that isn't in the post: dropped
+      const r = { artist: String(x.artist).trim().slice(0, 120), title: x.title && hay.includes(squashW(x.title)) ? String(x.title).trim().slice(0, 200) : null,
+        type: ['track', 'ep', 'album'].includes(x.type) ? x.type : null };
+      const k = squashW(r.artist + '|' + (r.title || '')); if (!seen.has(k)) { seen.add(k); picks.push(r); }
+    }
+    store.setPostPicks(p.uid, picks.slice(0, 20), ai.aiName()); done++; found += picks.length;
+  }
+  return posts.length === per ? { again: 60e3, note: `${done} posts read, ${found} records found` } : { note: done ? `${done} posts read, ${found} records found` : 'nothing new to read' };
+}
+sched.add('writer-picks', writerPicksStep, { label: 'Writers: the records each blog post is about (Ollama or Claude, once per post)', quiet: true, every: 3 * 3600e3, first: +process.env.WRITERS_DELAY || 8 * 60e3, retry: 3600e3 });
+async function writers(q = {}) { const { store } = await load(); return store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null }); }
+
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
 async function listen(b = {}) {
   const { store } = await load(), { norm } = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'extract.mjs')).href);
@@ -638,4 +667,4 @@ async function digestFile(name) {
 }
 async function spotify() { const { spotify } = await load(); return spotify; }
 
-module.exports = { discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };
+module.exports = { writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };

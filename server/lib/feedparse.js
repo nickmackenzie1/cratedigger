@@ -50,6 +50,8 @@ function parseFeed(xml, base) {
       date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || tag(b, 'dc:date') || '',
       image: img ? bigger(abs(img)) : '',
       summary: strip(html),
+      // the whole post as plain text, paragraphs kept (Writers: the releases a post is about, 2026-12-05)
+      text: decode(String(html)).replace(/<\/(?:p|li|div|h\d|blockquote)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, 6000),
       // tags the writer gave the post (often the artist and the genre)
       categories: [...b.matchAll(/<category\b[^>]*?(?:\bterm=["']([^"']+)["'][^>]*?)?(?:\/>|>([\s\S]*?)<\/category>)/gi)].map(m => decode((m[2] || m[1] || '').replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1'))).filter(c => c && c.length < 80).slice(0, 12),
       listen: listenLinks(decode(html) + ' ' + html),
