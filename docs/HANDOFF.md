@@ -333,3 +333,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - AI log (user, 2026-12-05: "log the prompts and the outputs to see if I like it… dig down"): every question, answer
   and what the job kept (ai_log in data/ai-usage.db, last 200 per job, 20,000 characters each). Background work →
   AI use → click a job: its questions newest first, each with what was kept, the raw answer and the question asked.
+- Idea (user, 2026-12-05): a globe of which artists are popping off where. A spinning globe (or map) with places lit
+  by what's rising there: Radar's sources by city/country (local subreddits, stations' home cities, Bandcamp/Last.fm
+  geo charts, KEXP/station plays by station location), each place showing its climbers; tap a place for its list,
+  tap an artist for their page. Facts from the data only (counts, ranks), no AI text.
