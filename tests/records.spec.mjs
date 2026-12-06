@@ -26,7 +26,7 @@ const RELEASES = {
   3: { title: 'Bleach', artists: [{ name: 'Nirvana' }], community: { have: 50000, want: 4000 }, lowest_price: 28, num_for_sale: 300, tracklist: [{ title: 'Blew' }], videos: [] },
   4: { title: 'Superfuzz Bigmuff', artists: [{ name: 'Mudhoney' }], community: { have: 400, want: 1200 }, lowest_price: 150, num_for_sale: 2, tracklist: [{ title: 'Need' }], videos: [] },
   50: { title: 'Blue Rev', artists: [{ name: 'Alvvays' }], community: { have: 8000, want: 6000 }, lowest_price: 25, num_for_sale: 6, tracklist: [{ title: 'Pharmacist' }, { title: 'Belinda Says' }], videos: [{ uri: 'https://www.youtube.com/watch?v=abcdefghijk', title: 'Alvvays - Belinda Says', duration: 200 }] },
-  7001: { title: 'Lot\'s of Hope', artists: [{ name: 'Pom Pom Squad' }], community: { have: 300, want: 100 }, lowest_price: 30, num_for_sale: 3, tracklist: [{ title: 'Lux' }], videos: [] },
+  7001: { title: 'Lot\'s of Hope', artists: [{ name: 'Pom Pom Squad' }], community: { have: 300, want: 100 }, lowest_price: 30, num_for_sale: 3, tracklist: [{ position: 'A1', title: 'Lux', duration: '3:30' }, { position: 'A2', title: 'Head Over Heels', duration: '2:00' }, { type_: 'heading', title: 'Side B' }, { position: 'B1', title: 'Second Mind', duration: '' }], videos: [] },
 };
 const SEC = d => Math.floor(Date.parse(d) / 1000);
 test.beforeAll(async () => {
@@ -56,6 +56,7 @@ test.beforeAll(async () => {
       return json({ results: [] }); }
     if (P === '/users/nickm/collection/folders/1/releases/7001' && M === 'POST') return json({ instance_id: 9999, resource_url: '' }, 201);
     if (/^\/users\/nickm\/collection\/folders\/\d+\/releases\/\d+\/instances\/\d+(\/fields\/\d+)?$/.test(P) && M === 'POST') { res.writeHead(204); return res.end(); }
+    if (P === '/1/submit-listens' && M === 'POST') return json({ status: 'ok' });
     if (P === '/users/nickm/wants/50' && M === 'POST') return json({ id: 50, notes: JSON.parse(body).notes });
     if (P === '/users/nickm/wants/7001' && M === 'PUT') return json({ id: 7001 }, 201);
     res.writeHead(404); res.end('{}');
@@ -76,7 +77,7 @@ test.beforeAll(async () => {
   // the music folder: Wet Leg's record
   const music = join(dir, 'music'); mkdirSync(join(music, 'Wet Leg', 'Wet Leg'), { recursive: true });
   writeFileSync(join(music, 'Wet Leg', 'Wet Leg', '01 Being in Love.mp3'), Buffer.alloc(2048)); writeFileSync(join(music, 'Wet Leg', 'Wet Leg', '02 Chaise Longue.mp3'), Buffer.alloc(2048));
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, DISCOGS_TOKEN: 'tok-abc123', DISCOGS_API: F, DISCOGS_GAP_MS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', MUSIC_DIR: music, RADIO_HISTORY: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, DISCOGS_TOKEN: 'tok-abc123', DISCOGS_API: F, DISCOGS_GAP_MS: '0', LISTENBRAINZ_TOKEN: 'lbtok', LISTENBRAINZ_API: F, KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', MUSIC_DIR: music, RADIO_HISTORY: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -175,5 +176,54 @@ test('the page: tabs, pulling a record, the rotation, top prices, the booth, the
   await page.getByRole('button', { name: 'Look it up' }).click();
   await expect(page.locator('.rc-hit')).toContainText('You own this pressing', { timeout: 15000 });
   await expect(page.locator('.rc-verdict')).toHaveText('Discogs has it for less (before shipping)');
+  expect(errs).toEqual([]);
+});
+
+test('on the turntable: find a record, log a side, its songs timed back from now and sent on', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const sd = await J('/sides?rid=7001');
+  expect(sd.tracks.map(t => [t.pos, t.title, t.secs])).toEqual([['A1', 'Lux', 210], ['A2', 'Head Over Heels', 120], ['B1', 'Second Mind', null]]);
+  await page.goto(B + '/#view-records'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.locator('[data-r=tab][data-v=turntable]').click();
+  await page.getByLabel("Find the record you're playing").fill('0123456789012');
+  await page.getByRole('button', { name: 'Find it' }).click();
+  await page.getByRole('button', { name: 'This one' }).first().click();
+  await expect(page.getByRole('button', { name: /I played side A/ })).toContainText('(2 songs, 6 min)');
+  const before = Math.floor(Date.now() / 1000);
+  await page.getByRole('button', { name: /I played side A/ }).click();
+  await expect(page.locator('.rc-card', { hasText: 'Recent spins' })).toContainText("Lot's of Hope");
+  await expect(page.locator('.rc-card', { hasText: 'Recent spins' })).toContainText('Side A · 2 songs');
+  // sent to ListenBrainz: the second song ends now, the first ended when the second began
+  await expect.poll(() => asked.filter(x => x.startsWith('POST /1/submit-listens')).length, { timeout: 10000 }).toBeGreaterThanOrEqual(1);
+  const sent = asked.filter(x => x.startsWith('POST /1/submit-listens')).flatMap(x => JSON.parse(x.slice(x.indexOf(' {') + 1)).payload);
+  const lux = sent.find(p => p.track_metadata.track_name === 'Lux'), hh = sent.find(p => p.track_metadata.track_name === 'Head Over Heels');
+  expect(lux.track_metadata).toMatchObject({ artist_name: 'Pom Pom Squad', additional_info: { media_player: 'Turntable', release_name: "Lot's of Hope" } });
+  expect(hh.listened_at - lux.listened_at).toBe(210);
+  expect(Math.abs(hh.listened_at + 120 - before)).toBeLessThan(15);
+  expect((await J('/spins')).recent[0]).toMatchObject({ rid: 7001, side: 'A', songs: 2, mins: 6 });
+  expect(errs).toEqual([]);
+});
+
+test('a photo of a barcode is read in the browser (the iPhone way)', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(B + '/#view-records'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.locator('[data-r=tab][data-v=turntable]').click();
+  // draw an EAN-13 barcode for 0123456789012 and hand it to the photo input as a PNG
+  const png = await page.evaluate(() => {
+    const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+    const G = L.map(c => c.split('').reverse().map(b => b === '1' ? '0' : '1').join('').split('').reverse().join('')).map(c => c.split('').reverse().join(''));
+    const R = L.map(c => c.split('').map(b => b === '1' ? '0' : '1').join(''));
+    const PAR = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+    const d = '0123456789012'.split('').map(Number);
+    let bits = '101'; for (let i = 1; i <= 6; i++) bits += PAR[d[0]][i - 1] === 'L' ? L[d[i]] : G[d[i]];
+    bits += '01010'; for (let i = 7; i <= 12; i++) bits += R[d[i]]; bits += '101';
+    const c = document.createElement('canvas'), m = 3; c.width = (bits.length + 20) * m; c.height = 160; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+    [...bits].forEach((b, i) => { if (b === '1') x.fillRect((i + 10) * m, 10, m, 140); });
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('input[data-r=tt-photo]').setInputFiles({ name: 'barcode.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByLabel("Find the record you're playing")).toHaveValue('123456789012', { timeout: 15000 });   // read as a UPC-A; found either way
+  await expect(page.getByRole('button', { name: 'This one' }).first()).toBeVisible();
   expect(errs).toEqual([]);
 });

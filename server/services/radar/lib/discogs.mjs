@@ -104,7 +104,10 @@ export async function release(rid, { fresh = false } = {}) {
     lowest: j.lowest_price ?? null, forSale: j.num_for_sale ?? null, curr: CURR(),
     labels: (j.labels || []).map((l) => ({ id: l.id, name: l.name, catno: l.catno })), formats: (j.formats || []).map((f) => [f.name, ...(f.descriptions || [])].join(", ")),
     videos: (j.videos || []).filter((v) => /youtube\.com|youtu\.be/.test(v.uri || "")).map((v) => ({ uri: v.uri, title: v.title, secs: v.duration || null })).slice(0, 12),
-    tracks: (j.tracklist || []).filter((t) => t.type_ !== "heading").map((t) => t.title).slice(0, 40), cover: j.images?.[0]?.uri || null };
+    tracks: (j.tracklist || []).filter((t) => t.type_ !== "heading").map((t) => t.title).slice(0, 40), cover: j.images?.[0]?.uri || null,
+    // with sides and lengths, for logging a spin (2026-12-05): "A1", "B3"…; "3:45" → seconds
+    tl: (j.tracklist || []).filter((t) => t.type_ !== "heading" && t.title).slice(0, 60).map((t) => ({ pos: t.position || "", title: t.title,
+      artist: (t.artists || []).map(cleanArtist).join(", ") || null, secs: (/^(\d+):(\d\d)$/.exec(t.duration || "") || []).slice(1).reduce((m, x, i) => m + (i ? +x : +x * 60), 0) || null })) };
   setKv("dgr:" + rid, r); return r;
 }
 // marketplace numbers for one release right now (kv "dgs:<id>", kept 20 hours)

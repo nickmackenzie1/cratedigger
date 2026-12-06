@@ -213,10 +213,11 @@ async function writers(q = {}) { const { store } = await load(); return store.wr
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
 async function listen(b = {}) {
   const { store } = await load(), { norm } = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'extract.mjs')).href);
-  const artist = String(b.artist || '').trim().slice(0, 120), kind = ['preview', 'live', 'kexp'].includes(b.kind) ? b.kind : null;
+  const artist = String(b.artist || '').trim().slice(0, 120), kind = ['preview', 'live', 'kexp', 'vinyl'].includes(b.kind) ? b.kind : null;
   const secs = Math.max(0, Math.min(3 * 3600, Math.round(+b.secs || 0)));
   if (!artist || !kind || secs < 1) return { ok: false };
-  const row = { ts: Math.floor(Date.now() / 1000), artist, artist_key: norm(artist), title: b.title ? String(b.title).slice(0, 200) : null, kind, station: b.station ? String(b.station).slice(0, 80) : null, secs, skipped: !!b.skipped };
+  // a record played on the turntable is logged when you say so, so its songs are given the times they were heard (b.ts)
+  const row = { ts: kind === 'vinyl' && +b.ts > 0 && +b.ts <= Date.now() / 1000 + 60 ? Math.floor(+b.ts) : Math.floor(Date.now() / 1000), artist, artist_key: norm(artist), title: b.title ? String(b.title).slice(0, 200) : null, kind, station: b.station ? String(b.station).slice(0, 80) : null, secs, skipped: !!b.skipped };
   store.addListen(row); soften();
   // and to ListenBrainz, when you've given Cadence your token (in the background: the page doesn't wait)
   if (process.env.LISTENBRAINZ_TOKEN || (process.env.KOITO_URL && process.env.KOITO_TOKEN)) import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'scrobble.mjs')).href).then(S => S.worthSending(row) && S.scrobble(row)).catch(() => {});

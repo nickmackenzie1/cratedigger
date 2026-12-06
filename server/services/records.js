@@ -260,6 +260,9 @@ async function lookup({ barcode, q, sticker } = {}) {
   const code = String(barcode || '').replace(/[^\dA-Za-z-]/g, ''), text = String(q || '').trim();
   if (!code && !text) return { error: 'Type a barcode, catalogue number or name' };
   let res = code ? await d.search({ barcode: code }) : [];
+  // a UPC-A (12 digits) and the same barcode read as EAN-13 (a 0 in front) are one barcode: try the other spelling
+  if (!res.length && /^\d{12}$/.test(code)) res = await d.search({ barcode: '0' + code });
+  if (!res.length && /^0\d{12}$/.test(code)) res = await d.search({ barcode: code.slice(1) });
   if (!res.length && text) res = await d.search({ q: text });
   if (!res.length && code) res = await d.search({ catno: code });
   const x = d.discogsData(), ix = d.discogsIndex(), { norm } = await X();
@@ -317,4 +320,34 @@ if (!process.env.CI || process.env.RECORDS_JOBS) {
   sched.add('records-collector', async () => (on() ? collectorStep() : undefined), { label: 'Your records: label runs and pressings', quiet: true, every: 24 * 3600e3, first: 20 * 60e3, retry: 3600e3 });
 }
 
-module.exports = { build, overview, shelf, pull, pulledIt, rate, move, newCrate, crateMix, radio, radioStep, price, wants, setTop, priceStep, booth, collector, collectorStep, year, lookup, add, note, verdict };
+// ---- On the turntable (2026-12-05, backlog 29): scan or pick a record, say which side you played, and its songs are
+// logged as listens (and sent to ListenBrainz and Koito when they're set up), timed back from now by the songs' lengths.
+// The spins are kept (kv dgSpins, the last 500) for "Recent spins" and how many times each record has been on.
+async function spin({ rid, side = '', positions = null } = {}) {
+  const d = await D(); if (!d.discogsOn()) return { off: true };
+  if (!+rid) return { error: 'Which record?' };
+  let r = await d.release(+rid); if (!r.tl) r = await d.release(+rid, { fresh: true });
+  const tl = r.tl || [], sideOf = p => (String(p).match(/^([A-Z])/i) || [])[1]?.toUpperCase() || '';
+  const pick = Array.isArray(positions) && positions.length ? tl.filter(t => positions.includes(t.pos)) : side ? tl.filter(t => sideOf(t.pos) === String(side).toUpperCase()) : tl;
+  if (!pick.length) return { error: 'No songs on that side' };
+  const radar = require('./radar'), main = String(r.artist || '').split(', ')[0];
+  let end = Math.floor(Date.now() / 1000);
+  // last song ends now; each before it ends when the next one starts
+  const timed = pick.slice().reverse().map(t => { const secs = t.secs || 210, x = { ...t, end: end, secs }; end -= secs; return x; }).reverse();
+  for (const t of timed) await radar.listen({ kind: 'vinyl', artist: t.artist || main, title: t.title, secs: t.secs, ts: t.end, station: r.title });
+  const all = await kv('dgSpins', []);
+  all.unshift({ at: Date.now(), rid: +rid, artist: r.artist, title: r.title, year: r.year || null, cover: r.cover || null, side: positions && positions.length ? null : side || null, songs: timed.length, mins: Math.round(timed.reduce((m, t) => m + t.secs, 0) / 60) });
+  await setKv('dgSpins', all.slice(0, 500));
+  return { ok: true, songs: timed.length, sent: !!(process.env.LISTENBRAINZ_TOKEN || (process.env.KOITO_URL && process.env.KOITO_TOKEN)) };
+}
+async function spins() {
+  const all = await kv('dgSpins', []), by = new Map();
+  for (const s of all) { const x = by.get(s.rid) || { rid: s.rid, artist: s.artist, title: s.title, cover: s.cover, n: 0, last: s.at }; by.set(s.rid, x); x.n++; }
+  return { recent: all.slice(0, 30), most: [...by.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 12) };
+}
+async function sides({ rid } = {}) {
+  const d = await D(); if (!d.discogsOn()) return { off: true };
+  let r = await d.release(+rid); if (!r.tl) r = await d.release(+rid, { fresh: true });
+  return { rid: +rid, artist: r.artist, title: r.title, year: r.year, cover: r.cover, tracks: r.tl || [] };
+}
+module.exports = { spin, spins, sides, build, overview, shelf, pull, pulledIt, rate, move, newCrate, crateMix, radio, radioStep, price, wants, setTop, priceStep, booth, collector, collectorStep, year, lookup, add, note, verdict };

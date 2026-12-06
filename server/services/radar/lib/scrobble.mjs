@@ -18,12 +18,13 @@ export function targets() {
   if (koitoOn()) t.push({ id: "koito", q: "koitoScrobbleQueue", last: "koitoScrobbleLast", url: `${koitoBase()}/apis/listenbrainz/1/submit-listens`, token: process.env.KOITO_TOKEN });
   return t;
 }
-export const worthSending = (l) => (l.kind === "live" || l.kind === "kexp") && !!l.title && l.secs >= MIN_SECS && !l.skipped;
+// a vinyl spin counts too (2026-12-05): you said you played it; songs under two minutes on a record are still heard whole
+export const worthSending = (l) => (((l.kind === "live" || l.kind === "kexp") && l.secs >= MIN_SECS) || l.kind === "vinyl") && !!l.title && !l.skipped;
 export function listenPayload(l) {
   return {
     listened_at: Math.max(0, Math.floor(l.ts - l.secs)),
     track_metadata: { artist_name: l.artist, track_name: l.title,
-      additional_info: { media_player: "CRATE DIGGER", submission_client: "CRATE DIGGER", ...(l.station ? { music_service_name: l.station } : {}) } },
+      additional_info: { media_player: l.kind === "vinyl" ? "Turntable" : "CRATE DIGGER", submission_client: "CRATE DIGGER", ...(l.station && l.kind !== "vinyl" ? { music_service_name: l.station } : {}), ...(l.kind === "vinyl" && l.station ? { release_name: l.station } : {}) } },
   };
 }
 // queue one listen and send everything waiting (up to 100 at a time) to each place that's set up

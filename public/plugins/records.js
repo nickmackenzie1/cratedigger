@@ -173,7 +173,7 @@
         return `<div class="rc-card"><h3>At the record store</h3><p class="muted">Type the barcode, catalogue number or name. Add the sticker price to see how it compares.</p>
           <form class="rc-row rc-store" data-r="store-form"><input class="inp" name="q" placeholder="Barcode, cat no, or artist and title" aria-label="Barcode, catalogue number or name" value="${E(S.storeQ)}" autocomplete="off">
             <input class="inp sm" name="sticker" inputmode="decimal" placeholder="Sticker price" aria-label="Sticker price" value="${E(S.sticker)}">
-            <button class="btn">${ic('search')} Look it up</button>${scan ? `<button class="btn ghost" type="button" data-r="scan">${ic('scan-barcode')} Scan</button>` : ''}</form>
+            <button class="btn">${ic('search')} Look it up</button>${scan ? `<button class="btn ghost" type="button" data-r="scan">${ic('scan-barcode')} Scan</button>` : photoBtn('store-photo')}</form>
           <video class="rc-cam" playsinline muted hidden></video>
           ${!f.paid || !f.found ? `<p class="muted rc-small">To keep what you paid and where you found each record, add notes fields named <b>Paid</b> and <b>Found at</b> on discogs.com (your Collection → Settings → Custom notes fields). They show up here after the next check.</p>` : ''}</div>
           ${st === 'busy' ? `<p class="muted">Asking Discogs…</p>` : st && st.error ? `<p class="muted">${E(st.error)}</p>` : res ? (!res.length ? '<p class="muted">Discogs has nothing for that. Try the catalogue number on the spine.</p>' :
@@ -187,6 +187,39 @@
           </div></li>`).join('')}</ul>`) : ''}${S.tab === 'store' ? boothHtml() : ''}`;
       };
 
+      // ---- On the turntable (2026-12-05): scan or find a record, say which side you played, and it's logged ----
+      const photoBtn = r => `<label class="btn ghost rc-photo">${ic('scan-barcode')} Photo of the barcode<input type="file" accept="image/*" capture="environment" data-r="${r}" hidden></label>`;
+      const turntableHtml = () => {
+        const T = S.tt || (S.tt = { q: '', res: null, rec: null, spins: null });
+        if (!T.spins) { T.spins = 'busy'; get('/spins').then(v => { T.spins = v; }, () => { T.spins = { recent: [], most: [] }; }).then(() => api.ui.refresh()); }
+        const sides = rec => { const by = new Map(); for (const t of rec.tracks) { const sd = (String(t.pos).match(/^([A-Z])/i) || [])[1]; const k = sd ? sd.toUpperCase() : ''; if (!by.has(k)) by.set(k, []); by.get(k).push(t); } return by; };
+        const mins = list => Math.round(list.reduce((m, t) => m + (t.secs || 210), 0) / 60);
+        const rec = T.rec && T.rec !== 'busy' ? T.rec : null;
+        const sp = T.spins && T.spins !== 'busy' ? T.spins : null;
+        return `<div class="rc-card"><h3>On the turntable</h3><p class="muted">Put a record on, then find it here and say what you played. Its songs go into your listening (and to ListenBrainz or Koito, if they're set up), timed back from now.</p>
+          <form class="rc-row" data-r="tt-form"><input class="inp" name="q" placeholder="Barcode, cat no, or artist and title" aria-label="Find the record you're playing" value="${E(T.q)}" autocomplete="off"><button class="btn">${ic('search')} Find it</button>${photoBtn('tt-photo')}</form>
+          ${T.res === 'busy' ? '<p class="muted">Asking Discogs…</p>' : T.res && T.res.error ? `<p class="muted">${E(T.res.error)}</p>` : T.res && T.res.results && !rec ? (!T.res.results.length ? '<p class="muted">Discogs has nothing for that. Try the catalogue number on the spine.</p>'
+            : `<ul class="rc-list">${T.res.results.map(r => `<li class="rc-li">${cover(r)}<div class="rc-pi"><div>${name(r)}</div><div class="muted rc-small">${[r.year, r.country, r.label, r.catno, r.format].filter(Boolean).map(E).join(' · ')}${r.ownThis ? ' · your copy' : ''}</div>
+              <div class="rc-row"><button class="btn sm" data-r="tt-pick" data-rid="${+r.rid}">${ic('disc-3')} This one</button></div></div></li>`).join('')}</ul>`) : ''}
+          ${T.rec === 'busy' ? '<p class="muted">Getting the track list…</p>' : rec ? (() => { const by = sides(rec); return `<div class="rc-li rc-tt">${cover(rec)}<div class="rc-pi"><div><b>${E(rec.title)}</b> <span class="muted">· ${E(rec.artist)}${rec.year ? ' · ' + rec.year : ''}</span></div>
+              <div class="rc-row">${[...by].filter(([k]) => k).map(([k, l]) => `<button class="btn sm" data-r="tt-spin" data-side="${E(k)}">I played side ${E(k)} <span class="muted">(${l.length} songs, ${mins(l)} min)</span></button>`).join('')}
+                <button class="btn sm ghost" data-r="tt-spin" data-side="">The whole record <span class="muted">(${mins(rec.tracks)} min)</span></button><button class="btn sm ghost" data-r="tt-back">Another record</button></div>
+              <details class="rc-small"><summary>The songs</summary><ol class="rc-tl">${rec.tracks.map(t => `<li><span class="muted">${E(t.pos)}</span> ${E(t.title)}${t.secs ? ` <span class="muted">${Math.floor(t.secs / 60)}:${String(t.secs % 60).padStart(2, '0')}</span>` : ''}</li>`).join('')}</ol></details></div></div>`; })() : ''}
+          </div>
+          ${sp && sp.recent.length ? `<div class="rc-card"><h3>Recent spins</h3><ul class="rc-list">${sp.recent.slice(0, 12).map(x => `<li class="rc-li">${cover(x)}<div class="rc-pi"><div><b>${E(x.title)}</b> <span class="muted">· ${E(x.artist)}</span></div>
+              <div class="muted rc-small">${x.side ? 'Side ' + E(x.side) : 'The whole record'} · ${pl(x.songs, 'song')} · ${E(when(x.at))}</div></div></li>`).join('')}</ul>
+            ${sp.most.some(x => x.n > 1) ? `<h4>On the most</h4><ul class="rc-list">${sp.most.filter(x => x.n > 1).map(x => `<li class="rc-li">${cover(x)}<div class="rc-pi"><div><b>${E(x.title)}</b> <span class="muted">· ${E(x.artist)}</span></div><div class="muted rc-small">${pl(x.n, 'spin')}</div></div></li>`).join('')}</ul>` : ''}</div>` : ''}`;
+      };
+      // a photo of a barcode, read in the browser (ZXing, Apache 2.0; loaded only when used). Works on an iPhone over
+      // plain http, where the live camera isn't allowed.
+      const zxing = () => window.ZXing ? Promise.resolve(window.ZXing) : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/zxing/zxing.min.js'; sc.onload = () => ok(window.ZXing); sc.onerror = () => no(new Error('Couldn\'t load the barcode reader')); document.head.appendChild(sc); });
+      async function readPhoto(file) {
+        const Z = await zxing(), u = URL.createObjectURL(file);
+        try { const r = await new Z.BrowserMultiFormatReader().decodeFromImageUrl(u); return r && r.getText(); } catch (e) { return null; } finally { URL.revokeObjectURL(u); }
+      }
+      const ttFind = async q => { const T = S.tt; T.q = q; T.rec = null; T.res = 'busy'; api.ui.refresh(); const digits = /^[\d\s-]{8,14}$/.test(q);
+        try { T.res = await get(`/lookup?${digits ? 'barcode' : 'q'}=${encodeURIComponent(q)}${digits ? '&q=' + encodeURIComponent(q) : ''}`); } catch (er) { T.res = { error: er.message }; } api.ui.refresh(); };
+
       api.views.add({ id: 'records', group: 'music', order: 15, title: 'Your records', icon: '◉', subtitle: 'Your Discogs shelf and wantlist, with KEXP, prices and the record store', wide: true, render: el => {
         const ov = load('ov', '', 3 * 60e3); S.ov = ov && !ov.error ? ov : S.ov;
         let body;
@@ -195,8 +228,8 @@
         else if (ov.off) body = `<div class="rc-card"><h3>Connect Discogs</h3><p class="muted">Paste a Discogs token in Settings → Connections (discogs.com → Settings → Developers → Generate new token). Your collection and wantlist are copied to your NAS every few hours.</p></div>`;
         else if (ov.pending) body = `<div class="rc-card"><p class="muted">Copying your Discogs collection and wantlist. This takes a minute or two the first time.</p></div>`;
         else {
-          const tabs = chips('tab', S.tab, [['shelf', 'Shelf'], ['radio', 'On the radio'], ['wants', 'Wantlist'], ['collector', 'Collector'], ['store', 'Record store']]);
-          const inner = S.tab === 'radio' ? radioHtml() : S.tab === 'wants' ? wantsHtml(ov) : S.tab === 'collector' ? collectorHtml() : S.tab === 'store' ? storeHtml(ov) : shelfHtml(ov);
+          const tabs = chips('tab', S.tab, [['shelf', 'Shelf'], ['radio', 'On the radio'], ['wants', 'Wantlist'], ['collector', 'Collector'], ['store', 'Record store'], ['turntable', 'On the turntable']]);
+          const inner = S.tab === 'radio' ? radioHtml() : S.tab === 'wants' ? wantsHtml(ov) : S.tab === 'collector' ? collectorHtml() : S.tab === 'store' ? storeHtml(ov) : S.tab === 'turntable' ? turntableHtml() : shelfHtml(ov);
           body = `<p class="muted rc-sum">${pl(ov.records, 'record')} · ${pl(ov.wants, 'want')}${ov.value && ov.value.latest ? ` · worth about ${E(money(ov.value.latest.med, ov.curr))}` : ''} · copied from Discogs ${E(when(ov.at))}${ov.details && ov.details.cached < ov.details.total ? ` · details for ${ov.details.cached.toLocaleString()} of ${ov.details.total.toLocaleString()} filled in` : ''}</p>${tabs}<div class="rc-in">${inner}</div>`;
         }
         // keep what you're typing when the page redraws
@@ -246,15 +279,27 @@
           else if (k === 'flip') { const key = b.dataset.k; if (S.flipped.has(key)) S.flipped.delete(key); else S.flipped.add(key); b.classList.toggle('flip'); }
           else if (k === 'adding') { S.adding = +b.dataset.i; api.ui.refresh(); }
           else if (k === 'scan') scanBarcode(root);
+          else if (k === 'tt-pick') { const T = S.tt; T.rec = 'busy'; api.ui.refresh(); try { T.rec = await get('/sides?rid=' + +b.dataset.rid); } catch (er) { T.rec = null; toast(er.message); } api.ui.refresh(); }
+          else if (k === 'tt-back') { S.tt.rec = null; api.ui.refresh(); }
+          else if (k === 'tt-spin') { const T = S.tt, rec = T.rec; if (!rec || rec === 'busy') return; const side = b.dataset.side;
+            const r = await run(() => post('/spin', { rid: rec.rid, side }));
+            if (r && r.ok) { toast(`${side ? 'Side ' + side : 'The whole record'} logged: ${pl(r.songs, 'song')}${r.sent ? ', sent to your scrobbler' : ''}`); T.spins = null; T.rec = null; T.res = null; T.q = ''; api.ui.refresh(); } }
         };
         root.onchange = async e => {
           const t = e.target, k = t.dataset && t.dataset.r;
+          if ((k === 'tt-photo' || k === 'store-photo') && t.files && t.files[0]) {
+            toast('Reading the barcode…'); const code = await readPhoto(t.files[0]).catch(() => null); t.value = '';
+            if (!code) { toast('No barcode found in that photo. Try closer, or type it'); return; }
+            if (k === 'tt-photo') ttFind(code); else { S.storeQ = code; const f = root.querySelector('[data-r=store-form]'); if (f) { f.elements.q.value = code; f.requestSubmit(); } }
+            return;
+          }
           if (k === 'move') { await run(() => post('/move', { iid: +t.dataset.iid, rid: +t.dataset.rid, to: +t.value }), 'Moved to ' + t.selectedOptions[0].textContent); if (S.pull && S.pull.record && S.pull.record.iid === +t.dataset.iid) S.pull.record.folder = +t.value; drop('shelf', 'ov'); }
           else if (k === 'note') { await run(() => post('/note', { iid: +t.dataset.iid, rid: +t.dataset.rid, field: t.dataset.field, value: t.value }), 'Saved on Discogs'); drop('shelf', 'year'); }
         };
         root.oninput = e => { const t = e.target; if (t.dataset && t.dataset.r === 'q') { S.q = t.value; clearTimeout(S.qT); S.qT = setTimeout(() => api.ui.refresh(), 200); } };
         root.onsubmit = async e => {
           e.preventDefault(); const f = e.target, k = f.dataset.r, v = n => (f.elements[n] ? f.elements[n].value.trim() : '');
+          if (k === 'tt-form') { const q = v('q'); if (q) ttFind(q); return; }
           if (k === 'crate-form') { const n = v('crate'); if (!n) return; await run(() => post('/crate', { name: n }), `Made the crate ${n}`); drop('ov'); }
           else if (k === 'top-form') { const t = v('top').replace(',', '.'); await run(() => post('/top', { rid: +f.dataset.rid, top: t ? +t : 0 }), t ? 'Top price saved on Discogs' : 'Top price cleared'); drop('wants'); }
           else if (k === 'store-form') { S.storeQ = v('q'); S.sticker = v('sticker'); if (!S.storeQ) return; S.store = 'busy'; S.adding = null; api.ui.refresh(); const digits = /^[\d\s-]{8,14}$/.test(S.storeQ);
@@ -321,6 +366,7 @@
     .rc-run summary{cursor:pointer;padding:4px 0}
     .rc-store .inp:first-child{flex:1;min-width:200px}.rc-store .inp.sm{width:8em}
     .rc-cam{width:100%;max-width:420px;border-radius:10px}
+    .rc-photo{cursor:pointer;display:inline-flex;gap:6px;align-items:center}.rc-tl{margin:6px 0 0;padding-left:1.4em;columns:2;column-gap:24px}.rc-tt{align-items:flex-start}
     .rc-verdict{font-size:13px;margin:2px 0}.rc-verdict.find{color:var(--accent);font-weight:600}
     .rc-pack{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;perspective:900px}
     .rc-holo{position:relative;height:230px;border:0;padding:0;background:none;cursor:pointer;transform-style:preserve-3d;transition:transform .5s ease;font:inherit;color:inherit}

@@ -391,3 +391,15 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   to another through KEXP (and optionally station) segues, Genius samples/covers/remixes (si_links) and shared credits
   (si_credits, a person as one step; people on more than 400 songs skipped). Bidirectional breadth-first search; no
   same-artist steps. Opened from a song page too. Gets better as song-info looks up more songs each night.
+- 29 (2026-12-05): Your records → On the turntable. Find the record (barcode, cat no, name, or a photo of the barcode:
+  public/vendor/zxing, @zxing/library 0.21.3 UMD, Apache 2.0, loaded only when used; works on an iPhone over plain
+  http where the live camera and BarcodeDetector don't), pick it, "I played side A" / the whole record. records.js
+  spin(): each song logged as a listen (kind 'vinyl', timed back from now by the Discogs track lengths, 3:30 when
+  missing) and sent to ListenBrainz/Koito (media_player "Turntable", release_name); kv dgSpins keeps the last 500
+  for Recent spins and On the most. Discogs release() now keeps `tl` (position, title, artist, length). The Record
+  store tab gets the photo button too when the browser has no live barcode reader. UPC-A and EAN-13 spellings of
+  a barcode are tried both ways.
+- 15 (2026-12-05): RPM Canada is blocked on data. LAC's RPM database is now chart page scans (PDFs) in Collection
+  search, with no per-song entries; github.com/cdrini/rpmd has the 10,534 PDFs and page metadata on archive.org
+  (rpm_dataset) but its song-level CSV (phase 2) isn't out. Options put to the user: OCR the PDFs on the box, use
+  Wikipedia's yearly RPM number-one lists, or wait for rpmd.
