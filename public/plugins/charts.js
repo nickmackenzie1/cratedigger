@@ -1,12 +1,18 @@
 /* Charts (user, 2026-11-30): the Billboard Hot 100 (1958 on) and Billboard 200 (1967 on), kept on the NAS
    (server/services/charts.js). "On the charts" on artist pages, a record's Billboard 200 peak in Your records, and a
    Charts page: pick any week and see that week's chart, and play it in chart order (your own files where you have
-   them, previews for the rest). Source: UT Austin's rwd-billboard-data archive. */
+   them, previews for the rest). Source: UT Austin's rwd-billboard-data archive.
+   Year-End (2026-12-02): each year's Billboard Year-End Hot 100, 1960–2017, with Spotify's measures for most songs
+   (tempo, key, length, energy, danceability, mood), and the averages decade by decade. Collected by Zhao
+   (zhao1701/spotify-song-lyric-analysis) from Wikipedia's tables and Spotify; credited under the list. */
 (() => {
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const day = d => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
   const yr = d => (d ? String(d).slice(0, 4) : '');
   const SRC = '<a href="https://utdata.github.io/rwd-billboard-data/" target="_blank" rel="noopener">Billboard chart archive (UT Austin)</a>';
+  const YSRC = 'Year-End lists from Wikipedia’s Billboard Year-End Hot 100 tables; tempo, key and the other measures are Spotify’s, matched to the songs by <a href="https://github.com/zhao1701/spotify-song-lyric-analysis" target="_blank" rel="noopener">Zhao’s song analysis</a> (a few matches may be a different recording).';
+  const mmss = s => (s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '');
+  const featLine = f => [f.tempo ? f.tempo + ' BPM' : '', f.key || '', mmss(f.length)].filter(Boolean).join(' · ');
   Cadence.registerPlugin({
     id: 'charts', name: 'Charts', version: '1.0.0', category: 'Media', color: '#b07a2a',
     icon: '<path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/>',
@@ -19,9 +25,10 @@
       window.CadenceCharts = {
         artistBlock(name) {
           if (!name) return ''; const v = get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`);
-          if (!v || v.error || (!v.songs.length && !v.albums.length)) return '';
+          if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length))) return '';
           const li = (r, kind) => `<li><b>${E(r.title)}</b> <span class="muted">· peaked at ${peakLine(r)}${kind === 'song' && r.first ? ` · first charted ${E(day(r.first))}` : ''}</span></li>`;
           return `<div class="chx"><h4>On the charts</h4>${v.songs.length ? `<p class="muted chx-h">Billboard Hot 100</p><ul class="chx-l">${v.songs.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
+            ${v.yearEnd && v.yearEnd.length ? `<p class="muted chx-h">Billboard Year-End Hot 100</p><ul class="chx-l">${v.yearEnd.slice(0, 25).map(r => `<li><b>${E(r.title)}</b> <span class="muted">· #${r.rank} of ${r.year}</span></li>`).join('')}</ul>` : ''}
             ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}<p class="muted chx-src">From the ${SRC}.</p></div>`;
         },
         albumLine(artist, title) {
@@ -29,23 +36,43 @@
           return v && v.album ? `<div class="muted rc-small">Billboard 200: peaked at ${peakLine(v.album)}</div>` : '';
         },
       };
-      const S = { chart: api.storage.get('chChart') || 'hot100', date: api.storage.get('chDate') || '' };
+      const S = { chart: api.storage.get('chChart') || 'hot100', date: api.storage.get('chDate') || '', year: +api.storage.get('chYear') || 1984 };
+      // the Year-End view: a year's hundred with Spotify's measures, and how the hits changed decade by decade
+      function yearEndHtml() {
+        const y = get('ye|' + S.year, `api/radio/charts/year-end?year=${S.year}`);
+        if (!y) return api.ui.skeleton(4);
+        if (y.error || !y.list) return '<p class="muted">The Year-End lists are not ready yet.</p>';
+        if (!y.list.length) return '<p class="muted">The Year-End lists are being copied to your NAS. This happens once, in a quiet moment.</p>';
+        const years = []; for (let i = y.last || 2017; i >= (y.first || 1960); i--) years.push(i);
+        const D = y.decades || [];
+        return `<div class="chx-bar"><label class="muted">Year <select class="inp" data-c="year" aria-label="Year">${years.map(i => `<option value="${i}"${i === y.year ? ' selected' : ''}>${i}</option>`).join('')}</select></label>
+            <button class="btn" data-c="playye">Play this year</button></div>
+          <h3>Billboard Year-End Hot 100, ${y.year}</h3>
+          <ol class="chx-week">${y.list.map(r => `<li><span class="chx-pos">${r.rank}</span><div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-c="artist" data-a="${E(r.artist)}">${E(r.artist)}</a></span>
+            ${r.features ? `<div class="muted chx-sm">${E(featLine(r.features))}</div>` : ''}</div></li>`).join('')}</ol>
+          ${D.length ? `<h3>The hits, decade by decade</h3><p class="muted chx-sm">Averages over each decade’s Year-End songs that Spotify measured. Energy, danceability, mood (Spotify calls it valence) and acoustic are Spotify’s own scores, 0 to 100.</p>
+          <div class="chx-scroll"><table class="chx-t"><thead><tr><th>Decade</th><th>Songs</th><th>Tempo</th><th>Length</th><th>Energy</th><th>Danceability</th><th>Mood</th><th>Acoustic</th><th>In a major key</th><th>Explicit</th></tr></thead>
+            <tbody>${D.map(d => `<tr><td>${d.decade}s</td><td>${d.measured}</td><td>${d.tempo ?? ''} BPM</td><td>${mmss(d.length)}</td><td>${d.energy ?? ''}</td><td>${d.danceability ?? ''}</td><td>${d.valence ?? ''}</td><td>${d.acousticness ?? ''}</td><td>${d.major ?? ''}%</td><td>${d.explicit ?? ''}%</td></tr>`).join('')}</tbody></table></div>` : ''}
+          <p class="muted chx-src">${YSRC}</p>`;
+      }
       api.views.add({ id: 'charts', group: 'music', order: 33, title: 'Charts', icon: '📈', subtitle: 'Any week of the Billboard charts since 1958', wide: true, render: el => {
-        const st = get('status', 'api/radio/charts'), w = get(`w|${S.chart}|${S.date}`, `api/radio/charts/week?chart=${S.chart}&date=${encodeURIComponent(S.date)}`);
+        const st = get('status', 'api/radio/charts'), ye = S.chart === 'yearend', w = ye ? null : get(`w|${S.chart}|${S.date}`, `api/radio/charts/week?chart=${S.chart}&date=${encodeURIComponent(S.date)}`);
         const empty = st && !st.error && !Object.values(st.charts).some(c => c.entries);
         el.innerHTML = `<div class="chx-p">
           <p class="muted">Pick a week, and play that chart in order: your own songs in full where you have them, previews for the rest. From the ${SRC}; its makers note a few small errors.</p>
-          <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
-            <label class="muted">Week of <input class="inp" type="date" data-c="date" value="${E(S.date)}" min="1958-08-04" aria-label="Week of"></label>
+          <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200'], ['yearend', 'Year-End']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
+            ${ye ? '' : `<label class="muted">Week of <input class="inp" type="date" data-c="date" value="${E(S.date)}" min="1958-08-04" aria-label="Week of"></label>`}
             ${S.chart === 'hot100' && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>` : ''}</div>
-          ${empty ? '<p class="muted">The charts are being copied to your NAS. This happens once, in a quiet moment, and then weekly.</p>' : !w ? api.ui.skeleton(4) : w.error ? '<p class="muted">The charts are not ready yet.</p>' : !w.week ? '<p class="muted">No chart for that week.</p>' :
+          ${ye ? yearEndHtml() : empty ? '<p class="muted">The charts are being copied to your NAS. This happens once, in a quiet moment, and then weekly.</p>' : !w ? api.ui.skeleton(4) : w.error ? '<p class="muted">The charts are not ready yet.</p>' : !w.week ? '<p class="muted">No chart for that week.</p>' :
             `<h3>${E(w.name)}, week of ${E(day(w.week))}</h3><ol class="chx-week">${w.list.map(r => `<li><span class="chx-pos">${r.pos}</span><div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-c="artist" data-a="${E(r.artist)}">${E(r.artist)}</a></span>
               <div class="muted chx-sm">${r.last ? `last week #${r.last}` : 'new this week'}${r.peak ? ` · peak #${r.peak}` : ''}${r.weeks ? ` · ${r.weeks} week${r.weeks === 1 ? '' : 's'} on` : ''}</div></div></li>`).join('')}</ol>`}</div>`;
         const root = el.querySelector('.chx-p');
-        root.onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT') return; e.preventDefault();
+        root.onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return; e.preventDefault();
           if (b.dataset.c === 'chart') { S.chart = b.dataset.v; api.storage.set('chChart', S.chart); api.ui.refresh(); }
           else if (b.dataset.c === 'artist' && window.CadenceArtist) window.CadenceArtist.open(b.dataset.a);
+          else if (b.dataset.c === 'playye') { const y = C.get('ye|' + S.year); if (y && y.list && window.CadencePreview) window.CadencePreview.playAll(y.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); }
           else if (b.dataset.c === 'play' && w && w.list && window.CadencePreview) window.CadencePreview.playAll(w.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); };
+        const ys = root.querySelector('[data-c=year]'); if (ys) ys.onchange = () => { S.year = +ys.value; api.storage.set('chYear', S.year); api.ui.refresh(); };
         const di = root.querySelector('[data-c=date]'); if (di) di.onchange = () => { S.date = di.value; api.storage.set('chDate', S.date); api.ui.refresh(); };
       } });
     },
@@ -55,6 +82,8 @@
     .chx-l{margin:0;padding-left:1.2em;font-size:14px;display:flex;flex-direction:column;gap:2px}.chx-src{font-size:12px;margin:6px 0 0}
     .chx-p{max-width:860px;display:flex;flex-direction:column;gap:10px}.chx-p h3{margin:4px 0}.chx-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
     .chx-week{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.chx-week li{display:flex;gap:12px;align-items:flex-start}
+    .chx-scroll{overflow-x:auto}.chx-t{border-collapse:collapse;font-size:13px;min-width:640px}.chx-t th,.chx-t td{text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+    .chx-t th:first-child,.chx-t td:first-child{text-align:left}.chx-t th{font-weight:600;color:var(--muted);font-size:12px}
     .chx-pos{min-width:2.2em;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px}.chx-sm{font-size:12px}`;
   document.head.appendChild(css);
 })();

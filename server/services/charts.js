@@ -6,7 +6,12 @@
    the app, and the chart's own text is kept beside it.
    The files are read a piece at a time (lib/stream-text.js) and fetched again weekly when they've changed; the
    summary is rebuilt on its own thread (lib/sql-job.js). Its maintainers note small errors in both archives.
-   RPM Canada (1964–2000) needs a one-time scrape of Library and Archives Canada's search site: not yet. */
+   RPM Canada (1964–2000) needs a one-time scrape of Library and Archives Canada's search site: not yet.
+   Year-End Hot 100, 1960–2017 (2026-12-02, user: "do 1"): every year's top 100 from Wikipedia's tables, with Spotify's
+   audio features (tempo, key, energy, danceability, valence…) for most of them, as collected by Zhao
+   (github.com/zhao1701/spotify-song-lyric-analysis; no licence given: personal use, credited and linked). Spotify
+   closed audio features to new apps in 2024, so this copy is kept. Read once into ch_yearend; the lyrics in that
+   repo are not used. */
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../config');
@@ -30,7 +35,12 @@ function open() {
     CREATE TABLE IF NOT EXISTS ch_songs (chart TEXT NOT NULL, k TEXT NOT NULL, ak TEXT, title TEXT, artist TEXT, peak INTEGER, peak_week TEXT, first_week TEXT, last_week TEXT, weeks INTEGER,
       PRIMARY KEY (chart, k)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS ch_songs_ak ON ch_songs(ak);
-    CREATE TABLE IF NOT EXISTS ch_meta (k TEXT PRIMARY KEY, v TEXT);`);
+    CREATE TABLE IF NOT EXISTS ch_meta (k TEXT PRIMARY KEY, v TEXT);
+    CREATE TABLE IF NOT EXISTS ch_yearend (year INTEGER NOT NULL, rank INTEGER NOT NULL, title TEXT, artist TEXT, k TEXT, ak TEXT,
+      sp_id TEXT, sp_title TEXT, sp_artist TEXT, sp_album TEXT, tempo REAL, key INTEGER, mode INTEGER, duration_ms INTEGER, energy REAL, danceability REAL,
+      valence REAL, acousticness REAL, instrumentalness REAL, speechiness REAL, liveness REAL, loudness REAL, explicit INTEGER, PRIMARY KEY (year, rank)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS ch_yearend_k ON ch_yearend(k);
+    CREATE INDEX IF NOT EXISTS ch_yearend_ak ON ch_yearend(ak);`);
   return db;
 }
 const meta = (k, v) => { const d = open(); if (v === undefined) return (d.prepare('SELECT v FROM ch_meta WHERE k = ?').get(k) || {}).v ?? null; d.prepare('INSERT INTO ch_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, String(v)); };
@@ -79,15 +89,85 @@ function summarize() {
     w.once('error', no);
   });
 }
+// ---- Year-End Hot 100 with Spotify's audio features (read once; the source doesn't change) ----
+const YE_BASE = () => (process.env.YEAREND_BASE || 'https://raw.githubusercontent.com/zhao1701/spotify-song-lyric-analysis/master/data').replace(/\/$/, '');
+async function csvRows(url) {
+  const { streamText, CsvParser } = require('../lib/stream-text');
+  const csv = new CsvParser(), out = []; let head = null;
+  const take = rows => { for (const r of rows) { if (!head) { head = r.map(h => h.trim().toLowerCase()); continue; } out.push(Object.fromEntries(head.map((h, i) => [h, r[i]]))); } };
+  await streamText(url, t => take(csv.feed(t)), { maxBytes: 40 * 1024 * 1024 }); take(csv.end());
+  return out;
+}
+const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+const bare = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');   // that file drops apostrophes and commas
+async function importYearEnd() {
+  const ranks = await csvRows(YE_BASE() + '/billboard.csv'), feats = await csvRows(YE_BASE() + '/spotify.csv');
+  // billboard_df_index is the row's place in billboard.csv (its own "index" column restarts every year); checked by name
+  const byIdx = new Map(), byName = new Map();
+  for (const f of feats) { const i = parseInt(f.billboard_df_index, 10); if (Number.isFinite(i) && !byIdx.has(i)) byIdx.set(i, f); const nk = bare(f.billboard_name) + '|' + bare(f.billboard_artist); if (!byName.has(nk)) byName.set(nk, f); }
+  const d = open(), ins = d.prepare(`INSERT OR REPLACE INTO ch_yearend (year, rank, title, artist, k, ak, sp_id, sp_title, sp_artist, sp_album, tempo, key, mode, duration_ms,
+    energy, danceability, valence, acousticness, instrumentalness, speechiness, liveness, loudness, explicit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  let n = 0, measured = 0;
+  d.exec('BEGIN');
+  try {
+    d.exec('DELETE FROM ch_yearend');
+    for (let i = 0; i < ranks.length; i++) {
+      const r = ranks[i];
+      const year = intOr(r.year), rank = intOr(r.rank), title = r.song || null, artist = r.artist_all || r.artist_base || null;
+      if (!year || !rank || !title) continue;
+      const at = byIdx.get(i), f = (at && bare(at.billboard_name) === bare(r.song) ? at : byName.get(bare(r.song) + '|' + bare(r.artist_all))) || {}; if (f.id) measured++;
+      ins.run(year, rank, title, artist, songKey(artist, title), artistKey(r.artist_base || artist), f.id || null, f.spotify_song || null, f.spotify_artist || null, f.spotify_album || null,
+        num(f.tempo), intOr(f.key), intOr(f.mode), intOr(f.duration_ms), num(f.energy), num(f.danceability), num(f.valence), num(f.acousticness), num(f.instrumentalness),
+        num(f.speechiness), num(f.liveness), num(f.loudness), f.explicit === '' || f.explicit == null ? null : (num(f.explicit) ? 1 : 0));
+      n++;
+    }
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  meta('yearend:at', Date.now());
+  return { rows: n, measured };
+}
 async function importStep() {
   const done = [];
+  // the Year-End lists first and on their own: a weekly chart file that can't be reached doesn't hold them up
+  let ye = null;
+  if (!meta('yearend:at')) { try { const r = await importYearEnd(); ye = `Year-End Hot 100: ${r.rows.toLocaleString('en-CA')} songs, ${r.measured.toLocaleString('en-CA')} with Spotify's audio features`; } catch (e) { ye = 'Year-End Hot 100: ' + e.message; } }
   for (const id of Object.keys(CHARTS)) { const r = await importChart(id); done.push(r.same ? `${CHARTS[id].name} unchanged` : `${CHARTS[id].name}: ${r.rows.toLocaleString('en-CA')} chart entries`); }
+  if (ye) done.push(ye);
   if (done.some(x => !/unchanged/.test(x)) || !meta('summary')) { await summarize(); meta('summary', Date.now()); }
   return { done: true, note: done.join('; ') };
 }
 
 // ---- reading ----
 const shape = r => r && ({ chart: r.chart, name: CHARTS[r.chart].name, title: r.title, artist: r.artist, peak: r.peak, peakWeek: r.peak_week, first: r.first_week, last: r.last_week, weeks: r.weeks });
+// the Year-End Hot 100: a year's list (names as Billboard printed them on the weekly chart, where it matches), a song's
+// years and its Spotify measures, an artist's year-end songs, and the averages by decade
+const KEYS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const feat = r => r && r.tempo != null ? { tempo: Math.round(r.tempo), key: r.key != null && r.key >= 0 ? KEYS[r.key] + (r.mode === 1 ? ' major' : r.mode === 0 ? ' minor' : '') : null,
+  length: r.duration_ms ? Math.round(r.duration_ms / 1000) : null, energy: pct(r.energy), danceability: pct(r.danceability), valence: pct(r.valence), acousticness: pct(r.acousticness), spotify: r.sp_id || null } : null;
+const pct = v => (v == null ? null : Math.round(v * 100));
+const YE_ROW = `SELECT y.*, c.title AS c_title, c.artist AS c_artist FROM ch_yearend y LEFT JOIN ch_songs c ON c.chart = 'hot100' AND c.k = y.k`;
+// the source lower-cases its names: Billboard's own spelling from the weekly chart where it matches, else Spotify's
+// (without "- Single Version" and the like), else capitalised
+const caps = s => String(s || '').replace(/(^|[\s(\-"/])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+const spTidy = s => s ? String(s).replace(/\s+-\s+(?:\d{4}\s+)?(?:single|album|radio|remaster|mono|stereo|re-?recorded|original|from|edit|live|version|digital).*$/i, '').replace(/\s+-\s+\d{4}$/, '').trim() : null;
+const names = r => ({ title: r.c_title || spTidy(r.sp_title) || caps(r.title), artist: r.c_artist || r.sp_artist || caps(r.artist) });
+function yearEnd(year) {
+  const d = open(), y = Math.max(1960, Math.min(2017, parseInt(year, 10) || 2017));
+  const list = d.prepare(YE_ROW + ' WHERE y.year = ? ORDER BY y.rank').all(y).map(r => ({ rank: r.rank, ...names(r), ...(feat(r) ? { features: feat(r) } : {}) }));
+  const span = d.prepare('SELECT MIN(year) AS first, MAX(year) AS last FROM ch_yearend').get() || {};
+  return { year: y, first: span.first || null, last: span.last || null, list };
+}
+function yearEndOf(artist, title) {
+  const rows = open().prepare('SELECT * FROM ch_yearend WHERE k = ? ORDER BY year').all(songKey(artist, title));
+  if (!rows.length) return null;
+  return { years: rows.map(r => ({ year: r.year, rank: r.rank })), features: feat(rows.find(r => r.tempo != null)) };
+}
+function decades() {
+  return open().prepare(`SELECT (year / 10) * 10 AS decade, COUNT(*) AS songs, COUNT(tempo) AS measured, ROUND(AVG(tempo)) AS tempo, ROUND(AVG(energy) * 100) AS energy,
+      ROUND(AVG(danceability) * 100) AS danceability, ROUND(AVG(valence) * 100) AS valence, ROUND(AVG(acousticness) * 100) AS acousticness,
+      ROUND(AVG(mode) * 100) AS major, ROUND(AVG(duration_ms) / 1000) AS length, ROUND(AVG(explicit) * 100) AS explicit
+    FROM ch_yearend GROUP BY decade ORDER BY decade`).all();
+}
 // a song (Hot 100) or an album (Billboard 200)
 // No exact match but the artist charted: the second try (lib/song-match.js) may already know which of their titles
 // it is; if it hasn't been asked, the question is put aside for the background job (the page doesn't wait).
@@ -106,7 +186,8 @@ function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WH
 // everything an artist charted, best first
 function artist(name) {
   const rows = open().prepare('SELECT * FROM ch_songs WHERE ak = ? ORDER BY peak, first_week').all(artistKey(name));
-  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape) };
+  const ye = open().prepare(YE_ROW + ' WHERE y.ak = ? ORDER BY y.rank, y.year').all(artistKey(name)).map(r => ({ year: r.year, rank: r.rank, title: names(r).title }));
+  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape), yearEnd: ye };
 }
 // a week's chart (the time machine): the chart dated on or just before the day asked for
 function week(chart = 'hot100', day = null) {
@@ -147,11 +228,12 @@ function sweepStep() {
 function status() {
   const d = open(), c = {};
   for (const id of Object.keys(CHARTS)) { const r = d.prepare('SELECT COUNT(*) AS n, MIN(week) AS first, MAX(week) AS last FROM ch_entries WHERE chart = ?').get(id); c[id] = { name: CHARTS[id].name, entries: r.n, first: r.first, last: r.last, songs: (d.prepare('SELECT COUNT(*) AS n FROM ch_songs WHERE chart = ?').get(id) || {}).n || 0 }; }
-  return { charts: c, bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })() };
+  const ye = d.prepare('SELECT COUNT(*) AS n, COUNT(tempo) AS measured, MIN(year) AS first, MAX(year) AS last FROM ch_yearend').get();
+  return { charts: c, yearEnd: ye, bytes: (() => { let b = 0; for (const f of [FILE, FILE + '-wal']) try { b += fs.statSync(f).size; } catch {} return b; })() };
 }
 
 if (process.env.CHARTS === '1' || (!process.env.CI && process.env.CHARTS !== '0')) {
   sched.add('charts-sweep', sweepStep, { label: 'Charts: matching songs already played (second try)', quiet: true, hours: [1, 7], every: 24 * 3600e3, first: 30 * 60e3, retry: 6 * 3600e3 });
   sched.add('charts', importStep, { label: 'Charts: Billboard Hot 100 and Billboard 200 (weekly, when they change)', heavy: true, quiet: true, every: 7 * 864e5, first: 15 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { sweepStep, FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };
+module.exports = { sweepStep, yearEnd, yearEndOf, decades, importYearEnd, FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };

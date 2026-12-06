@@ -362,3 +362,12 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   artist anywhere. Until then it keeps its plays and waits (AI corrections → Waiting says how far along it is). The
   AI's "not a song" answers below the threshold wait the same way and aren't asked again.
 - (2026-12-05) Segue chains: "make a playlists of matching ones see how long of play list you can make of popular segues". Done in the Segues tab (Chains, Play all, Chain from here). Also "add other station data if possible with a toggle": done (Other stations too, from the station histories and kept stations, worked out weekly). Automated stations (SomaFM and the like) repeat their own order, so their segues say which station did them.
+- **Ideas from other apps (user, 2026-12-02):**
+  - fsahin/artist-explorer (MIT): a tree of related artists you click through, previewing as you go. Its source
+    (Spotify related artists) is closed to new apps, but Stereo already has similar artists (ListenBrainz, radar_alike)
+    and KEXP's "played together" to grow the tree from.
+  - Chevron7Locked/kima-hub (GPL-3.0): mixes capped at 2 songs per album and 4 per artist; Lidarr for missing albums;
+    OpenSubsonic so phone players can play the NAS library; mood from audio models (models' guesses, so only as plumbing
+    under the "real, not synthetic" rule); its mood weights are CC BY-NC.
+  - staniel359/muffon (AGPL-3.0): search by several tags at once, tag radio, charts by country, lyrics with
+    annotations (Genius, already in the backlog). Its Deezer/VK sources are out under the Downloads rule.

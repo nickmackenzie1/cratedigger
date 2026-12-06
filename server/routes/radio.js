@@ -52,7 +52,8 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     if (p === '/api/radio/charts/peaks' && req.method === 'POST') { const b = await new Promise(ok => { let t = ''; req.on('data', c => { t += c; if (t.length > 256 * 1024) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(t || '{}')); } catch { ok({}); } }); }); return send(res, 200, CH.peaks(b.items, b.chart)); }
     if (p === '/api/radio/charts') return send(res, 200, CH.status());
     if (p === '/api/radio/charts/artist') return send(res, 200, CH.artist(q.name));
-    if (p === '/api/radio/charts/song') return send(res, 200, { song: CH.song(q.artist, q.title), album: CH.album(q.artist, q.title) });
+    if (p === '/api/radio/charts/song') return send(res, 200, { song: CH.song(q.artist, q.title), album: CH.album(q.artist, q.title), yearEnd: CH.yearEndOf(q.artist, q.title) });
+    if (p === '/api/radio/charts/year-end') return send(res, 200, { ...CH.yearEnd(q.year), decades: CH.decades() });
     if (p === '/api/radio/charts/week') return send(res, 200, CH.week(q.chart, q.date));
     return send(res, 404, { error: 'Not found' });
   }
