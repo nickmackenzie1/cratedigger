@@ -361,3 +361,4 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   least 5 times on at least 2 different days (RADIO_NOT_MUSIC_PLAYS / RADIO_NOT_MUSIC_DAYS), as well as not being an
   artist anywhere. Until then it keeps its plays and waits (AI corrections → Waiting says how far along it is). The
   AI's "not a song" answers below the threshold wait the same way and aren't asked again.
+- (2026-12-05) Segue chains: "make a playlists of matching ones see how long of play list you can make of popular segues". Done in the Segues tab (Chains, Play all, Chain from here). Also "add other station data if possible with a toggle": done (Other stations too, from the station histories and kept stations, worked out weekly). Automated stations (SomaFM and the like) repeat their own order, so their segues say which station did them.

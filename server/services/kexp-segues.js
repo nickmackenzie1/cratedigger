@@ -174,12 +174,88 @@ async function build({ full = false } = {}) {
 }
 function kept() { try { const r = K.open().prepare("SELECT v FROM kexp_kept WHERE k = 'segues'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } }
 // for the page: the pairs (all, or only ones more than one show did, so a DJ's weekly opener doesn't lead) and the sets
-function list({ view = 'pairs', many = '1', q = '', limit = 100 } = {}) {
+function list({ view = 'pairs', many = '1', q = '', limit = 100, stations = false } = {}) {
   const v = kept(); if (!v) return { building: true };
+  const cover = { full: +meta('seg_full') || null, upto: (+meta('seg_upto') || 0) * 1000 || null };
   const nq = String(q || '').toLowerCase().trim(), n = Math.max(1, Math.min(600, +limit || 100));
   const has = s => !nq || s.songs.some(x => (x.artist + ' ' + x.song).toLowerCase().includes(nq));
-  if (view === 'sets') return { at: v.at, sets: v.sets.filter(has).slice(0, n) };
-  return { at: v.at, pairs: v.pairs.filter(p => (many !== '1' || p.djs >= 2) && has(p)).slice(0, n), total: v.pairs.length };
+  if (view === 'sets') return { at: v.at, ...cover, sets: v.sets.filter(has).slice(0, n) };
+  const all = stations ? mergePairs(v.pairs) : v.pairs;
+  return { at: v.at, ...cover, pairs: all.filter(p => (many !== '1' || p.djs >= 2) && has(p)).slice(0, n), total: all.length };
+}
+/* Segue chains (user, 2026-12-05: "make a playlist of matching ones, see how long a playlist you can make of popular
+   segues"): songs joined end to end by segues KEXP DJs did more than once (A→B, then B→C…), no song twice. The pairs
+   make a map of which song leads to which; the search walks it, the most-played segue first, and keeps the longest
+   chain it finds from each start (the very longest is a hard search, so it stops after a set amount of looking, and
+   says so). Every link is a real segue, with how many times DJs did it. */
+// KEXP's pairs with the other stations' (station-segues.js) added: a pair both did shows once, with both counts
+function mergePairs(kexp) {
+  let other = []; try { other = require('./station-segues').pairs(); } catch {}
+  const kk = p => p.songs.map(t => (String(t.artist) + '|' + String(t.song)).toLowerCase().trim()).join('>');
+  const by = new Map(kexp.map(p => [kk(p), { ...p, kexp: p.n, stations: [] }]));
+  for (const o of other) { const k = kk(o), x = by.get(k);
+    if (x) { x.n += o.n; x.djs = (x.djs || 0) + o.stations.length; x.stations = o.stations; }
+    else by.set(k, { ...o, kexp: 0 }); }
+  return [...by.values()].sort((a, b) => b.n - a.n);
+}
+const CHAIN_CACHE = new Map();
+function chains({ min = 2, djs = 1, fromA = '', fromS = '', keep = 12, stations = false } = {}) {
+  const v0 = kept(); if (!v0) return { building: true };
+  const v = stations ? { ...v0, pairs: mergePairs(v0.pairs) } : v0;
+  min = Math.max(2, Math.min(20, +min || 2)); djs = Math.max(1, Math.min(10, +djs || 1));
+  const ck = [v.at, min, djs, fromA, fromS, stations ? 's' : 'k'].join('#'), hit = CHAIN_CACHE.get(ck);
+  if (hit) return hit;
+  const kk = t => (String(t.artist) + '|' + String(t.song)).toLowerCase().trim();
+  const node = new Map(), adj = new Map();
+  for (const p of v.pairs) {
+    if (p.n < min || (p.djs || 0) < djs) continue;
+    const [a, b] = p.songs, ka = kk(a), kb = kk(b); if (ka === kb) continue;
+    node.set(ka, a); node.set(kb, b);
+    if (!adj.has(ka)) adj.set(ka, []); adj.get(ka).push({ to: kb, n: p.n, djs: p.djs || null, kexp: p.kexp != null ? p.kexp : p.n, stations: (p.stations || []).map(s => s.name) });
+  }
+  for (const l of adj.values()) l.sort((x, y) => y.n - x.n);
+  const t0 = Date.now(), LIMIT_MS = fromA ? 3000 : 6000;
+  let stopped = false, steps = 0;
+  // the longest walk from one song (most-played segues tried first), within a share of the looking
+  const walk = (start, budget) => {
+    let best = [start], bestN = 0; const path = [start], links = [], seen = new Set([start]); let bestLinks = [];
+    const go = (k, sumN) => {
+      if (++steps > budget || Date.now() - t0 > LIMIT_MS) { stopped = true; return; }
+      if (path.length > best.length || (path.length === best.length && sumN > bestN)) { best = path.slice(); bestN = sumN; bestLinks = links.slice(); }
+      for (const e of adj.get(k) || []) {
+        if (seen.has(e.to)) continue;
+        seen.add(e.to); path.push(e.to); links.push(e);
+        go(e.to, sumN + e.n);
+        path.pop(); links.pop(); seen.delete(e.to);
+        if (stopped || steps > budget) return;
+      }
+    };
+    const before = steps; go(start, 0); const used = steps - before; steps = before + used;
+    return { keys: best, links: bestLinks, sum: bestN };
+  };
+  const shape = c => ({ songs: c.keys.map(k => node.get(k)), links: c.links.map(l => ({ n: l.n, djs: l.djs, kexp: l.kexp, stations: l.stations })), segues: c.sum, len: c.keys.length });
+  let out = [];
+  if (fromA) {
+    const start = kk({ artist: fromA, song: fromS });
+    if (!node.has(start)) { const r = { at: v.at, min, djs, chains: [], none: true }; CHAIN_CACHE.set(ck, r); return r; }
+    out = [shape(walk(start, 400000))];
+  } else {
+    // starts: songs that lead somewhere, the busiest first
+    const starts = [...adj.keys()].sort((a, b) => adj.get(b).length - adj.get(a).length || adj.get(b)[0].n - adj.get(a)[0].n);
+    const per = Math.max(2000, Math.floor(1500000 / Math.max(1, starts.length)));
+    const found = [];
+    for (const st of starts) { if (Date.now() - t0 > LIMIT_MS) { stopped = true; break; } const c = walk(st, steps + per); if (c.keys.length >= 3) found.push(c); }
+    found.sort((a, b) => b.keys.length - a.keys.length || b.sum - a.sum);
+    // different chains, not the same one started one song later
+    const used = [];
+    for (const c of found) {
+      const set = new Set(c.keys); if (used.some(u => [...set].filter(k => u.has(k)).length > set.size / 2)) continue;
+      used.push(set); out.push(shape(c)); if (out.length >= keep) break;
+    }
+  }
+  const r = { at: v.at, min, djs, songs: node.size, segues: [...adj.values()].reduce((a, l) => a + l.length, 0), chains: out, partial: stopped, ms: Date.now() - t0 };
+  CHAIN_CACHE.set(ck, r); if (CHAIN_CACHE.size > 40) CHAIN_CACHE.delete(CHAIN_CACHE.keys().next().value);
+  return r;
 }
 // segues into or out of a song (for a song's page, and for building a playlist one step at a time)
 function around({ artist, song } = {}) {
@@ -191,4 +267,4 @@ function around({ artist, song } = {}) {
 if (K.isOn() && (!process.env.CI || process.env.KEXP_SEGUES)) {
   sched.add('kexp-segues', () => build(), { label: 'KEXP: segues and sets', heavy: true, quiet: true, hours: [2, 6], every: 864e5, first: +process.env.KEXP_SEGUES_DELAY || 10 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { build, fullPass, newPlays, list, around, occurrences, kept, sql, occSql };
+module.exports = { chains, build, fullPass, newPlays, list, around, occurrences, kept, sql, occSql };

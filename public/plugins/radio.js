@@ -173,12 +173,12 @@
       } });
 
       // ---------------- KEXP history: every play the NAS has saved, grouped and counted (no AI) ----------------
-      const K = { cper: api.storage.get('cper') || 'month', wby: api.storage.get('wby') || 'artist', wper: api.storage.get('wper') || 'month', tab: api.storage.get('kTab') || 'top', by: api.storage.get('kBy') || 'artist', period: api.storage.get('kPeriod') || 'month', q: '', group: 'artist', detail: null, cache: {} };
+      const K = { segSt: !!api.storage.get('segSt'), cper: api.storage.get('cper') || 'month', wby: api.storage.get('wby') || 'artist', wper: api.storage.get('wper') || 'month', tab: api.storage.get('kTab') || 'top', by: api.storage.get('kBy') || 'artist', period: api.storage.get('kPeriod') || 'month', q: '', group: 'artist', detail: null, cache: {} };
       // what this page has already shown stays on screen when you come back; a fresh copy is asked for behind it
       // (2026-11-17: "stuff needs to be snappier")
       const segKey = x => x.songs.map(t => t.artist + '|' + t.song).join('>');
       const sget = qs => { const k = 'sg:' + qs; if (K.cache[k] !== undefined) return K.cache[k]; K.cache[k] = null;
-        getJson('api/radio/kexp-segues?' + qs).then(v => { K.cache[k] = v; }, e => { K.cache[k] = { error: e.message }; }).then(() => { if (api.ui.currentRoute() === 'view-kexp-history') api.ui.refresh(); }); return null; };
+        getJson(qs.startsWith('chains') ? 'api/radio/kexp-segues/chains?' + qs.slice(7) : 'api/radio/kexp-segues?' + qs).then(v => { K.cache[k] = v; }, e => { K.cache[k] = { error: e.message }; }).then(() => { if (api.ui.currentRoute() === 'view-kexp-history') api.ui.refresh(); }); return null; };
       const kget = (qs, key = qs) => {
         if (K.cache[key] !== undefined && K.cache[key] !== null && K.stale && K.stale.has(key)) {
           K.stale.delete(key); const had = K.cache[key];
@@ -373,20 +373,43 @@
               ${r && r.decades && r.decades.length ? `<div class="kx-dec">${r.decades.map(x => `<span title="${x.plays} plays"><i style="height:${Math.max(4, Math.round(x.plays / top * 56))}px"></i>${x.decade}s</span>`).join('')}</div>` : ''}
               ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : list(r.plays, p => rowPlay(p), 'No old records in this stretch yet.')}`;
           } else if (K.tab === 'segues') {
-            // songs DJs played back to back more than once (services/kexp-segues.js), and sets played in the same order
-            const sv = K.segv || 'pairs', many = K.segMany !== false, r = sget(`view=${sv}&many=${many ? 1 : 0}&limit=150`);
+            // songs DJs played back to back more than once (services/kexp-segues.js), sets played in the same order, and
+            // chains: segues joined end to end into a playlist (2026-12-05). "Other stations too" adds the station histories
+            // and your kept stations (services/station-segues.js) to Segues and Chains.
+            const sv = K.segv || 'pairs', many = K.segMany !== false, st = !!K.segSt;
+            const cmin = K.cmin || 2, cdj = K.cdj ? 2 : 1, cf = K.chainFrom;
+            const r = sv === 'chains' ? sget(`chains&min=${cmin}&djs=${cdj}&stations=${st ? 1 : 0}${cf ? `&a=${enc(cf.artist)}&s=${enc(cf.song)}` : ''}`) : sget(`view=${sv}&many=${many ? 1 : 0}&limit=150&stations=${st && sv === 'pairs' ? 1 : 0}`);
             const songs = x => x.songs.map(t => `<b>${E(t.song)}</b> <span class="muted">· <a href="#" data-k="artist" data-a="${E(t.artist)}">${E(t.artist)}</a></span>`).join(' <span class="kx-arrow" aria-label="then">→</span> ');
             const yr = t => new Date(t).getFullYear();
+            const day = t => new Date(t).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
             const who = x => { const w = K.segWho && K.segWho.key === segKey(x) ? K.segWho : null; if (!w) return '';
-              return w.list ? `<ul class="kx-who">${w.list.map(o => `<li><span class="muted">${E(new Date(o.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</span> ${E(o.hosts || 'a KEXP DJ')}${o.program ? ` <span class="muted">(${E(o.program)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Looking…</p>'; };
-            const list2 = (r && (sv === 'sets' ? r.sets : r.pairs)) || [];
-            K.segList = list2;
-            inner = `<div class="kx-bar">${chips('segv', sv, [['pairs', 'Segues'], ['sets', 'Sets']])}${sv === 'pairs' ? `<label class="muted kx-c2"><input type="checkbox" id="kx-segmany" ${many ? 'checked' : ''}> Only ones more than one DJ did</label>` : ''}</div>
-              <p class="muted">${sv === 'sets' ? 'Three or four songs KEXP DJs played in the same order more than once.' : 'Songs KEXP DJs played back to back, more than once.'}${r && r.at ? ` Worked out ${E(new Date(r.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))} from every saved play.` : ''}</p>
+              return w.list ? `<ul class="kx-who">${w.list.map(o => `<li><span class="muted">${E(day(o.at))}</span> ${E(o.hosts || 'a KEXP DJ')}${o.program ? ` <span class="muted">(${E(o.program)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Looking…</p>'; };
+            const where = x => x.stations && x.stations.length ? `${x.kexp ? `${x.kexp}× on KEXP · ` : ''}${x.stations.slice(0, 3).map(o => `${o.n}× on ${E(o.name)}`).join(' · ')}${x.stations.length > 3 ? ` · ${x.stations.length - 3} more` : ''}` : '';
+            const cover = r && r.full ? ` Whole history gone through ${E(day(r.full))}${r.upto ? `, new plays added up to ${E(day(r.upto))}` : ''}.` : '';
+            let body2;
+            if (sv === 'chains') {
+              const list3 = (r && r.chains) || []; K.chainList = list3;
+              const link = l => `${l.n}×${l.stations && l.stations.length ? ` <span class="muted">(${l.kexp ? `KEXP ${l.kexp}, ` : ''}${E(l.stations.slice(0, 2).join(', '))}${l.stations.length > 2 ? '…' : ''})</span>` : ''}`;
+              body2 = `<div class="kx-bar">${chips('cmin', String(cmin), [['2', 'Done twice or more'], ['3', '3+ times'], ['5', '5+ times']])}<label class="muted kx-c2"><input type="checkbox" id="kx-cdj" ${K.cdj ? 'checked' : ''}> Only segues more than one DJ${st ? ' or station' : ''} did</label></div>
+                <p class="muted">Songs joined end to end by segues ${st ? 'DJs and stations' : 'KEXP DJs'} did more than once: each song leads into the next the way it was really played, and no song comes twice.${cf ? ` Starting from <b>${E(cf.song)}</b> · ${E(cf.artist)} <button class="btn sm ghost" data-k="chainall">Show the longest instead</button>` : ''}</p>
+                ${!r ? '<p class="muted">Looking for the longest chains…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : r.building ? '<p class="muted">Segues are worked out from the whole history once a week, early in the morning. Check back tomorrow.</p>'
+                : r.none ? '<p class="muted">That song doesn\'t lead into another one by these rules. Try fewer times, or Other stations too.</p>'
+                : !list3.length ? '<p class="muted">No chains of three or more yet.</p>'
+                : `<p class="muted kx-sm">${r.songs.toLocaleString()} songs and ${r.segues.toLocaleString()} segues to go on.${r.partial ? ' The longest possible chain is a slow thing to find, so these are the longest found in a few seconds of looking.' : ''}</p>
+                  ${list3.map((c, i) => `<details class="kx-chain" ${i === 0 || cf ? 'open' : ''}><summary><b>${c.len} songs</b> <span class="muted">· ${c.segues.toLocaleString()} segues behind it · from ${E(c.songs[0].song)} to ${E(c.songs[c.songs.length - 1].song)}</span></summary>
+                    <div class="kx-cb"><button class="btn sm" data-k="chainplay" data-i="${i}">Play all ${c.len}</button></div>
+                    <ol class="kx-cl">${c.songs.map((t, j) => `<li><b>${E(t.song)}</b> <span class="muted">· <a href="#" data-k="artist" data-a="${E(t.artist)}">${E(t.artist)}</a></span>${j < c.links.length ? `<div class="kx-ln muted">↓ ${link(c.links[j])}</div>` : ''}</li>`).join('')}</ol></details>`).join('')}`}`;
+            } else {
+              const list2 = (r && (sv === 'sets' ? r.sets : r.pairs)) || [];
+              K.segList = list2;
+              body2 = `${sv === 'pairs' ? `<div class="kx-bar"><label class="muted kx-c2"><input type="checkbox" id="kx-segmany" ${many ? 'checked' : ''}> Only ones more than one DJ${st ? ' or station' : ''} did</label></div>` : ''}
+              <p class="muted">${sv === 'sets' ? 'Three or four songs KEXP DJs played in the same order more than once.' : `Songs ${st ? 'KEXP DJs and the other stations' : 'KEXP DJs'} played back to back, more than once.`}${r && r.at ? ` Worked out ${E(new Date(r.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}.` : ''}${cover}</p>
               ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : r.building ? '<p class="muted">Segues are worked out from the whole history once a week, early in the morning. Check back tomorrow.</p>'
               : !list2.length ? '<p class="muted">None yet.</p>' : `<ol class="kx-seg">${list2.map((x, i) => `<li><div class="kx-sg">${songs(x)}</div>
-                <div class="muted kx-sm">${x.n} times${x.djs ? ` · by ${x.djs} DJ${x.djs === 1 ? '' : 's'}` : ''} · ${yr(x.first) === yr(x.last) ? yr(x.first) : `${yr(x.first)}–${yr(x.last)}`}${x.firstBy ? ` · first by ${E(x.firstBy)} in ${yr(x.first)}${x.firstShow ? ` (${E(x.firstShow)})` : ''}` : ''}
-                  <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}</div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>`}`;
+                <div class="muted kx-sm">${x.n} times${where(x) ? ` · ${where(x)}` : x.djs ? ` · by ${x.djs} DJ${x.djs === 1 ? '' : 's'}` : ''} · ${yr(x.first) === yr(x.last) ? yr(x.first) : `${yr(x.first)}–${yr(x.last)}`}${x.firstBy ? ` · first by ${E(x.firstBy)} in ${yr(x.first)}${x.firstShow ? ` (${E(x.firstShow)})` : ''}` : ''}
+                  <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 && x.kexp !== 0 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}<button class="btn sm ghost" data-k="chainfrom" data-i="${i}">Chain from here</button></div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>`}`;
+            }
+            inner = `<div class="kx-bar">${chips('segv', sv, [['pairs', 'Segues'], ['sets', 'Sets'], ['chains', 'Chains']])}${sv !== 'sets' ? `<label class="muted kx-c2"><input type="checkbox" id="kx-segst" ${st ? 'checked' : ''}> Other stations too</label>` : ''}</div>${body2}`;
           } else if (K.tab === 'new') {
             const r = kget('view=new&days=14');
             inner = !r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? `<p class="muted">This needs a month of history to compare with. It will fill in as your NAS saves more.</p>`
@@ -414,6 +437,10 @@
           else if (k === 'program' || k === 'dj') { if (b.dataset.v) go({ type: k, name: b.dataset.v }); }
           else if (k === 'back') go((K.stack || []).pop() || null, true);
           else if (k === 'segv') { K.segv = b.dataset.v; api.ui.refresh(); }
+          else if (k === 'cmin') { K.cmin = +b.dataset.v; api.ui.refresh(); }
+          else if (k === 'chainall') { K.chainFrom = null; api.ui.refresh(); }
+          else if (k === 'chainfrom') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; K.chainFrom = { artist: x.songs[0].artist, song: x.songs[0].song }; K.segv = 'chains'; api.ui.refresh(); }
+          else if (k === 'chainplay') { const c = (K.chainList || [])[+b.dataset.i]; if (c && window.CadencePreview) window.CadencePreview.playAll(c.songs.map(t => ({ artist: t.artist, title: t.song }))); }
           else if (k === 'segplay') { const x = (K.segList || [])[+b.dataset.i]; if (x && window.CadencePreview) window.CadencePreview.playAll(x.songs.map(t => ({ artist: t.artist, title: t.song }))); }
           else if (k === 'segwho') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; const key = segKey(x);
             if (K.segWho && K.segWho.key === key) { K.segWho = null; api.ui.refresh(); return; }
@@ -422,6 +449,8 @@
         };
         const f = root.querySelector('#kx-f'); if (f) f.onsubmit = e => { e.preventDefault(); K.q = root.querySelector('#kx-q').value.trim(); api.ui.refresh(); };
         const sm = root.querySelector('#kx-segmany'); if (sm) sm.onchange = () => { K.segMany = sm.checked; api.ui.refresh(); };
+        const ss = root.querySelector('#kx-segst'); if (ss) ss.onchange = () => { K.segSt = ss.checked; api.storage.set('segSt', ss.checked); api.ui.refresh(); };
+        const cd = root.querySelector('#kx-cdj'); if (cd) cd.onchange = () => { K.cdj = cd.checked; api.ui.refresh(); };
         const cb = root.querySelector('#kx-com'); if (cb) cb.onchange = () => { api.storage.set('kComments', cb.checked); api.ui.refresh(); };
       } });
       // fresh numbers each time you open it or come back to the tab (the NAS saves new plays every 5 minutes)
@@ -467,6 +496,7 @@
     .rd-pl li>span.muted{min-width:7.5em;font-size:12px}.rd-pl li>div{flex:1;min-width:0}
     .rd-follow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 14px}.rd-follow .muted{flex-basis:100%;font-size:12px;margin-left:24px}
     .kx-sum{margin:0 0 4px}
+    .kx-chain{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0}.kx-chain summary{cursor:pointer;font-size:14px}.kx-cb{margin:8px 0}.kx-cl{margin:0;padding-left:1.8em;display:flex;flex-direction:column;gap:4px}.kx-cl li{font-size:14px}.kx-ln{font-size:12px;margin:2px 0 0}
     .kx-seg{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:10px}.kx-seg li{font-size:14px}.kx-sg{line-height:1.5}.kx-arrow{color:var(--muted);margin:0 4px}
     .kx-sm{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}.kx-c2{font-size:13px;display:flex;gap:6px;align-items:center}
     .kx-who{list-style:none;margin:6px 0 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:2px}

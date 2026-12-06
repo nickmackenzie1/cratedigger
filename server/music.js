@@ -15,6 +15,7 @@ require('./services/db-tidy');                        // write-ahead logs kept s
 const K = require('./services/kexp-log');             // keeps KEXP's play history (and steps aside while you use Radar)
 require('./services/kexp-archive');                   // saves the KEXP shows you keep
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
+require('./services/station-segues');                  // the other stations' segues, worked out weekly
 require('./services/stations');                       // other stations' play histories (stations.db)
 require('./services/pitchfork');                      // Pitchfork reviews (downloaded once)
 require('./services/charts');                         // Billboard Hot 100 and 200 (charts.db)

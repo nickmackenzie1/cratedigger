@@ -15,6 +15,7 @@ require('./services/db-tidy');                         // the write-ahead logs f
 require('./services/kexp-log');
 require('./services/kexp-archive');
 require('./services/kexp-segues');
+require('./services/station-segues');                  // the other stations' segues, worked out weekly
 require('./services/stations');
 require('./services/pitchfork');
 require('./services/charts');

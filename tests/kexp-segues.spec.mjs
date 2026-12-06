@@ -56,6 +56,35 @@ test('pairs, who did them first, the weekly opener left out, and sets', async ()
   expect(ar.into[0].songs[0].song).toBe('Reckoner'); expect(ar.outOf[0].songs[1].song).toBe('Mykonos');
 });
 
+test('chains: segues joined end to end, and the other stations added with the toggle', async () => {
+  test.setTimeout(60000);
+  const c = await J('/chains?min=2');
+  expect(c.chains[0].songs.map(s => s.song)).toEqual(['Reckoner', 'Skinny Love', 'Mykonos']);
+  expect(c.chains[0].links.map(l => l.n)).toEqual([2, 2]);
+  expect(c.full).toBeUndefined();
+  expect((await J('')).full).toBeGreaterThan(0);
+  // a station plays Mykonos into Holocene twice: with the toggle the chain grows by one, and says where that link came from
+  const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const S = require('./server/services/stations.js'), d = S.open(), now = Math.floor(Date.now() / 1000);
+    const ins = d.prepare('INSERT INTO st_plays (station, at, artist, song) VALUES (?, ?, ?, ?)');
+    for (const t of [now - 9 * 86400, now - 2 * 86400]) { ins.run('rp:main', t, 'Fleet Foxes', 'Mykonos'); ins.run('rp:main', t + 280, 'Bon Iver', 'Holocene'); }
+    require('./server/services/station-segues.js').build().then(r => console.log(JSON.stringify(r)), e => { console.error(e); process.exit(1); });
+  `], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
+  expect(out.status, out.stderr).toBe(0);
+  expect(out.stdout).toMatch(/1 segues done more than once/);
+  const off = await J('/chains?min=2');
+  expect(off.chains[0].len).toBe(3);
+  const on = await J('/chains?min=2&stations=1');
+  expect(on.chains[0].songs.map(s => s.song)).toEqual(['Reckoner', 'Skinny Love', 'Mykonos', 'Holocene']);
+  expect(on.chains[0].links[2]).toMatchObject({ n: 2, kexp: 0 });
+  expect(on.chains[0].links[2].stations.length).toBe(1);
+  const pairs = (await J('?many=0&stations=1')).pairs;
+  expect(pairs.find(p => p.songs[1].song === 'Holocene').stations[0]).toMatchObject({ id: 'rp:main', n: 2 });
+  // from a song
+  const from = await J('/chains?min=2&stations=1&a=Bon%20Iver&s=Skinny%20Love');
+  expect(from.chains[0].songs.map(s => s.song)).toEqual(['Skinny Love', 'Mykonos', 'Holocene']);
+});
+
 test('the Segues tab on KEXP history', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
@@ -66,6 +95,9 @@ test('the Segues tab on KEXP history', async ({ page }) => {
   await expect(row.locator('.kx-who li')).toHaveCount(2);
   await page.locator('.kx-chip[data-v=sets]').click();
   await expect(page.locator('.kx-seg li').first()).toContainText('Mykonos');
+  await page.locator('.kx-chip[data-v=chains]').click();
+  await expect(page.locator('.kx-chain').first()).toContainText('songs', { timeout: 10000 });
+  await expect(page.locator('.kx-chain').first().getByRole('button', { name: /Play all/ })).toBeVisible();
   expect(errs).toEqual([]);
 });
 

@@ -60,8 +60,9 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   if (p.startsWith('/api/radio/kexp-segues')) {
     const SG = require('../services/kexp-segues'), q = Object.fromEntries(url.searchParams);
     if (p === '/api/radio/kexp-segues/build' && req.method === 'POST') { try { return send(res, 200, await SG.build({ full: url.searchParams.get('full') === '1' })); } catch (e) { return send(res, 502, { error: e.message }); } }
-    if (p === '/api/radio/kexp-segues') return send(res, 200, SG.list(q));
+    if (p === '/api/radio/kexp-segues') return send(res, 200, SG.list({ ...q, stations: q.stations === '1' }));
     if (p === '/api/radio/kexp-segues/around') return send(res, 200, SG.around(q));
+    if (p === '/api/radio/kexp-segues/chains') return send(res, 200, SG.chains({ min: q.min, djs: q.djs, fromA: q.a || '', fromS: q.s || '', stations: q.stations === '1' }));
     if (p === '/api/radio/kexp-segues/who') { try { return send(res, 200, await SG.occurrences(q.a1, q.s1, q.a2, q.s2)); } catch (e) { return send(res, 502, { error: e.message }); } }
     return send(res, 404, { error: 'Not found' });
   }
