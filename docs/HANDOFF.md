@@ -371,3 +371,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
     under the "real, not synthetic" rule); its mood weights are CC BY-NC.
   - staniel359/muffon (AGPL-3.0): search by several tags at once, tag radio, charts by country, lyrics with
     annotations (Genius, already in the backlog). Its Deezer/VK sources are out under the Downloads rule.
+- (2026-12-05) User picked 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 and 29 from the numbered backlog. 16 (Year-End) shipped in
+  0.13.17. 8: Song pages (plugins/song.js, #view-song, `CadenceSong.open(artist, title)`, any `data-song` +
+  `data-song-artist`; parts added with `CadenceSong.add`), opened from KEXP history's song view and artist pages.
+  What KEXP DJs have said: kexp-log.js said() (same words once, with how many times; gig/ticket/thank-you notes kept
+  apart by a word rule) and the DJ notes tab (kexp_cfts, its own FTS5 index over comments, filled by the
+  `kexp-comments` job and kept up to date by triggers).

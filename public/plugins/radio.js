@@ -252,7 +252,8 @@
           const s = kget(`view=song&artist=${enc(d.artist)}&song=${enc(d.song)}`);
           if (!s) return back + '<p class="muted">Loading…</p>';
           if (s.error) return back + `<p class="muted">Nothing saved for that song yet.</p>`;
-          return `${back}<div class="kx-head">${art(s.plays[0] && bigArt(s.plays[0].image), true)}<div><h3>${E(s.song)}</h3><p class="muted">${aBtn(s.artist)}${s.album ? ' · ' + E(s.album) : ''} · ${n(s.plays.length, 'play', 'plays')}</p></div></div>
+          return `${back}<div class="kx-head">${art(s.plays[0] && bigArt(s.plays[0].image), true)}<div><h3>${E(s.song)}</h3><p class="muted">${aBtn(s.artist)}${s.album ? ' · ' + E(s.album) : ''} · ${n(s.plays.length, 'play', 'plays')}</p>
+            <a class="btn kx-full" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(s.artist)}">${api.ui.icon('music')}Everything about this song</a></div></div>
             ${list(s.plays, p => rowPlay(p), '')}`;
         }
         if (d.type === 'program' || d.type === 'dj') {
@@ -278,7 +279,8 @@
       };
 
       // the artist page's "Every KEXP play" opens this view on that artist
-      window.CadenceKexpHistory = { artist: name => { K.detail = { type: 'artist', artist: name }; K.stack = []; K.away = false; api.ui.navigate('view-kexp-history'); } };
+      window.CadenceKexpHistory = { artist: name => { K.detail = { type: 'artist', artist: name }; K.stack = []; K.away = false; api.ui.navigate('view-kexp-history'); },
+        song: (artist, song) => { K.detail = { type: 'song', artist, song }; K.stack = []; K.away = false; api.ui.navigate('view-kexp-history'); } };
       // ---- KEXP's two-week archive (2026-11-17): listen from any moment, and shows you keep on the NAS ----
       const KA = window.CadenceKexpArchive = {
         async play(at, meta = {}) {
@@ -354,7 +356,7 @@
         else if (!hist.plays) body = `<p class="muted">Your NAS starts saving KEXP's playlist a few seconds after it starts. Check back in a few minutes.</p>`;
         else if (K.detail) body = detailHtml();
         else {
-          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['segues', 'Segues'], ['search', 'Search']]);
+          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['segues', 'Segues'], ['said', 'DJ notes'], ['search', 'Search']]);
           let inner = '';
           if (K.tab === 'top') {
             const rows = kget(`view=top&by=${K.by}&period=${K.period}&limit=100`);
@@ -410,6 +412,14 @@
                   <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 && x.kexp !== 0 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}<button class="btn sm ghost" data-k="chainfrom" data-i="${i}">Chain from here</button></div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>`}`;
             }
             inner = `<div class="kx-bar">${chips('segv', sv, [['pairs', 'Segues'], ['sets', 'Sets'], ['chains', 'Chains']])}${sv !== 'sets' ? `<label class="muted kx-c2"><input type="checkbox" id="kx-segst" ${st ? 'checked' : ''}> Other stations too</label>` : ''}</div>${body2}`;
+          } else if (K.tab === 'said') {
+            // every comment KEXP DJs have written about what they played, searchable (2026-12-05)
+            const q = K.sq || '', r = q.length > 1 ? kget(`view=said-search&q=${enc(q)}&limit=80`) : null;
+            const one = c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted kx-sm"><button class="kx-link" data-song="${E(c.song || '')}" data-song-artist="${E(c.artist)}"><b>${E(c.song || '')}</b></button> · <a href="#" data-k="artist" data-a="${E(c.artist)}">${E(c.artist)}</a> · ${E(c.hosts || 'a KEXP DJ')} · ${E(new Date(c.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</div></li>`;
+            inner = `<form class="rd-find" id="kx-sf"><input class="inp" id="kx-sq" type="search" placeholder="A word, a band, a place" aria-label="Search what KEXP DJs have said" value="${E(q)}"><button class="btn" type="submit">Search</button></form>
+              <p class="muted">What KEXP DJs wrote about the songs they played: stories behind a record, where a band is from, who's coming to town.</p>
+              ${!r ? '' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? '<p class="muted">The DJs\' comments are still being made searchable. This takes a while the first time; check back later.</p>'
+              : !r.list.length ? '<p class="muted">Nothing found.</p>' : `<ol class="kx-said">${r.list.map(one).join('')}</ol>`}`;
           } else if (K.tab === 'new') {
             const r = kget('view=new&days=14');
             inner = !r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? `<p class="muted">This needs a month of history to compare with. It will fill in as your NAS saves more.</p>`
@@ -447,6 +457,7 @@
             K.segWho = { key, list: null }; api.ui.refresh();
             const [a1, a2] = x.songs; getJson(`api/radio/kexp-segues/who?a1=${enc(a1.artist)}&s1=${enc(a1.song)}&a2=${enc(a2.artist)}&s2=${enc(a2.song)}`).then(l => { if (K.segWho && K.segWho.key === key) K.segWho.list = l; }, () => { if (K.segWho && K.segWho.key === key) K.segWho.list = []; }).then(() => api.ui.refresh()); }
         };
+        const sf = root.querySelector('#kx-sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); K.sq = root.querySelector('#kx-sq').value.trim(); api.ui.refresh(); };
         const f = root.querySelector('#kx-f'); if (f) f.onsubmit = e => { e.preventDefault(); K.q = root.querySelector('#kx-q').value.trim(); api.ui.refresh(); };
         const sm = root.querySelector('#kx-segmany'); if (sm) sm.onchange = () => { K.segMany = sm.checked; api.ui.refresh(); };
         const ss = root.querySelector('#kx-segst'); if (ss) ss.onchange = () => { K.segSt = ss.checked; api.storage.set('segSt', ss.checked); api.ui.refresh(); };
@@ -496,6 +507,7 @@
     .rd-pl li>span.muted{min-width:7.5em;font-size:12px}.rd-pl li>div{flex:1;min-width:0}
     .rd-follow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0 14px}.rd-follow .muted{flex-basis:100%;font-size:12px;margin-left:24px}
     .kx-sum{margin:0 0 4px}
+    .kx-said{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}.kx-said blockquote{margin:0;padding-left:12px;border-left:2px solid var(--line);white-space:pre-line;font-size:14px;line-height:1.5}.kx-said .kx-sm{margin:4px 0 0 14px}
     .kx-chain{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0}.kx-chain summary{cursor:pointer;font-size:14px}.kx-cb{margin:8px 0}.kx-cl{margin:0;padding-left:1.8em;display:flex;flex-direction:column;gap:4px}.kx-cl li{font-size:14px}.kx-ln{font-size:12px;margin:2px 0 0}
     .kx-seg{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:10px}.kx-seg li{font-size:14px}.kx-sg{line-height:1.5}.kx-arrow{color:var(--muted);margin:0 4px}
     .kx-sm{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}.kx-c2{font-size:13px;display:flex;gap:6px;align-items:center}

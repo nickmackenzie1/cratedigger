@@ -23,6 +23,7 @@ const BD = process.env.KEXP_BACKFILL_DAYS;
 const BACK_DAYS = BD == null || BD === '' || /^all$/i.test(BD) ? Infinity : +BD;
 const PAGE = 200, BPAGE = Math.max(50, Math.min(1000, +process.env.KEXP_BACKFILL_PAGE || 1000));
 
+const CFTS_COVERS = r => `${r}.comment IS NOT NULL AND ${r}.comment != '' AND ((SELECT v FROM kexp_meta WHERE k = 'cfts_done') = '1' OR ${r}.id <= CAST(COALESCE((SELECT v FROM kexp_meta WHERE k = 'cfts_cursor'), '0') AS INTEGER))`;
 const FTS_COVERS = r => `((SELECT v FROM kexp_meta WHERE k = 'fts_done') = '1' OR ${r}.id <= CAST(COALESCE((SELECT v FROM kexp_meta WHERE k = 'fts_cursor'), '0') AS INTEGER))`;
 let db = null; const state = require('../lib/jobs-link').share('kexp', { running: false, error: null, lastCheck: 0, backfill: 'waiting' });
 function open() {
@@ -55,6 +56,17 @@ function open() {
     CREATE TRIGGER IF NOT EXISTS kexp_fts_au AFTER UPDATE ON kexp_plays WHEN ${FTS_COVERS('old')} BEGIN
       INSERT INTO kexp_fts (kexp_fts, rowid, artist, song, album) VALUES ('delete', old.id, old.artist, old.song, old.album);
       INSERT INTO kexp_fts (rowid, artist, song, album) VALUES (new.id, new.artist, new.song, new.album); END;`);
+  // the DJs' comments, searchable (2026-12-05, "What KEXP DJs have said"): their own index, only plays with a comment,
+  // filled in by cftsStep() the same way
+  db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS kexp_cfts USING fts5(comment, content='kexp_plays', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS kexp_cfts_ai AFTER INSERT ON kexp_plays WHEN ${CFTS_COVERS('new')} BEGIN
+      INSERT INTO kexp_cfts (rowid, comment) VALUES (new.id, new.comment); END;
+    CREATE TRIGGER IF NOT EXISTS kexp_cfts_ad AFTER DELETE ON kexp_plays WHEN ${CFTS_COVERS('old')} BEGIN
+      INSERT INTO kexp_cfts (kexp_cfts, rowid, comment) VALUES ('delete', old.id, old.comment); END;
+    CREATE TRIGGER IF NOT EXISTS kexp_cfts_au AFTER UPDATE OF comment ON kexp_plays WHEN ${CFTS_COVERS('old')} BEGIN
+      INSERT INTO kexp_cfts (kexp_cfts, rowid, comment) VALUES ('delete', old.id, old.comment); END;
+    CREATE TRIGGER IF NOT EXISTS kexp_cfts_au2 AFTER UPDATE OF comment ON kexp_plays WHEN ${CFTS_COVERS('new')} BEGIN
+      INSERT INTO kexp_cfts (rowid, comment) VALUES (new.id, new.comment); END;`);
   // 2026-11-16 (from kexp.fyi's write-up): KEXP's airdate_before includes that exact time, so asking for "before our
   // oldest play" returned it again and looked like the filter didn't work: undo that switch to offset paging once.
   try {
@@ -302,6 +314,47 @@ function ftsStep() {
     return { again: Math.max(500, took * 3) };
   } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
 }
+// the comments index, the same way (only plays with a comment; most have none)
+function cftsStep() {
+  if (movePending()) return { again: 30e3 };
+  if (meta('cfts_done') === '1') return { done: true };
+  const d = open(), cur = +(meta('cfts_cursor') || 0), t0 = Date.now(), CH = FTS_CHUNK * 5;
+  d.exec('BEGIN');
+  try {
+    const r = d.prepare('SELECT MAX(id) AS hi, COUNT(*) AS n FROM (SELECT id FROM kexp_plays WHERE id > ? ORDER BY id LIMIT ?)').get(cur, CH);
+    if (r.n) d.prepare("INSERT INTO kexp_cfts (rowid, comment) SELECT id, comment FROM kexp_plays WHERE id > ? AND id <= ? AND comment IS NOT NULL AND comment != ''").run(cur, r.hi);
+    meta('cfts_cursor', r.n ? r.hi : cur); if (r.n < CH) meta('cfts_done', '1');
+    d.exec('COMMIT');
+    const took = Date.now() - t0; slowNote('comments index step', took);
+    try { const tot = d.prepare('SELECT MAX(id) AS m FROM kexp_plays').get().m || 0; sched.progress('kexp-comments', { done: r.n ? r.hi : cur, total: tot, unit: 'plays', what: 'DJ comments' }); } catch {}
+    if (r.n < CH) return { done: true, note: 'DJ comments searchable' };
+    return { again: Math.max(500, took * 3) };
+  } catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+}
+const cftsReady = () => { try { return meta('cfts_done') === '1'; } catch { return false; } };
+// What KEXP DJs have said about a song: every comment, oldest first. A DJ often repeats a comment through a show or a
+// week, so the same words are shown once with how many times. Notes that are about something else (a gig, tickets, a
+// session, a thank-you) are marked so the page can keep them apart; the rest are what the DJ said about the record.
+const NOTICE = /\b(tickets?|tix|on sale|tour(ing)? dates?|plays? (at|the)\b.{0,40}\b(tonight|tomorrow|this (week|weekend|friday|saturday|sunday))|live at the|in[- ]studio|kexp session|support (kexp|listener)|donat|pledge|thank(s| you) (to|for)|happy birthday|rest in peace|\brip\b|giveaway|win (a|tickets))/i;
+function said(artistName, title, { limit = 300 } = {}) {
+  const rows = open().prepare(`SELECT p.id, p.airdate, p.comment, s.hosts, s.program FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
+    WHERE p.artist = ? COLLATE NOCASE AND p.song = ? COLLATE NOCASE AND p.comment IS NOT NULL AND p.comment != '' ORDER BY p.airdate`).all(String(artistName || ''), String(title || ''));
+  const by = new Map();
+  for (const r of rows) {
+    const k = String(r.comment).toLowerCase().replace(/\s+/g, ' ').trim();
+    const x = by.get(k); if (x) { x.times++; x.last = iso(r.airdate); if (r.hosts && !x.hosts.includes(r.hosts)) x.hosts.push(r.hosts); continue; }
+    by.set(k, { id: r.id, at: iso(r.airdate), last: iso(r.airdate), comment: r.comment, hosts: r.hosts ? [r.hosts] : [], program: r.program || null, times: 1, notice: NOTICE.test(r.comment) });
+  }
+  return [...by.values()].slice(-lim(limit, 300, 1000));
+}
+// search every comment (once the index is built); the newest first
+function searchSaid(q, { limit = 60, before = 0 } = {}) {
+  const fq = ftsQuery(q); if (!fq) return { ready: cftsReady(), list: [] };
+  if (!cftsReady()) return { ready: false, list: [] };
+  const rows = open().prepare(`SELECT p.id, p.airdate, p.artist, p.song, p.album, p.comment, p.image, s.hosts, s.program FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
+    WHERE p.id IN (SELECT rowid FROM kexp_cfts WHERE kexp_cfts MATCH ?) ${before ? 'AND p.airdate < ?' : ''} ORDER BY p.airdate DESC LIMIT ?`).all(...[fq, ...(before ? [+before] : []), lim(limit, 60, 200)]);
+  return { ready: true, list: rows.map(r => ({ id: r.id, at: iso(r.airdate), artist: r.artist, song: r.song, album: r.album, comment: r.comment, image: r.image, hosts: r.hosts, program: r.program, notice: NOTICE.test(r.comment) })) };
+}
 const ftsReady = () => { try { return meta('fts_done') === '1'; } catch { return false; } };
 // words → an FTS5 query: every word must appear (in the artist, song or album), each as a prefix ("big thi" finds Big Thief)
 const ftsQuery = q => { const w = String(q || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []; return w.length ? w.slice(0, 8).map(t => `"${t}"*`).join(' ') : null; };
@@ -499,6 +552,7 @@ function start() {
     sched.add('kexp-new', async () => { try { countPlaysOnce().catch(() => {}); await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
       { label: 'KEXP: new plays', every: EVERY, first: 0 });
     sched.add('kexp-backfill', backfillJob, { label: 'KEXP: filling in the past', heavy: true, quiet: true, every: STEP, first: STEP });
+    sched.add('kexp-comments', cftsStep, { label: 'KEXP: DJ comments, searchable', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_CFTS_DELAY || 120e3, retry: 60e3 });
     sched.add('kexp-fts', ftsStep, { label: 'KEXP: search index', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_FTS_DELAY || 90e3, retry: 60e3 });
     sched.add('kexp-monthly', buildMonthlyStep, { label: 'KEXP: plays per month', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_MONTHLY_DELAY || 75e3, retry: 60e3 });
     sched.add('kexp-lists', warmLists, { label: 'KEXP: Top and Winners lists, made ahead', heavy: true, quiet: true, every: 5 * 60e3, first: +process.env.KEXP_LISTS_DELAY || 45e3, retry: 5 * 60e3 });
@@ -771,4 +825,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { said, searchSaid, cftsStep, cftsReady, countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

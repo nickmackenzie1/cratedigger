@@ -1,0 +1,82 @@
+// Song pages and What KEXP DJs have said (2026-12-05): every comment on a song, the same words once with how many
+// times, gig and thank-you notes kept apart; the comments made searchable in the background (and kept up to date);
+// the song page, opened from KEXP history, and the DJ notes tab.
+import { test, expect } from '@playwright/test';
+import { createServer } from 'node:http';
+import { createServer as netServer } from 'node:net';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+const freePort = () => new Promise(r => { const s = netServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+let fake, B, server, dir;
+const T = d => Math.floor(Date.parse(d) / 1000);
+test.beforeAll(async () => {
+  fake = createServer((req, res) => { res.writeHead(404); res.end('{}'); });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  dir = mkdtempSync(join(tmpdir(), 'cadence-song-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
+  const k = new DatabaseSync(join(dir, 'kexp.db'));
+  k.exec(`CREATE TABLE kexp_plays (id INTEGER PRIMARY KEY, airdate INTEGER NOT NULL, artist TEXT, song TEXT, album TEXT, label TEXT, release_date TEXT, rotation TEXT, comment TEXT, live INTEGER, local INTEGER, request INTEGER, image TEXT, show_id INTEGER);
+    CREATE TABLE kexp_shows (id INTEGER PRIMARY KEY, program TEXT, tags TEXT, hosts TEXT, start INTEGER, tagline TEXT, image TEXT);
+    CREATE TABLE kexp_meta (k TEXT PRIMARY KEY, v TEXT); INSERT INTO kexp_meta VALUES ('fix_airbreak', '1'), ('fix_inclusive', '1');`);
+  const show = k.prepare('INSERT INTO kexp_shows (id, program, hosts) VALUES (?, ?, ?)'), ins = k.prepare('INSERT INTO kexp_plays (airdate, artist, song, album, comment, show_id) VALUES (?, ?, ?, ?, ?, ?)');
+  show.run(1, 'The Afternoon Show', 'Cheryl Waters'); show.run(2, 'The Morning Show', 'John Richards');
+  const story = 'Recorded in a cabin in Wisconsin over one winter, after the band broke up.';
+  ins.run(T('2008-02-01T21:00:00Z'), 'Bon Iver', 'Skinny Love', 'For Emma, Forever Ago', story, 1);
+  ins.run(T('2008-02-03T21:00:00Z'), 'Bon Iver', 'Skinny Love', 'For Emma, Forever Ago', story + ' ', 1);           // the same words again
+  ins.run(T('2008-05-10T15:00:00Z'), 'bon iver', 'skinny love', 'For Emma, Forever Ago', 'Bon Iver plays the Showbox tonight, tickets still available!', 2);
+  ins.run(T('2009-01-10T15:00:00Z'), 'Bon Iver', 'Skinny Love', 'For Emma, Forever Ago', null, 2);
+  ins.run(T('2012-03-01T15:00:00Z'), 'Fleet Foxes', 'Mykonos', 'Sun Giant', 'From Seattle, harmonies learned singing in the car.', 2);
+  k.close();
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, KEXP_LOG: '1', KEXP_CFTS_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0' }, stdio: 'ignore' });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+});
+test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
+const J = async q => (await fetch(B + '/api/radio/kexp?' + q)).json();
+
+test('what KEXP DJs have said, and searching every comment', async () => {
+  const said = await J('view=said&artist=Bon%20Iver&song=Skinny%20Love');
+  expect(said.length).toBe(2);
+  expect(said[0]).toMatchObject({ times: 2, hosts: ['Cheryl Waters'], program: 'The Afternoon Show', notice: false });
+  expect(said[0].comment).toMatch(/^Recorded in a cabin/);
+  expect(said[1]).toMatchObject({ notice: true, hosts: ['John Richards'] });
+  // not searchable until the index is built (in the background)
+  expect(await J('view=said-search&q=wisconsin')).toEqual({ ready: false, list: [] });
+  const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const K = require('./server/services/kexp-log.js'); let r; do { r = K.cftsStep(); } while (r.again);
+    // a play saved after the index is done is searchable straight away
+    K.open().prepare("INSERT INTO kexp_plays (airdate, artist, song, comment, show_id) VALUES (?, 'Alvvays', 'Archie, Marry Me', 'Toronto band, the singer grew up on Cape Breton', 1)").run(${T('2014-07-01T21:00:00Z')});
+    console.log(JSON.stringify(r));
+  `], { env: { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_API: 'http://127.0.0.1:9' }, encoding: 'utf8' });
+  expect(out.status, out.stderr).toBe(0);
+  const w = await J('view=said-search&q=wisconsin');
+  expect(w.ready).toBe(true); expect(w.list.map(x => x.song)).toEqual(['Skinny Love', 'Skinny Love']);
+  expect(w.list[0]).toMatchObject({ artist: 'Bon Iver', hosts: 'Cheryl Waters' });
+  expect((await J('view=said-search&q=cape%20breton')).list.map(x => x.artist)).toEqual(['Alvvays']);
+  expect((await J('view=said-search&q=harmon')).list.map(x => x.song)).toEqual(['Mykonos']);     // word starts
+});
+
+test('the song page from KEXP history, and the DJ notes tab', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.CadenceKexpHistory.song('Bon Iver', 'Skinny Love'));
+  await page.getByRole('link', { name: 'Everything about this song' }).click();
+  await expect(page).toHaveURL(/#view-song$/);
+  await expect(page.locator('.so-head h2')).toHaveText('Skinny Love');
+  await expect(page.locator('.so-facts').first()).toContainText('4 KEXP plays, 2008–2009');
+  const sec = page.locator('.so-sec', { hasText: 'What KEXP DJs have said' });
+  await expect(sec.locator('> .so-said blockquote')).toHaveCount(1);
+  await expect(sec).toContainText('Cheryl Waters · The Afternoon Show · Feb 1, 2008 · said 2 times');
+  await expect(sec.locator('.so-more summary')).toContainText('Other notes: gigs, sessions, thank-yous (1)');
+  // the DJ notes tab
+  await page.goBack();
+  await page.locator('.kx-back').click();
+  await page.locator('.kx-chip[data-v=said]').click();
+  await page.getByLabel('Search what KEXP DJs have said').fill('seattle');
+  await page.getByLabel('Search what KEXP DJs have said').press('Enter');
+  await expect(page.locator('.kx-said li')).toHaveCount(1);
+  await page.locator('.kx-said li button', { hasText: 'Mykonos' }).click();
+  await expect(page.locator('.so-head h2')).toHaveText('Mykonos');
+  expect(errs).toEqual([]);
+});
