@@ -52,12 +52,18 @@ async function live(mbid) {
     url: `https://www.setlist.fm/search?query=${encodeURIComponent(all.setlist[0].artist ? all.setlist[0].artist.name : '')}` });
 }
 // the latest shows listed in your city (Shows page)
+// setlist.fm's venue names, the same way as on Shows (radar/lib/venues.mjs)
+async function tidy(v) {
+  if (!v || !Array.isArray(v.shows)) return v;
+  try { const V = await import(require('url').pathToFileURL(require('path').join(__dirname, 'radar', 'lib', 'venues.mjs')).href); return { ...v, shows: V.tidyVenues(v.shows) }; } catch { return v; }
+}
 async function localShows() {
   if (!process.env.SETLISTFM_API_KEY) return { off: true };
-  const k = CITY() + '|' + COUNTRY(), c = cached('setlist-city', k, 864e5 * 2); if (c !== undefined) return c;
+  const k = CITY() + '|' + COUNTRY(), c = cached('setlist-city', k, 864e5 * 2); if (c !== undefined) return tidy(c);
   if (outsideOff()) return { none: true };
   const j = await sl(`/search/setlists?cityName=${encodeURIComponent(CITY())}&countryCode=${encodeURIComponent(COUNTRY())}&p=1`);
-  return keep('setlist-city', k, { city: CITY(), total: (j && j.total) || 0, shows: ((j && j.setlist) || []).filter(x => !STATE() || !x.venue || !x.venue.city || (x.venue.city.stateCode || '') === STATE()).map(show) });
+  const out = keep('setlist-city', k, { city: CITY(), total: (j && j.total) || 0, shows: ((j && j.setlist) || []).filter(x => !STATE() || !x.venue || !x.venue.city || (x.venue.city.stateCode || '') === STATE()).map(show) });
+  return tidy(out);
 }
 
 // ---- the Live Music Archive ----

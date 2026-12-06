@@ -51,6 +51,9 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
   // the AI's questions and answers, newest first, with what was kept (Background work → AI use → a job)
   if (p === '/api/radar/ai-log' && req.method === 'GET') return send(res, 200, (await import('../services/radar/lib/ai.mjs')).log({ job: url.searchParams.get('job'), limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
   // AI corrections: song matches made by the second try, to check and undo
+  // AI corrections: venues joined under one name (radar/lib/venues.mjs)
+  if (p === '/api/radar/venues' && req.method === 'GET') { await radar.ready?.(); const V = await import('../services/radar/lib/venues.mjs'); return send(res, 200, V.venueJoins()); }
+  if (p === '/api/radar/venues' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 4096) || '{}'); const V = await import('../services/radar/lib/venues.mjs'); return send(res, 200, V.undoVenueJoin(b.to, b.at)); }
   if (p === '/api/radar/matches' && req.method === 'GET') return send(res, 200, require('../lib/song-match').list({ kind: url.searchParams.get('kind') || 'all', q: url.searchParams.get('q') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
   if (p === '/api/radar/matches' && req.method === 'POST') { const b = JSON.parse(await readBody(req, 16 * 1024) || '{}'); try { return send(res, 200, require('../lib/song-match').setMatch(b.scope, b.q, b.action)); } catch (e) { return send(res, e.code || 500, { error: e.message }); } }
   if (p === '/api/radar/ai-usage' && req.method === 'GET') return send(res, 200, { ...(await import('../services/radar/lib/ai.mjs')).usage(), ai: (await import('../services/radar/lib/ai.mjs')).aiName() });

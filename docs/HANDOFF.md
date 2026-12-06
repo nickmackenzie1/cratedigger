@@ -466,3 +466,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   answer (those texts keep the rules' reading, Ask again on AI corrections) instead of failing the job. "Script
   error." with no file or stack (an error from a script elsewhere: a Safari extension or content blocker) isn't
   reported any more.
+- (2026-12-05) User's AI ideas list (picked 8): one name per venue, radar/lib/venues.mjs. Rules first (ruleName:
+  "X, The" → "The X", the city taken off the end, ALL CAPS evened out; venueKey = city + words). Then job
+  'venue-names' (radar.js, every 12 h): per city, the names the rules left apart go to Ollama once ("which are the
+  same place?"; asked again only when a new name turns up in that city); a group is kept only when its names share
+  a real word (not the/hall/bar/club/city names…). Applied on Shows (shows.mjs, before dedupe) and setlist.fm's
+  Kingston list. AI corrections → Venues lists each join with Undo (api/radar/venues); undone names are never joined
+  again (never list). Other AI ideas offered: DJ-taste summaries, comment sorting, mood/scene tags, better download
+  picks, podcast transcripts, "ask your music", linking artists named in DJ comments.

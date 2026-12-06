@@ -276,6 +276,10 @@ async function saidStep() {
 }
 sched.add('radar-said', saidStep, { label: 'Radar: what people said about each pick (Ollama or Claude, checked against the posts)', quiet: true, every: 3600e3, first: +process.env.RADAR_SAID_DELAY || 5 * 60e3, retry: 3600e3 });
 sched.add('writer-picks', writerPicksStep, { label: 'Writers: the records each blog post is about (Ollama or Claude, once per post)', quiet: true, every: 3 * 3600e3, first: +process.env.WRITERS_DELAY || 8 * 60e3, retry: 3600e3 });
+sched.add('venue-names', async () => {
+  const V = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'venues.mjs')).href), ai = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href);
+  await load(); return V.venueNamesStep({ ai, progress: what => sched.progress('venue-names', { done: 0, total: 1, unit: 'cities', what }) });
+}, { label: 'Shows: one name per venue (Ollama or Claude, once per new name)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_NAMES_DELAY || 15 * 60e3, retry: 3600e3 });
 sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { label: 'Shows: reading venue pages (Ollama or Claude, when a page changes)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_PAGES_DELAY || 10 * 60e3, retry: 3600e3 });
 // the AI settings module, loaded once (it also starts looking for Ollama on this box)
 let aiMod = null; import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href).then(m => { aiMod = m; }, () => {});

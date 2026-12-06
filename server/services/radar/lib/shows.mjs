@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { getKv, setKv } from "./store.mjs";
 import { norm } from "./extract.mjs";
+import { tidyVenues } from "./venues.mjs";
 
 const TM = () => (process.env.TICKETMASTER_API || "https://app.ticketmaster.com").replace(/\/$/, "");
 const BIT = () => (process.env.BANDSINTOWN_API || "https://rest.bandsintown.com").replace(/\/$/, "");
@@ -234,6 +235,7 @@ export async function shows(interest = [], { force = false } = {}) {
       if (fresh) await new Promise((r) => setTimeout(r, 1000));
     }
   }
+  list = tidyVenues(list);   // one name per venue (lib/venues.mjs)
   const today = new Date().toISOString().slice(0, 10), seen = new Set(), all = [];
   for (const e of list.sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
     if (e.date && e.date < today) continue;

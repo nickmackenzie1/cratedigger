@@ -14,7 +14,7 @@
       const E = api.ui.esc, ic = n => api.ui.icon(n);
       const S = { tab: 'names', kind: 'all', q: '', d: null, busy: false, edit: null };
       const KINDS = { names: [['all', 'All'], ['changed', 'Changed'], ['notsong', 'Not a song'], ['kept', 'Left as it was'], ['undone', 'Undone'], ['yours', 'Fixed by you'], ['waiting', 'Waiting']],
-        matches: [['all', 'All'], ['matched', 'Matched'], ['none', 'No match'], ['undone', 'Undone']] };
+        matches: [['all', 'All'], ['matched', 'Matched'], ['none', 'No match'], ['undone', 'Undone']], venues: [] };
       const NOT = { show: 'a show', station: "the station's name or its software", ad: 'an ad', other: 'a show or ad label' };
       const SCOPE = { hot100: 'Hot 100', bb200: 'Billboard 200', pf: 'Pitchfork' };
       const when = t => t ? new Date(t * 1000).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
@@ -22,8 +22,10 @@
       const load = async more => {
         S.busy = true;
         const last = more && S.d && S.d.rows.length ? S.d.rows[S.d.rows.length - 1].at : null;
-        const u = (S.tab === 'names' ? 'api/radio/names' : 'api/radar/matches') + `?limit=50&kind=${S.kind}&q=${encodeURIComponent(S.q)}${last ? '&before=' + last : ''}`;
-        try { const r = await fetch(u); const d = await r.json(); S.d = more && S.d ? { counts: d.counts, rows: S.d.rows.concat(d.rows) } : d; S.more = d.rows.length === 50; }
+        const u = (S.tab === 'names' ? 'api/radio/names' : S.tab === 'venues' ? 'api/radar/venues' : 'api/radar/matches') + `?limit=50&kind=${S.kind}&q=${encodeURIComponent(S.q)}${last ? '&before=' + last : ''}`;
+        try { const r = await fetch(u); let d = await r.json();
+          if (S.tab === 'venues') { const q = S.q.toLowerCase(); d = { counts: {}, rows: d.filter(g => !q || [g.to, ...g.names].some(n => n.toLowerCase().includes(q))) }; S.d = d; S.more = false; }
+          else { S.d = more && S.d ? { counts: d.counts, rows: S.d.rows.concat(d.rows) } : d; S.more = d.rows.length === 50; } }
         catch { S.d = { counts: {}, rows: [], error: true }; }
         S.busy = false; if (api.ui.currentRoute() === 'view-corrections') api.ui.refresh();
       };
@@ -48,14 +50,20 @@
           <div class="cx-cmp"><div><span class="cx-lb">Looked for</span><span class="cx-s">${E(r.asked)}</span></div><div>${ic('arrow-right')}</div><div><span class="cx-lb">${E(SCOPE[r.scope] || r.scope)}</span>${r.matched ? `<b>${E(r.matched)}</b>` : `<span class="muted">${r.by === 'you' ? 'undone: no match' : 'no match'}</span>`}</div></div>
           <div class="cx-meta muted">${E(who(r.by))}${r.at ? ' · ' + E(when(r.at)) : ''}</div>
           <div class="cx-b">${r.matched ? `<button class="btn sm" data-cx="mundo" data-i="${i}">${ic('undo-2')} Undo</button>` : ''}<button class="btn sm ghost" data-cx="magain" data-i="${i}">${ic('refresh-cw')} Ask again</button></div></li>`;
+      // venues joined under one name (radar/lib/venues.mjs): the names, what they're shown as now, Undo
+      const venueRow = (r, i) => `<li class="cx-r">
+          <div class="cx-raw">${r.names.map(E).join(' · ')}</div>
+          <div class="cx-cmp"><div><span class="cx-lb">Written as</span><span class="cx-s">${r.names.length} ways</span></div><div>${ic('arrow-right')}</div><div><span class="cx-lb">Shown as</span><b>${E(r.to)}</b></div></div>
+          <div class="cx-meta muted">${E(who(r.by))}${r.at ? ' · ' + E(when(Math.round(r.at / 1000))) : ''}</div>
+          <div class="cx-b"><button class="btn sm" data-cx="vundo" data-i="${i}">${ic('undo-2')} Undo</button></div></li>`;
       api.views.add({ id: 'corrections', title: 'AI corrections', icon: '↩️', subtitle: 'What the AI tidied up, to check and take back', render(el) {
         if (!S.d) { el.innerHTML = api.ui.skeleton(4, 'Loading'); if (!S.busy) load(); return; }
         const c = S.d.counts || {}, rows = S.d.rows || [];
         el.innerHTML = `<div class="cx">
-          <div class="seg cx-tabs"><button data-tab="names" class="${S.tab === 'names' ? 'on' : ''}">Radio names</button><button data-tab="matches" class="${S.tab === 'matches' ? 'on' : ''}">Song matches</button></div>
+          <div class="seg cx-tabs"><button data-tab="names" class="${S.tab === 'names' ? 'on' : ''}">Radio names</button><button data-tab="matches" class="${S.tab === 'matches' ? 'on' : ''}">Song matches</button><button data-tab="venues" class="${S.tab === 'venues' ? 'on' : ''}">Venues</button></div>
           <div class="kx-chips cx-k">${KINDS[S.tab].map(([k, l]) => `<button class="kx-chip${S.kind === k ? ' on' : ''}" data-k="${k}">${l}${c[k] != null ? ` <span class="muted">${c[k].toLocaleString()}</span>` : ''}</button>`).join('')}</div>
-          <input class="inp cx-q" type="search" placeholder="${S.tab === 'names' ? 'Search what stations sent, artists, songs' : 'Search artists and titles'}" value="${E(S.q)}">
-          ${rows.length ? `<ul class="cx-l">${rows.map(S.tab === 'names' ? nameRow : matchRow).join('')}</ul>` : `<p class="muted">${S.d.error ? "Couldn't load them just now." : 'Nothing here yet. Corrections show up as the AI jobs on Background work go through the backlog.'}</p>`}
+          <input class="inp cx-q" type="search" placeholder="${S.tab === 'names' ? 'Search what stations sent, artists, songs' : S.tab === 'venues' ? 'Search venue names' : 'Search artists and titles'}" value="${E(S.q)}">
+          ${rows.length ? `<ul class="cx-l">${rows.map(S.tab === 'names' ? nameRow : S.tab === 'venues' ? venueRow : matchRow).join('')}</ul>` : `<p class="muted">${S.d.error ? "Couldn't load them just now." : 'Nothing here yet. Corrections show up as the AI jobs on Background work go through the backlog.'}</p>`}
           ${S.more ? `<button class="btn cx-more" data-cx="more">Older</button>` : ''}</div>`;
         const root = el.querySelector('.cx');
         root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.kind = 'all'; S.d = null; S.edit = null; api.ui.refresh(); });
@@ -68,6 +76,7 @@
           if (a === 'fix') { S.edit = +b.dataset.i; return api.ui.refresh(); }
           if (a === 'undo') return post('api/radio/names', { action: 'undo', raw: r.raw }, `Undone: ${r.plays.toLocaleString()} play${r.plays === 1 ? '' : 's'} back as the rules read them`);
           if (a === 'again') return post('api/radio/names', { action: 'again', raw: r.raw }, 'It will be asked again on the next run');
+          if (a === 'vundo') return post('api/radar/venues', { to: r.to, at: r.at }, `Undone: ${r.names.length} names shown as written again, and not joined again`);
           if (a === 'mundo') return post('api/radar/matches', { action: 'undo', scope: r.scope, q: r.q }, 'Undone: no match');
           if (a === 'magain') return post('api/radar/matches', { action: 'again', scope: r.scope, q: r.q }, 'It will be asked again on the next run');
         };
