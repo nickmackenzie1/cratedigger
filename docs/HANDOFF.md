@@ -387,3 +387,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   eight, how many in Ontario), Live recordings (the Live Music Archive on archive.org, no key), Reviews from
   CritiqueBrainz (artist and album reviews, licence linked). Shows: "Lately in Kingston" from setlist.fm (LIVE_CITY,
   LIVE_STATE, LIVE_COUNTRY to change). Cached in songinfo.db.
+- 12 (2026-12-05): The long way round (plugins/longway.js, #view-longway; services/long-way.js). From a song or artist
+  to another through KEXP (and optionally station) segues, Genius samples/covers/remixes (si_links) and shared credits
+  (si_credits, a person as one step; people on more than 400 songs skipped). Bidirectional breadth-first search; no
+  same-artist steps. Opened from a song page too. Gets better as song-info looks up more songs each night.

@@ -131,11 +131,12 @@
         }).join('');
         el.innerHTML = `<div class="so">
           <header class="so-head"><div><h2>${E(title)}</h2><p class="so-a"><a href="#" data-artist="${E(artist)}">${E(artist)}</a>${k && k.album ? ` <span class="muted">· ${E(k.album)}</span>` : ''}</p>
-            <div class="so-act"><button class="btn" id="so-play">${api.ui.icon('play')}Play</button>${k ? `<button class="btn ghost" id="so-kexp">${api.ui.icon('radio')}Every KEXP play</button>` : ''}</div></div></header>
+            <div class="so-act"><button class="btn" id="so-play">${api.ui.icon('play')}Play</button>${k ? `<button class="btn ghost" id="so-kexp">${api.ui.icon('radio')}Every KEXP play</button>` : ''}<button class="btn ghost" id="so-lw">${api.ui.icon('route')}The long way round from here</button></div></div></header>
           ${facts.length ? `<p class="so-facts">${facts.map(E).join('<span class="muted"> · </span>')}</p>` : !kx || !ch ? '<p class="muted">Loading…</p>' : ''}
           ${meas.length ? `<p class="so-facts muted">${meas.map(E).join(' · ')} <span class="so-src">(Spotify's measures, from <a href="https://github.com/zhao1701/spotify-song-lyric-analysis" target="_blank" rel="noopener">Zhao's Year-End dataset</a>)</span></p>` : ''}
           ${sections}</div>`;
         const pl = el.querySelector('#so-play'); if (pl) pl.onclick = () => window.CadencePreview && window.CadencePreview.playAll([{ artist, title }]);
+        const lw = el.querySelector('#so-lw'); if (lw) lw.onclick = () => window.CadenceLongWay && window.CadenceLongWay.from(artist, title);
         const kb = el.querySelector('#so-kexp'); if (kb) kb.onclick = () => window.CadenceKexpHistory && window.CadenceKexpHistory.song && window.CadenceKexpHistory.song(artist, title);
       } });
       const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);

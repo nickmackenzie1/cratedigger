@@ -135,3 +135,28 @@ test('Genius, Wikipedia and MusicBrainz credits on the song page, and a person\'
   db.close();
   expect(errs).toEqual([]);
 });
+
+test('the long way round: through a cover and a shared credit, each step with its source', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  for (const part of ['credits', 'genius']) await fetch(`${B}/api/radio/song-info/${part}?artist=Bon%20Iver&title=Skinny%20Love`);   // as a song page would
+  const db = new DatabaseSync(join(dir, 'songinfo.db'));
+  db.prepare("INSERT OR REPLACE INTO si_credits (k, artist, title, pid, person, role, src) VALUES ('volcano choir|byegone', 'Volcano Choir', 'Byegone', 'p1', 'Justin Vernon', 'Vocals', 'MusicBrainz')").run();
+  db.close();
+  const LW = async q => (await fetch(B + '/api/radio/long-way?' + q)).json();
+  const r = await LW('fa=Birdy&ta=Volcano%20Choir');
+  expect(r.found).toBe(true);
+  expect(r.steps.map(s => s.kind)).toEqual(['cover', 'credit']);
+  expect(r.steps[0]).toMatchObject({ from: { artist: 'Birdy' }, to: { artist: 'Bon Iver' }, forward: false, src: 'Genius' });
+  expect(r.steps[1]).toMatchObject({ person: 'Justin Vernon', to: { artist: 'Volcano Choir', title: 'Byegone' } });
+  expect((await LW('fa=Birdy&ta=Nobody')).missing).toBe('to');
+  await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.CadenceSong.open('Bon Iver', 'Skinny Love'));
+  await page.getByRole('button', { name: 'The long way round from here' }).click();
+  await expect(page).toHaveURL(/#view-longway$/);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('Bon Iver – Skinny Love');
+  await page.getByLabel('To', { exact: true }).fill('Volcano Choir');
+  await page.getByRole('button', { name: 'Find the way' }).click();
+  await expect(page.locator('.lw > li')).toHaveCount(2);
+  await expect(page.locator('.lw-w')).toContainText('is also on the next (vocals) · MusicBrainz');
+  expect(errs).toEqual([]);
+});
