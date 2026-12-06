@@ -58,6 +58,7 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
   if (p === '/api/radar/writers' && req.method === 'GET') return send(res, 200, await require('../services/radar').writers({ feed: url.searchParams.get('feed'), limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
   if (p === '/api/radar/jobs' && req.method === 'GET') return send(res, 200, here ? require('../lib/scheduler').list('music') : await require('../lib/jobs-link').jobsList());
   if (p === '/api/radar/jobs/log' && req.method === 'GET') return send(res, 200, require('../lib/scheduler').readLog(Math.min(1000, Math.max(1, +url.searchParams.get('limit') || 300))));
+  if (p === '/api/radar/jobs-settings') { const S = require('../lib/scheduler'); if (req.method === 'POST') { let b = {}; try { b = JSON.parse(await readBody(req, 4096) || '{}'); } catch {} return send(res, 200, S.setSettings(b)); } return send(res, 200, S.settings()); }
   if (p.startsWith('/api/radar/jobs/')) {
     const m = /^\/api\/radar\/jobs\/([\w.:-]{1,60})$/.exec(p);
     if (m && req.method === 'POST') { let b = {}; try { b = JSON.parse(await readBody(req, 4096) || '{}'); } catch {}

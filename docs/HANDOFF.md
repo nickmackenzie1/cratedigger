@@ -422,3 +422,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   set in mono; song, person and artist pages are sleeves (the generic page title left to the top bar; a 240px square
   front, the name set like a cover; song pages get liner notes on the left and credits on the right, for every
   theme). Ideas for more: Your records as a shelf of spines, KEXP history as a playlist printout, Shows as a gig poster.
+- (2026-12-05) User: "unpause all the jobs and see how it goes, the ones that pause when I use the app". Stepping
+  aside while the app is in use is now a setting (data/jobs-settings.json, read by both processes; JOBS_STEP_ASIDE=1/0
+  overrides), off by default now that Stereo runs on the box: quiet jobs and KEXP's backfill keep going while you
+  browse. Background work → "Pause the quieter jobs while I'm using Stereo" turns the old waiting back on.
+  POST /api/radar/jobs/__all {action:'resume'} resumes every paused job in both processes.

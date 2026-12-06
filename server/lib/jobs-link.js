@@ -143,6 +143,10 @@ async function jobsList() {
 async function control(name, b) {
   const S = require('./scheduler');
   const here = S.control(name, b, 'music');
+  if (name === '__all') {     // both processes, the counts added up
+    const there = SPLIT && ROLE === 'music' ? await ask('POST', '/api/radar/jobs/__all?here=1', b) : null;
+    return { status: 200, body: { resumed: (here ? here.resumed : 0) + (there && there.body ? there.body.resumed || 0 : 0) } };
+  }
   if (here || !SPLIT || ROLE !== 'music') return { status: here ? 200 : 404, body: here || { error: 'No such job' } };
   const r = await ask('POST', '/api/radar/jobs/' + encodeURIComponent(name) + '?here=1', b);
   return r || { status: 503, body: { error: 'Background work is restarting. Try again in a moment.' } };

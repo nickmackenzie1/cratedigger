@@ -63,6 +63,10 @@
         : j.state === 'waiting' ? stat('Next run', 'Waiting', E(j.waiting ? j.waiting.replace(/^waits /, '') : 'its turn')) : j.next ? stat('Next run', E(until(j.next).replace('in about ', '')), j.every ? E(every(j.every)) : '') : stat('Next run', '–', '');
 
       let root = null;
+      // stepping aside while you use the app: a setting since 2026-12-05 (off unless you turn it on)
+      if (!G.set) fetch('api/radar/jobs-settings').then(r => r.json()).then(v => { G.set = v; draw(); }).catch(() => {});
+      document.addEventListener('change', e => { if (e.target && e.target.id === 'jb-aside') fetch('api/radar/jobs-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stepAside: e.target.checked }) })
+        .then(r => r.json()).then(v => { G.set = v; api.ui.toast(v.stepAside ? 'The quieter jobs will wait while you use the app' : 'Background work keeps going while you use the app'); draw(); }); });
       function draw() {
         if (!root || !root.isConnected) return;
         if (!G.list) { root.innerHTML = api.ui.skeleton(6, 'Loading the jobs'); return; }
@@ -76,7 +80,8 @@
             <div class="jb-sum">${[['running', 'Running'], ['waiting', 'Waiting'], ['scheduled', 'Scheduled'], ['paused', 'Paused']].map(([s, l]) => `<div class="jb-pill${n(s) ? '' : ' zero'}"><b>${n(s)}</b>${l}</div>`).join('')}</div>
             <div class="jb-all">${live ? `<button class="btn ghost" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost" id="jb-re">${ic('refresh-cw')} Refresh</button></div>
           </div>
-          <p class="muted jb-intro">Heavy jobs take turns, one at a time, and most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.</p>
+          <p class="muted jb-intro">Heavy jobs take turns, one at a time.${G.set && G.set.stepAside ? ` Most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.` : ` They keep going while you use ${E(window.CadenceAppName)}.`}</p>
+          <label class="muted jb-aside"><input type="checkbox" id="jb-aside" ${G.set && G.set.stepAside ? 'checked' : ''}> Pause the quieter jobs while I'm using ${E(window.CadenceAppName)} (for a slower machine)</label>
           <div id="jb-q">${queueHtml()}</div>
           ${usageHtml()}
           ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}

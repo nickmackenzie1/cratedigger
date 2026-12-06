@@ -23,7 +23,7 @@ test('heavy jobs take turns, quiet jobs wait while in use, again/done/errors are
       console.log(JSON.stringify({ overlap, bRuns, cRuns, b: L.b.state, bNote: L.b.last.note, quiet: L.quiet.state, quietWhy: L.quiet.waiting, bad: L.bad.last, badFails: L.bad.fails }));
       process.exit(0);
     }, 1800);
-  `], { env: { ...process.env, SCHEDULER_TICK: '50', QUIET_MS: '5000' }, encoding: 'utf8' });
+  `], { env: { ...process.env, SCHEDULER_TICK: '50', QUIET_MS: '5000', JOBS_STEP_ASIDE: '1' }, encoding: 'utf8' });
   expect(out.status, out.stderr).toBe(0);
   const r = JSON.parse(out.stdout.trim().split('\n').pop());
   expect(r.overlap).toBe(false);                 // never two heavy jobs at once
@@ -33,13 +33,29 @@ test('heavy jobs take turns, quiet jobs wait while in use, again/done/errors are
   expect(r.bad.ok).toBe(false); expect(r.bad.error).toBe('nope'); expect(r.badFails).toBe(1);
 });
 
+test('stepping aside is a setting: off by default (quiet jobs run while you use the app), on brings the wait back', () => {
+  const d = mkdtempSync(join(tmpdir(), 'cadence-sched-'));
+  const out = spawnSync(process.execPath, ['-e', `
+    const S = require('./server/lib/scheduler.js'); let n = 0;
+    S.add('q', () => { n++; }, { quiet: true, every: 300, first: 0 });
+    S.touch();
+    const off = S.settings().stepAside;
+    setTimeout(() => { const a = n; S.setSettings({ stepAside: true }); S.touch(); const b = n;
+      setTimeout(() => { console.log(JSON.stringify({ off, ranWhileUsed: a, waited: n === b, saved: require('fs').readFileSync(process.env.DATA_DIR + '/jobs-settings.json', 'utf8') })); process.exit(0); }, 700); }, 250);
+  `], { env: { ...process.env, SCHEDULER_TICK: '50', QUIET_MS: '5000', DATA_DIR: d }, encoding: 'utf8' });
+  rmSync(d, { recursive: true, force: true });
+  expect(out.status, out.stderr).toBe(0);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  expect(r.off).toBe(false); expect(r.ranWhileUsed).toBeGreaterThan(0); expect(r.waited).toBe(true); expect(JSON.parse(r.saved)).toEqual({ stepAside: true });
+});
+
 test('a quiet job runs once nobody has been using Cadence for a while', () => {
   const out = spawnSync(process.execPath, ['-e', `
     const S = require('./server/lib/scheduler.js'); let n = 0;
     S.add('q', () => { n++; }, { quiet: true, every: 60000, first: 0 });
     S.touch();
     setTimeout(() => { const before = n; setTimeout(() => { console.log(JSON.stringify({ before, after: n })); process.exit(0); }, 700); }, 200);
-  `], { env: { ...process.env, SCHEDULER_TICK: '50', QUIET_MS: '400' }, encoding: 'utf8' });
+  `], { env: { ...process.env, SCHEDULER_TICK: '50', QUIET_MS: '400', JOBS_STEP_ASIDE: '1' }, encoding: 'utf8' });
   expect(out.status, out.stderr).toBe(0);
   const r = JSON.parse(out.stdout.trim().split('\n').pop());
   expect(r.before).toBe(0); expect(r.after).toBe(1);

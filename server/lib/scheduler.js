@@ -41,7 +41,20 @@ const loadPrefs = () => { if (!prefs) { try { prefs = JSON.parse(require('fs').r
 const savePrefs = () => { try { require('fs').writeFileSync(PREFS(), JSON.stringify(prefs, null, 1)); } catch (e) { console.error('jobs: could not save choices:', e.message); } };
 
 const touch = () => { lastUse = Date.now(); };
-const inUse = () => Date.now() - lastUse < QUIET_MS;
+// Stepping aside while you use the app is a choice now (user, 2026-12-05, on the box: "unpause all the jobs and see how
+// it goes"): off by default, so quiet jobs run while you browse; on brings back the old waiting. One small file both
+// processes read (data/jobs-settings.json), looked at again every few seconds.
+const SETTINGS = () => require('path').join(process.env.DATA_DIR || '/data', 'jobs-settings.json');
+let setCache = null, setAt = 0;
+function settings() {
+  if (!setCache || Date.now() - setAt > 5000) { try { setCache = JSON.parse(require('fs').readFileSync(SETTINGS(), 'utf8')) || {}; } catch { setCache = {}; } setAt = Date.now(); }
+  return { stepAside: process.env.JOBS_STEP_ASIDE != null ? process.env.JOBS_STEP_ASIDE === '1' : !!setCache.stepAside };
+}
+function setSettings(o = {}) {
+  const v = { ...settings(), ...(o.stepAside != null ? { stepAside: !!o.stepAside } : {}) };
+  require('fs').writeFileSync(SETTINGS(), JSON.stringify(v)); setCache = v; setAt = Date.now(); if (!v.stepAside) setImmediate(tick); return v;
+}
+const inUse = () => settings().stepAside && Date.now() - lastUse < QUIET_MS;
 const ms = (v, d) => { const x = typeof v === 'function' ? v() : v; return Number.isFinite(+x) && +x >= 0 ? +x : d; };
 const inHours = ([from, to], h = new Date().getHours()) => from <= to ? h >= from && h < to : h >= from || h < to;
 
@@ -149,6 +162,8 @@ function item(j, where) {
 }
 function list(where = 'app') { return [...jobs.values()].map(j => item(j, where)); }
 function control(name, { action, every } = {}, where = 'app') {
+  // every paused job in this process at once
+  if (name === '__all' && action === 'resume') { const pf = loadPrefs(); let n = 0; for (const j of jobs.values()) if (j.paused) { j.paused = false; n++; } pf.paused = []; savePrefs(); setImmediate(tick); return { resumed: n }; }
   const j = jobs.get(name); if (!j) return null;
   const pf = loadPrefs();
   if (action === 'run') { j.paused = false; j.stopped = false; j.finished = null; j.force = true; j.next = Date.now(); pf.paused = pf.paused.filter(n => n !== name); savePrefs(); setImmediate(tick); }
@@ -167,4 +182,4 @@ function control(name, { action, every } = {}, where = 'app') {
   return item(j, where);
 }
 
-module.exports = { ROLE, SPLIT, mine, readLog, add, stop, soon, progress, touch, inUse, list, control, _tick: tick, QUIET_MS };
+module.exports = { settings, setSettings, ROLE, SPLIT, mine, readLog, add, stop, soon, progress, touch, inUse, list, control, _tick: tick, QUIET_MS };
