@@ -402,14 +402,15 @@
             // and your kept stations (services/station-segues.js) to Segues and Chains.
             const sv = K.segv || 'pairs', many = K.segMany !== false, st = !!K.segSt;
             const cmin = K.cmin || 2, cdj = K.cdj ? 2 : 1, cf = K.chainFrom;
-            const r = sv === 'chains' ? sget(`chains&min=${cmin}&djs=${cdj}&stations=${st ? 1 : 0}${cf ? `&a=${enc(cf.artist)}&s=${enc(cf.song)}` : ''}`) : sget(`view=${sv}&many=${many ? 1 : 0}&limit=150&stations=${st && sv === 'pairs' ? 1 : 0}`);
+            const r = sv === 'chains' ? sget(`chains&min=${cmin}&djs=${cdj}&stations=${st ? 1 : 0}${cf ? `&a=${enc(cf.artist)}&s=${enc(cf.song)}` : ''}`) : sget(`view=${sv}&many=${many ? 1 : 0}&limit=${K.segLim || 150}&stations=${st && sv === 'pairs' ? 1 : 0}`);
             const songs = x => x.songs.map(t => `<b>${E(t.song)}</b> <span class="muted">· <a href="#" data-k="artist" data-a="${E(t.artist)}">${E(t.artist)}</a></span>`).join(' <span class="kx-arrow" aria-label="then">→</span> ');
             const yr = t => new Date(t).getFullYear();
             const day = t => new Date(t).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
             const who = x => { const w = K.segWho && K.segWho.key === segKey(x) ? K.segWho : null; if (!w) return '';
               return w.list ? `<ul class="kx-who">${w.list.map(o => `<li><span class="muted">${E(day(o.at))}</span> ${E(o.hosts || 'a KEXP DJ')}${o.program ? ` <span class="muted">(${E(o.program)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Looking…</p>'; };
             const where = x => x.stations && x.stations.length ? `${x.kexp ? `${x.kexp}× on KEXP · ` : ''}${x.stations.slice(0, 3).map(o => `${o.n}× on ${E(o.name)}`).join(' · ')}${x.stations.length > 3 ? ` · ${x.stations.length - 3} more` : ''}` : '';
-            const cover = r && r.full ? ` Whole history gone through ${E(day(r.full))}${r.upto ? `, new plays added up to ${E(day(r.upto))}` : ''}.` : '';
+            const cover = r && r.full ? ` Everything KEXP's saved history has${r.from ? ` (from ${E(day(r.from))})` : ''}, gone through ${E(day(r.full))}${r.upto ? `; new plays added up to ${E(day(r.upto))}` : ''}.` : '';
+            const fullBtn = r && !r.building && !r.error ? (r.forcing || K.segForce ? ' <span class="muted">Going through everything now. It takes a while; the lists update when it\'s done.</span>' : ` <button class="btn sm ghost" data-k="segfull">Go through everything now</button>`) : '';
             let body2;
             if (sv === 'chains') {
               const list3 = (r && r.chains) || []; K.chainList = list3;
@@ -427,11 +428,12 @@
               const list2 = (r && (sv === 'sets' ? r.sets : r.pairs)) || [];
               K.segList = list2;
               body2 = `${sv === 'pairs' ? `<div class="kx-bar"><label class="muted kx-c2"><input type="checkbox" id="kx-segmany" ${many ? 'checked' : ''}> Only ones more than one DJ${st ? ' or station' : ''} did</label></div>` : ''}
-              <p class="muted">${sv === 'sets' ? 'Three or four songs KEXP DJs played in the same order more than once.' : `Songs ${st ? 'KEXP DJs and the other stations' : 'KEXP DJs'} played back to back, more than once.`}${r && r.at ? ` Worked out ${E(new Date(r.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}.` : ''}${cover}</p>
+              <p class="muted">${sv === 'sets' ? `${r && r.shown != null ? r.shown.toLocaleString() + ' runs of' : 'Runs of'} three or four songs KEXP DJs played in the same order more than once.` : `${r && r.shown != null ? r.shown.toLocaleString() + ' songs' : 'Songs'} ${st ? 'KEXP DJs and the other stations' : 'KEXP DJs'} played back to back, more than once.`}${cover}${fullBtn}</p>
               ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : r.building ? '<p class="muted">Segues are worked out from the whole history once a week, early in the morning. Check back tomorrow.</p>'
               : !list2.length ? '<p class="muted">None yet.</p>' : `<ol class="kx-seg">${list2.map((x, i) => `<li><div class="kx-sg">${songs(x)}</div>
                 <div class="muted kx-sm">${x.n} times${where(x) ? ` · ${where(x)}` : x.djs ? ` · by ${x.djs} DJ${x.djs === 1 ? '' : 's'}` : ''} · ${yr(x.first) === yr(x.last) ? yr(x.first) : `${yr(x.first)}–${yr(x.last)}`}${x.firstBy ? ` · first by ${E(x.firstBy)} in ${yr(x.first)}${x.firstShow ? ` (${E(x.firstShow)})` : ''}` : ''}
-                  <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 && x.kexp !== 0 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}<button class="btn sm ghost" data-k="chainfrom" data-i="${i}">Chain from here</button></div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>`}`;
+                  <button class="btn sm ghost" data-k="segplay" data-i="${i}">Play</button>${x.songs.length === 2 && x.kexp !== 0 ? `<button class="btn sm ghost" data-k="segwho" data-i="${i}">Who and when</button>` : ''}<button class="btn sm ghost" data-k="chainfrom" data-i="${i}">Chain from here</button></div>${x.songs.length === 2 ? who(x) : ''}</li>`).join('')}</ol>
+              ${r.shown > list2.length ? `<p><button class="btn" data-k="segmore">Show ${Math.min(150, r.shown - list2.length)} more</button> <span class="muted">${list2.length.toLocaleString()} of ${r.shown.toLocaleString()}</span></p>` : ''}`}`;
             }
             inner = `<div class="kx-bar">${chips('segv', sv, [['pairs', 'Segues'], ['sets', 'Sets'], ['chains', 'Chains']])}${sv !== 'sets' ? `<label class="muted kx-c2"><input type="checkbox" id="kx-segst" ${st ? 'checked' : ''}> Other stations too</label>` : ''}</div>${body2}`;
           } else if (K.tab === 'said') {
@@ -468,7 +470,9 @@
           else if (k === 'around') go({ type: 'around', id: b.dataset.id });
           else if (k === 'program' || k === 'dj') { if (b.dataset.v) go({ type: k, name: b.dataset.v }); }
           else if (k === 'back') go((K.stack || []).pop() || null, true);
-          else if (k === 'segv') { K.segv = b.dataset.v; api.ui.refresh(); }
+          else if (k === 'segv') { K.segv = b.dataset.v; K.segLim = 150; api.ui.refresh(); }
+          else if (k === 'segmore') { K.segLim = (K.segLim || 150) + 150; api.ui.refresh(); }
+          else if (k === 'segfull') { K.segForce = true; api.ui.refresh(); fetch('api/radio/kexp-segues/full', { method: 'POST' }).then(() => api.ui.toast('Going through all of KEXP\'s history for segues and sets. It takes a while.')).catch(() => {}); }
           else if (k === 'cmin') { K.cmin = +b.dataset.v; api.ui.refresh(); }
           else if (k === 'chainall') { K.chainFrom = null; api.ui.refresh(); }
           else if (k === 'chainfrom') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; K.chainFrom = { artist: x.songs[0].artist, song: x.songs[0].song }; K.segv = 'chains'; api.ui.refresh(); }

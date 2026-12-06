@@ -48,6 +48,10 @@ test('pairs, who did them first, the weekly opener left out, and sets', async ()
   expect(rk.first.slice(0, 4)).toBe('2009'); expect(rk.last.slice(0, 4)).toBe('2014');
   // by more than one DJ (the default): the weekly opener drops out
   expect((await J('')).pairs.map(p => p.songs[1].song)).not.toContain('Teen Age Riot');
+  // every pair is kept (not a top list), paged, with how far the history goes
+  const one = await J('?many=0&limit=1');
+  expect(one.pairs).toHaveLength(1); expect(one.shown).toBe(all.pairs.length); expect(new Date(one.from).getUTCFullYear()).toBe(2009);
+  expect((await J('?many=0&limit=1&offset=1')).pairs[0]).toEqual(all.pairs[1]);
   const sets = (await J('?view=sets')).sets;
   expect(sets[0].songs.map(s => s.song)).toEqual(['Reckoner', 'Skinny Love', 'Mykonos']);
   const who = await J(`/who?a1=Radiohead&s1=Reckoner&a2=Bon%20Iver&s2=Skinny%20Love`);

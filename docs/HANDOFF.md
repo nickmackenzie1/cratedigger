@@ -453,3 +453,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   second AI check (CHECK_PROMPT, {"ok":true}); either fails → no summary, only the quotes. Shown under each pick:
   the summary, "Summary by <AI>, from the post and N replies, checked against them", and "Their words" (credited,
   linked). The reason a summary was dropped is kept (why) and in the AI log.
+- (2026-12-05) User: "I need the segues and sets all processed for the whole KEXP dataset". The full pass already went
+  through every saved play, but only the top 3,000 pairs and 600 sets were kept for the page, chains and the long way
+  round, and old plays added by KEXP's backfill (older than seg_upto) were only picked up by the monthly full pass.
+  Now: kexp_seg_sum keeps every pair and set done more than once (built on a worker after each pass); kept() reads
+  all of it once per build (warm() ahead of time on the music side); the page pages through everything (Show more,
+  limit up to 3,000) and says how far the history goes; a full pass runs whenever the oldest saved play is earlier
+  than at the last pass (seg_from); "Go through everything now" on the Segues tab (POST /api/radio/kexp-segues/full,
+  meta seg_force, runs the job straight away, ignoring its 2–6 am hours). SEGV 3 forces one full pass after deploy.
