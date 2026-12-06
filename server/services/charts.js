@@ -20,7 +20,9 @@ const { songKey, artistKey, titleKey } = require('../lib/songkey');
 
 const FILE = path.join(DATA_DIR, 'charts.db');
 const BASE = () => (process.env.CHARTS_BASE || 'https://utdata.github.io/rwd-billboard-data/data-out').replace(/\/$/, '');
-const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv', kind: 'song' }, bb200: { name: 'Billboard 200', file: 'billboard-200-current.csv', kind: 'album' } };
+const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv', kind: 'song' }, bb200: { name: 'Billboard 200', file: 'billboard-200-current.csv', kind: 'album' },
+  // read from RPM's scanned pages by services/rpm.js, not from a file
+  rpm: { name: 'RPM Top Singles (Canada)', file: null, kind: 'song' } };
 
 let db = null;
 function open() {
@@ -131,7 +133,7 @@ async function importStep() {
   // the Year-End lists first and on their own: a weekly chart file that can't be reached doesn't hold them up
   let ye = null;
   if (!meta('yearend:at')) { try { const r = await importYearEnd(); ye = `Year-End Hot 100: ${r.rows.toLocaleString('en-CA')} songs, ${r.measured.toLocaleString('en-CA')} with Spotify's audio features`; } catch (e) { ye = 'Year-End Hot 100: ' + e.message; } }
-  for (const id of Object.keys(CHARTS)) { const r = await importChart(id); done.push(r.same ? `${CHARTS[id].name} unchanged` : `${CHARTS[id].name}: ${r.rows.toLocaleString('en-CA')} chart entries`); }
+  for (const id of Object.keys(CHARTS).filter(x => CHARTS[x].file)) { const r = await importChart(id); done.push(r.same ? `${CHARTS[id].name} unchanged` : `${CHARTS[id].name}: ${r.rows.toLocaleString('en-CA')} chart entries`); }
   if (ye) done.push(ye);
   if (done.some(x => !/unchanged/.test(x)) || !meta('summary')) { await summarize(); meta('summary', Date.now()); }
   return { done: true, note: done.join('; ') };
@@ -182,12 +184,13 @@ function keyFor(chart, artist, title, queue = true) {
   return k;
 }
 function song(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'hot100' AND k = ?").all(keyFor('hot100', artist, title)).map(shape)[0] || null; }
+function canada(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'rpm' AND k = ?").all(songKey(artist, title)).map(shape)[0] || null; }
 function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WHERE chart = 'bb200' AND k = ?").all(keyFor('bb200', artist, title)).map(shape)[0] || null; }
 // everything an artist charted, best first
 function artist(name) {
   const rows = open().prepare('SELECT * FROM ch_songs WHERE ak = ? ORDER BY peak, first_week').all(artistKey(name));
   const ye = open().prepare(YE_ROW + ' WHERE y.ak = ? ORDER BY y.rank, y.year').all(artistKey(name)).map(r => ({ year: r.year, rank: r.rank, title: names(r).title }));
-  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape), yearEnd: ye };
+  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape), canada: rows.filter(r => r.chart === 'rpm').map(shape), yearEnd: ye };
 }
 // a week's chart (the time machine): the chart dated on or just before the day asked for
 function week(chart = 'hot100', day = null) {
@@ -236,4 +239,4 @@ if (process.env.CHARTS === '1' || (!process.env.CI && process.env.CHARTS !== '0'
   sched.add('charts-sweep', sweepStep, { label: 'Charts: matching songs already played (second try)', quiet: true, hours: [1, 7], every: 24 * 3600e3, first: 30 * 60e3, retry: 6 * 3600e3 });
   sched.add('charts', importStep, { label: 'Charts: Billboard Hot 100 and Billboard 200 (weekly, when they change)', heavy: true, quiet: true, every: 7 * 864e5, first: 15 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { sweepStep, yearEnd, yearEndOf, decades, importYearEnd, FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };
+module.exports = { canada, sweepStep, yearEnd, yearEndOf, decades, importYearEnd, FILE, open, importStep, summarize, song, album, artist, week, peaks, status, CHARTS };

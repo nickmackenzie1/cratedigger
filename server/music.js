@@ -17,6 +17,7 @@ require('./services/kexp-archive');                   // saves the KEXP shows yo
 require('./services/kexp-segues');                    // KEXP segues and sets, worked out weekly
 require('./services/station-segues');                  // the other stations' segues, worked out weekly
 require('./services/song-info');                       // song pages: credits, stories and samples
+require('./services/rpm');                             // RPM Canada, read from the scans
 require('./services/stations');                       // other stations' play histories (stations.db)
 require('./services/pitchfork');                      // Pitchfork reviews (downloaded once)
 require('./services/charts');                         // Billboard Hot 100 and 200 (charts.db)

@@ -403,6 +403,17 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   search, with no per-song entries; github.com/cdrini/rpmd has the 10,534 PDFs and page metadata on archive.org
   (rpm_dataset) but its song-level CSV (phase 2) isn't out. Options put to the user: OCR the PDFs on the box, use
   Wikipedia's yearly RPM number-one lists, or wait for rpmd.
+  User picked 1 (read the scans on the box), built in 0.13.25: services/rpm.js. The zip on archive.org
+  (rpm_dataset/rpm_charts_pages.zip, 840 MB) is never downloaded whole: its end record and central directory are read
+  by byte range, then each Top Singles page (RPM_CHARTS to add others) is fetched by range and inflated. pdftotext,
+  or for scans pdftoppm at 300 dpi + tesseract (poppler-utils, tesseract-ocr, tesseract-ocr-data-eng added to the
+  Dockerfile). Ollama/Claude (job 'rpm') turns the page text into pos/title/artist rows; a row is kept only if its
+  title's and artist's words are in the page text (one miss allowed in three or more words). Under ten rows, or gaps
+  over 10%, marks the page 'check' (Charts → Canada (RPM) → pages to check, with the scan and "Read it again").
+  Rows go to ch_entries as chart 'rpm' (titles in capitals put in title case); summarize every 100 pages and at the
+  end. Shown: Charts (Canada (RPM) chip, each week links to its scan), artist pages, song pages, Trends → Canada vs
+  US (trends.js canada(): big in Canada = RPM top 10 and Hot 100 past 40 or absent; big in the US = Hot 100 top 5
+  and RPM past 30). Runs 3 pages a step, all day, until through.
 - 7 (2026-12-05): pages with layouts of their own, same palette, type and frame. core.js sets `#view[data-page=<id>]`
   so a theme can style one page. Radio gets a receiver dial for every theme (radio.js dial(): FM stations at their
   frequency on 87.5–108, AM on its own scale, online-only ones as presets, the needle on what's playing; tap to play).

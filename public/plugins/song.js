@@ -118,6 +118,7 @@
         const facts = [
           k && `${k.plays.length.toLocaleString()}${k.plays.length >= 500 ? '+' : ''} KEXP play${k.plays.length === 1 ? '' : 's'}, ${yr(k.plays[k.plays.length - 1].at) === yr(k.plays[0].at) ? yr(k.plays[0].at) : `${yr(k.plays[k.plays.length - 1].at)}–${yr(k.plays[0].at)}`}`,
           song && `Hot 100: peaked at #${song.peak} in ${song.peakWeek.slice(0, 4)} · ${song.weeks} week${song.weeks === 1 ? '' : 's'}`,
+          ch && !ch.error && ch.canada && `Canada (RPM): peaked at #${ch.canada.peak} in ${String(ch.canada.peakWeek).slice(0, 4)}`,
           ye && ye.years.length && `Year-End: ${ye.years.map(y => `#${y.rank} in ${y.year}`).join(', ')}`,
         ].filter(Boolean);
         const meas = f ? [f.tempo && `${f.tempo} BPM`, f.key, f.length && `${Math.floor(f.length / 60)}:${String(f.length % 60).padStart(2, '0')}`, f.energy != null && `energy ${f.energy}`, f.danceability != null && `danceability ${f.danceability}`, f.valence != null && `mood ${f.valence}`].filter(Boolean) : [];

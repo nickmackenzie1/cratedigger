@@ -25,11 +25,12 @@
       window.CadenceCharts = {
         artistBlock(name) {
           if (!name) return ''; const v = get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`);
-          if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length))) return '';
+          if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length) && !(v.canada && v.canada.length))) return '';
           const li = (r, kind) => `<li><b>${E(r.title)}</b> <span class="muted">· peaked at ${peakLine(r)}${kind === 'song' && r.first ? ` · first charted ${E(day(r.first))}` : ''}</span></li>`;
           return `<div class="chx"><h4>On the charts</h4>${v.songs.length ? `<p class="muted chx-h">Billboard Hot 100</p><ul class="chx-l">${v.songs.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
             ${v.yearEnd && v.yearEnd.length ? `<p class="muted chx-h">Billboard Year-End Hot 100</p><ul class="chx-l">${v.yearEnd.slice(0, 25).map(r => `<li><b>${E(r.title)}</b> <span class="muted">· #${r.rank} of ${r.year}</span></li>`).join('')}</ul>` : ''}
-            ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}<p class="muted chx-src">From the ${SRC}.</p></div>`;
+            ${v.canada && v.canada.length ? `<p class="muted chx-h">RPM Top Singles (Canada)</p><ul class="chx-l">${v.canada.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
+            ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}<p class="muted chx-src">From the ${SRC}${v.canada && v.canada.length ? ', and RPM\'s charts read from scans at Library and Archives Canada' : ''}.</p></div>`;
         },
         albumLine(artist, title) {
           if (!artist || !title) return ''; const v = get('b|' + artist + '|' + title, `api/radio/charts/song?artist=${encodeURIComponent(String(artist).split(/,\s*/)[0])}&title=${encodeURIComponent(title)}`);
@@ -55,20 +56,33 @@
             <tbody>${D.map(d => `<tr><td>${d.decade}s</td><td>${d.measured}</td><td>${d.tempo ?? ''} BPM</td><td>${mmss(d.length)}</td><td>${d.energy ?? ''}</td><td>${d.danceability ?? ''}</td><td>${d.valence ?? ''}</td><td>${d.acousticness ?? ''}</td><td>${d.major ?? ''}%</td><td>${d.explicit ?? ''}%</td></tr>`).join('')}</tbody></table></div>` : ''}
           <p class="muted chx-src">${YSRC}</p>`;
       }
+      // RPM, read from the scanned pages on the box (services/rpm.js): how far it's got, the scans behind this week, and
+      // the pages that look wrong, each with its scan
+      function rpmHtml(w) {
+        const r = get('rpm', 'api/radio/charts/rpm'); if (!r || r.error) return '';
+        const pages = w && w.week ? get('rpmp|' + w.week, 'api/radio/charts/rpm/pages?week=' + w.week) : null;
+        const done = r.read + r.check + r.failed;
+        return `<p class="muted chx-sm">${!r.indexed ? 'RPM Canada is read from its scanned pages, a few at a time, in the background. It starts soon.' : `RPM Canada, read from the scanned pages: ${done.toLocaleString()} of ${r.total.toLocaleString()} weekly pages so far${r.first ? `, ${E(day(r.first))} to ${E(day(r.last))}` : ''}.`}
+            The scans come from Library and Archives Canada, by way of <a href="https://archive.org/details/rpm_dataset" target="_blank" rel="noopener">the RPM dataset</a>; letters can be misread, so each week links to its page.</p>
+          ${pages && pages.length ? `<p class="chx-sm">${pages.map((p, i) => `<a href="${E(p.scan)}" target="_blank" rel="noopener">The scan${pages.length > 1 ? ' ' + (i + 1) : ''}</a>${p.status === 'check' ? ' <span class="muted">(looks incomplete)</span>' : ''}`).join(' · ')}</p>` : ''}
+          ${r.toCheck.length ? `<details class="chx-sm"><summary>${r.toCheck.length} page${r.toCheck.length === 1 ? '' : 's'} to check</summary><ul class="chx-l">${r.toCheck.slice(0, 60).map(p => `<li>${E(day(p.week))}: ${p.entries} rows${p.missing ? `, ${p.missing} missing` : ''}${p.note ? ` · ${E(p.note)}` : ''} · <a href="${E(p.scan)}" target="_blank" rel="noopener">the scan</a> · <button class="btn sm ghost" data-c="rpm-again" data-n="${E(p.name)}">Read it again</button></li>`).join('')}</ul></details>` : ''}`;
+      }
       api.views.add({ id: 'charts', group: 'music', order: 33, title: 'Charts', icon: '📈', subtitle: 'Any week of the Billboard charts since 1958', wide: true, render: el => {
         const st = get('status', 'api/radio/charts'), ye = S.chart === 'yearend', w = ye ? null : get(`w|${S.chart}|${S.date}`, `api/radio/charts/week?chart=${S.chart}&date=${encodeURIComponent(S.date)}`);
         const empty = st && !st.error && !Object.values(st.charts).some(c => c.entries);
         el.innerHTML = `<div class="chx-p">
           <p class="muted">Pick a week, and play that chart in order: your own songs in full where you have them, previews for the rest. From the ${SRC}; its makers note a few small errors.</p>
-          <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200'], ['yearend', 'Year-End']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
+          <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200'], ['rpm', 'Canada (RPM)'], ['yearend', 'Year-End']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
             ${ye ? '' : `<label class="muted">Week of <input class="inp" type="date" data-c="date" value="${E(S.date)}" min="1958-08-04" aria-label="Week of"></label>`}
-            ${S.chart === 'hot100' && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>` : ''}</div>
+            ${(S.chart === 'hot100' || S.chart === 'rpm') && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>` : ''}</div>
+          ${S.chart === 'rpm' ? rpmHtml(w) : ''}
           ${ye ? yearEndHtml() : empty ? '<p class="muted">The charts are being copied to your NAS. This happens once, in a quiet moment, and then weekly.</p>' : !w ? api.ui.skeleton(4) : w.error ? '<p class="muted">The charts are not ready yet.</p>' : !w.week ? '<p class="muted">No chart for that week.</p>' :
             `<h3>${E(w.name)}, week of ${E(day(w.week))}</h3><ol class="chx-week">${w.list.map(r => `<li><span class="chx-pos">${r.pos}</span><div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-c="artist" data-a="${E(r.artist)}">${E(r.artist)}</a></span>
-              <div class="muted chx-sm">${r.last ? `last week #${r.last}` : 'new this week'}${r.peak ? ` · peak #${r.peak}` : ''}${r.weeks ? ` · ${r.weeks} week${r.weeks === 1 ? '' : 's'} on` : ''}</div></div></li>`).join('')}</ol>`}</div>`;
+              <div class="muted chx-sm">${S.chart === 'rpm' ? '' : r.last ? `last week #${r.last}` : 'new this week'}${r.peak ? ` · peak #${r.peak}` : ''}${r.weeks ? ` · ${r.weeks} week${r.weeks === 1 ? '' : 's'} on` : ''}</div></div></li>`).join('')}</ol>`}</div>`;
         const root = el.querySelector('.chx-p');
         root.onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return; e.preventDefault();
           if (b.dataset.c === 'chart') { S.chart = b.dataset.v; api.storage.set('chChart', S.chart); api.ui.refresh(); }
+          else if (b.dataset.c === 'rpm-again') { fetch('api/radio/charts/rpm/again?name=' + encodeURIComponent(b.dataset.n), { method: 'POST' }).then(() => { b.textContent = 'In the queue'; b.disabled = true; }); }
           else if (b.dataset.c === 'artist' && window.CadenceArtist) window.CadenceArtist.open(b.dataset.a);
           else if (b.dataset.c === 'playye') { const y = C.get('ye|' + S.year); if (y && y.list && window.CadencePreview) window.CadencePreview.playAll(y.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); }
           else if (b.dataset.c === 'play' && w && w.list && window.CadencePreview) window.CadencePreview.playAll(w.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); };

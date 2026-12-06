@@ -67,6 +67,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (p === '/api/radio/trends/build' && req.method === 'POST') return send(res, 200, await TR.build());
       if (p === '/api/radio/trends') return send(res, 200, TR.kept() || { building: true });
       if (p === '/api/radio/trends/shelf') return send(res, 200, await TR.shelf());
+      if (p === '/api/radio/trends/canada') return send(res, 200, TR.canada());
       if (p === '/api/radio/trends/first') return send(res, 200, await TR.firstBy(q.artist, q.song));
     } catch (e) { return send(res, 502, { error: e.message }); }
     return send(res, 404, { error: 'Not found' });
@@ -78,7 +79,11 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     if (p === '/api/radio/charts/peaks' && req.method === 'POST') { const b = await new Promise(ok => { let t = ''; req.on('data', c => { t += c; if (t.length > 256 * 1024) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(t || '{}')); } catch { ok({}); } }); }); return send(res, 200, CH.peaks(b.items, b.chart)); }
     if (p === '/api/radio/charts') return send(res, 200, CH.status());
     if (p === '/api/radio/charts/artist') return send(res, 200, CH.artist(q.name));
-    if (p === '/api/radio/charts/song') return send(res, 200, { song: CH.song(q.artist, q.title), album: CH.album(q.artist, q.title), yearEnd: CH.yearEndOf(q.artist, q.title) });
+    if (p === '/api/radio/charts/song') return send(res, 200, { song: CH.song(q.artist, q.title), album: CH.album(q.artist, q.title), canada: CH.canada(q.artist, q.title), yearEnd: CH.yearEndOf(q.artist, q.title) });
+    if (p === '/api/radio/charts/rpm') return send(res, 200, require('../services/rpm').status());
+    if (p === '/api/radio/charts/rpm/pages') return send(res, 200, require('../services/rpm').pagesFor(q.week));
+    if (p === '/api/radio/charts/rpm/again' && req.method === 'POST') return send(res, 200, require('../services/rpm').again(q.name));
+    if (p === '/api/radio/charts/rpm/step' && req.method === 'POST') { try { return send(res, 200, await require('../services/rpm').step()); } catch (e) { return send(res, 502, { error: e.message }); } }
     if (p === '/api/radio/charts/year-end') return send(res, 200, { ...CH.yearEnd(q.year), decades: CH.decades() });
     if (p === '/api/radio/charts/week') return send(res, 200, CH.week(q.chart, q.date));
     return send(res, 404, { error: 'Not found' });

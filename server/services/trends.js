@@ -110,4 +110,19 @@ async function firstBy(artist, song, at) {
 if (process.env.TRENDS === '1' || (!process.env.CI && process.env.TRENDS !== '0')) {
   sched.add('trends', build, { label: 'Trends: KEXP, your stations and the charts, matched', heavy: true, quiet: true, hours: [1, 7], every: 7 * 864e5, first: 60 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { build, kept, shelf, firstBy, lists };
+// Canada vs US (2026-12-05, once RPM is being read from the scans): songs big on RPM's Top Singles that did little or
+// nothing on the Hot 100, and US hits that only scraped into RPM's chart. Straight from charts.db, so it grows as more
+// RPM pages are read; "never on the Hot 100" is safe to say (that archive is complete), "never in Canada" isn't yet.
+function canada() {
+  const d = CH().open();
+  const cov = d.prepare("SELECT MIN(week) AS first, MAX(week) AS last, COUNT(DISTINCT week) AS weeks FROM ch_entries WHERE chart = 'rpm'").get() || {};
+  if (!cov.weeks) return { weeks: 0 };
+  const here = d.prepare(`SELECT c.title, c.artist, c.peak, c.peak_week, c.weeks, u.peak AS us_peak, u.peak_week AS us_week FROM ch_songs c LEFT JOIN ch_songs u ON u.chart = 'hot100' AND u.k = c.k
+    WHERE c.chart = 'rpm' AND c.peak <= 10 AND (u.peak IS NULL OR u.peak > 40) ORDER BY c.peak, c.weeks DESC LIMIT 150`).all();
+  const there = d.prepare(`SELECT u.title, u.artist, u.peak AS us_peak, u.peak_week AS us_week, c.peak, c.peak_week, c.weeks FROM ch_songs u JOIN ch_songs c ON c.chart = 'rpm' AND c.k = u.k
+    WHERE u.chart = 'hot100' AND u.peak <= 5 AND c.peak > 30 ORDER BY c.peak DESC LIMIT 100`).all();
+  const both = d.prepare(`SELECT COUNT(*) AS n FROM ch_songs c JOIN ch_songs u ON u.chart = 'hot100' AND u.k = c.k WHERE c.chart = 'rpm' AND c.peak = 1 AND u.peak = 1`).get().n;
+  const ones = d.prepare("SELECT COUNT(*) AS n FROM ch_songs WHERE chart = 'rpm' AND peak = 1").get().n;
+  return { ...cov, here, there, ones, both };
+}
+module.exports = { build, kept, shelf, firstBy, lists, canada };

@@ -40,7 +40,14 @@
             `<p class="muted">${pl(s.charted.length, 'record')} of your ${s.records.toLocaleString()} made the Billboard 200${s.top10 ? `, ${s.top10} of them the top 10` : ''}${s.numberOnes ? ` and ${s.numberOnes} went to number one` : ''}.${s.peakYear ? ` Your shelf's busiest year is ${s.peakYear.year} (${pl(s.peakYear.records, 'record')}).` : ''}</p>
             <div class="tr-dec">${Object.entries(s.decades).sort().map(([k, n]) => `<span><b>${E(k)}</b> ${n}</span>`).join('')}</div>
             <ol class="tr-l">${s.charted.map(r => `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">Peaked at #${r.peak} in ${yr(r.peakWeek)} · ${pl(r.weeks, 'week')} on the Billboard 200</div></li>`).join('')}</ol>`; }
-        else if (S.tab === 'canada') inner = '<p class="muted">Songs that were big on Canada\'s RPM charts and went nowhere on Billboard, and the reverse. This needs the RPM charts (1964–2000), which are still being added.</p>';
+        else if (S.tab === 'canada') { const c = get('canada', 'api/radio/trends/canada');
+          const us = r => r.us_peak ? `#${r.us_peak} in the US` : 'never on the Hot 100';
+          inner = !c ? api.ui.skeleton(3) : c.error ? `<p class="muted">${E(c.error)}</p>` : !c.weeks ? '<p class="muted">The RPM charts (1964–2000) are being read from their scanned pages on your box, a few at a time. This fills in as they come.</p>'
+            : `<p class="muted">From ${pl(c.weeks, 'week')} of RPM's Top Singles read so far (${E(day(c.first))} to ${E(day(c.last))}): ${pl(c.ones, 'number one')}, ${c.both} of them number one in the US too. Read from scans, so a title can be off: each week on Charts links to its page.</p>
+              <h3>Big in Canada</h3><p class="muted tr-sm">Top 10 on RPM, and no higher than 40 on Billboard's Hot 100 (or not on it at all).</p>
+              <ol class="tr-l">${c.here.map(r => `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">#${r.peak} in Canada, ${yr(r.peak_week)} · ${pl(r.weeks, 'week')} on RPM · ${us(r)}</div></li>`).join('')}</ol>
+              ${c.there.length ? `<h3>Big in the US</h3><p class="muted tr-sm">Top 5 on the Hot 100, and only past 30 on RPM.</p>
+              <ol class="tr-l">${c.there.map(r => `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">#${r.us_peak} in the US, ${yr(r.us_week)} · #${r.peak} in Canada</div></li>`).join('')}</ol>` : ''}`; }
         el.innerHTML = `<div class="tr"><div class="kx-chips" role="tablist">${TABS.map(([v, l]) => `<button class="kx-chip${S.tab === v ? ' on' : ''}" data-t="tab" data-v="${v}" role="tab" aria-selected="${S.tab === v}">${l}</button>`).join('')}</div>
           ${d && d.at ? `<p class="muted tr-src">From KEXP's play history, your station histories, the Billboard chart archive and your Discogs shelf. Worked out ${E(new Date(d.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}.</p>` : ''}${inner}</div>`;
         el.querySelector('.tr').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; e.preventDefault();

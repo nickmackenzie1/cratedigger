@@ -2,7 +2,8 @@
 FROM docker.io/library/node:22-alpine
 # ffmpeg pulls the audio out and writes the tags for Downloads (yt-dlp itself is a standalone program CRATE DIGGER keeps
 # up to date in data/bin, so no Python here)
-RUN apk add --no-cache su-exec ffmpeg
+# poppler-utils and tesseract read the scanned RPM chart pages (services/rpm.js)
+RUN apk add --no-cache su-exec ffmpeg poppler-utils tesseract-ocr tesseract-ocr-data-eng
 WORKDIR /app
 COPY entrypoint.sh /usr/local/bin/cadence-entrypoint
 RUN chmod 755 /usr/local/bin/cadence-entrypoint
