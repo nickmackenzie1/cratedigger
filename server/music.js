@@ -38,7 +38,8 @@ const server = http.createServer(async (req, res) => {
   busy.set(id, p); if (req.headers['x-cadence-active'] || /\/stream$/.test(p)) { require('./lib/scheduler').touch(); link.touch(); }   // you, not an open tab's automatic checks (see auth.js)
   res.on('close', () => {
     busy.delete(id); const ms = Date.now() - t;
-    if (ms > 2000 && !/\/stream$/.test(p)) { console.log(`slow: ${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`); problems.record('slow', `${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`, { path: p, ms }); }
+    // a song or artist page's outside lookups (Genius, archive.org, setlist.fm…) wait on those sites: noted only past 15 s
+    if (ms > (/\/(artist-extra|song-info)\//.test(p) ? 15000 : 2000) && !/\/stream$/.test(p)) { console.log(`slow: ${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`); problems.record('slow', `${req.method} ${p} took ${(ms / 1000).toFixed(1)}s`, { path: p, ms }); }
   });
   try {
     if (link.forJobs(req, p)) return await link.proxy(req, res, p + url.search);   // imports, rebuilds, "run it now": the background work process

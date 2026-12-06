@@ -303,6 +303,7 @@ if (!process.env.CI && process.env.RADAR_WIKIDATA !== '0') {
     const liked = [...F.tasteProfile(store.loadState()).artists.values()].filter(a => a.w > 0).map(a => ({ name: a.name, mbid: (store.getKv('mba:' + a.key) || {}).mbid })).filter(a => a.mbid);
     const n = await O.originWarm([...closeCandidates, ...liked]);
     if (n) soften();
+    if (O.originWarm.slow) return { again: 2 * 3600e3, note: `Wikidata was slow to answer${n ? ` after ${n} artists` : ''}; trying again in two hours` };
     return n ? { note: `Wikidata: hometowns for ${n} artists` } : undefined;
   }, { label: 'Wikidata: where artists are from (Close to home)', quiet: true, every: 12 * 3600e3, first: 8 * 60e3, retry: 3600e3 });
 }

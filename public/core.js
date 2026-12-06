@@ -210,11 +210,16 @@
       fetch('api/problems/browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
         body: JSON.stringify({ kind: 'slow', msg: msg + (dev ? ` (${dev})` : ''), where: location.hash || '/', version, detail: sizes() }) }).catch(() => {});
     };
-    let beat = performance.now(), vis = document.visibilityState === 'visible';
+    let beat = performance.now(), vis = document.visibilityState === 'visible', focus = document.hasFocus(), away = 0;
+    // iPhone Safari playing audio with the screen locked or another app in front keeps the page "visible" but runs its
+    // timers about once a minute (2026-12-05: "froze for 57.5 s", three times, with nothing running): those aren't
+    // freezes. Gaps over 20 s, or while the page had no focus or was just hidden, are left out.
+    for (const ev of ['pagehide', 'blur', 'freeze']) window.addEventListener(ev, () => { away = performance.now(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') away = performance.now(); });
     setInterval(() => {
-      const now = performance.now(), gap = now - beat - 250, wasVis = vis;
-      beat = now; vis = document.visibilityState === 'visible';
-      if (!wasVis || !vis || gap < 700 || gap > 60e3) return;   // hidden tabs and sleep aren't freezes
+      const now = performance.now(), gap = now - beat - 250, wasVis = vis, wasFocus = focus;
+      beat = now; vis = document.visibilityState === 'visible'; focus = document.hasFocus();
+      if (!wasVis || !vis || !wasFocus || gap < 700 || gap > 20e3 || now - away < gap + 2000) return;   // hidden, away, throttled or asleep: not a freeze
       const cause = recent.filter(r => now - r.at < gap + 1000).sort((a, b) => b.ms - a.ms)[0];
       report(`The page froze for ${(gap / 1000).toFixed(1)} s` + (cause ? `, mostly ${cause.what} (${Math.round(cause.ms)} ms)` : ''));
     }, 250);

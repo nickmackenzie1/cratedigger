@@ -45,15 +45,21 @@ export async function originWarm(artists, { max = 120 } = {}) {
   if (!ON()) return 0;
   const todo = artists.filter((a) => a.mbid && (() => { const c = getKv("wdo:" + norm(a.name)); return !c || Date.now() - c.at > (c.none ? NONE : KEEP); })()).slice(0, max);
   const H = home();
-  for (let i = 0; i < todo.length; i += 40) {
-    const batch = todo.slice(i, i + 40);
-    const j = await httpJson(`${process.env.WIKIDATA_SPARQL || "https://query.wikidata.org/sparql"}?format=json&query=${encodeURIComponent(sparqlFor(batch.map((a) => a.mbid)))}`, { headers: { Accept: "application/sparql-results+json" } });
-    const got = parseResults(j);
+  // smaller batches, and a slow Wikidata (its query service times out under load, 2026-12-05) ends the run quietly:
+  // what's done is kept, the rest waits for the next run
+  let done = 0;
+  for (let i = 0; i < todo.length; i += 20) {
+    const batch = todo.slice(i, i + 20);
+    let j;
+    try { j = await httpJson(`${process.env.WIKIDATA_SPARQL || "https://query.wikidata.org/sparql"}?format=json&query=${encodeURIComponent(sparqlFor(batch.map((a) => a.mbid)))}`, { headers: { Accept: "application/sparql-results+json" } }); }
+    catch (e) { if (/timeout|aborted|HTTP (429|5\d\d)|ECONN|ETIMEDOUT/i.test(e.message)) { originWarm.slow = true; return done; } throw e; }
+    const got = parseResults(j); done += batch.length;
     for (const a of batch) {
       const o = got.get(a.mbid);
       setKv("wdo:" + norm(a.name), o ? { ...o, km: Math.round(kmBetween(H, o)), at: Date.now() } : { none: true, at: Date.now() });
     }
-    if (i + 40 < todo.length) await new Promise((r) => setTimeout(r, 2000).unref?.());
+    if (i + 20 < todo.length) await new Promise((r) => setTimeout(r, 2000).unref?.());
   }
+  originWarm.slow = false;
   return todo.length;
 }

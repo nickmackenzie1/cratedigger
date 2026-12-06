@@ -434,3 +434,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   build): for each artist on the Hot 100 or RPM, the KEXP DJs who played them at least a month before they first
   charted, and who was first; a leaderboard of the top 40 DJs (two or more artists) with examples, on Trends → Early ears.
   Artists are joined by artistKey, so two KEXP spellings count once.
+- (2026-12-05) Problems page cleanup from the user's screenshots: the iPhone "froze for 53–58 s" reports were Safari
+  running the page's timers about once a minute while audio played with the screen locked; gaps over 20 s, or with
+  the page unfocused or just hidden (pagehide/blur/freeze), aren't reported now. Slow requests aren't logged twice
+  (main and music both logged /api/radar|radio); outside lookups (artist-extra, song-info, favicon, logo) only past
+  15 s. Wikidata hometowns: batches of 20, and a timeout or 429/5xx ends the run quietly ({ again: 2 h }).

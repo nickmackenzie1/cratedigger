@@ -29,7 +29,8 @@ const timed = (req, res) => {
   busy.set(id, path);
   res.on('close', () => {
     busy.delete(id); const ms = Date.now() - t;
-    if (ms > 2000 && !/\/stream$|\/events$/.test(path)) { console.log(`slow: ${req.method} ${path} took ${(ms / 1000).toFixed(1)}s`); problems.record('slow', `${req.method} ${path} took ${(ms / 1000).toFixed(1)}s`, { path, ms }); }
+    // the music side logs its own requests (no doubles); lookups that wait on an outside site (a favicon, archive.org) only past 15 s
+    if (ms > (/^\/api\/(favicon|logo)\b/.test(path) ? 15000 : 2000) && !/\/stream$|\/events$/.test(path) && !/^\/api\/(radar|radio)\//.test(path)) { console.log(`slow: ${req.method} ${path} took ${(ms / 1000).toFixed(1)}s`); problems.record('slow', `${req.method} ${path} took ${(ms / 1000).toFixed(1)}s`, { path, ms }); }
     if (res.statusCode >= 500 && res.statusCode !== 502 && res.statusCode !== 504) problems.record('failed', `${req.method} ${path} answered ${res.statusCode}`, { path, status: res.statusCode, error: res.problem || null });
   });
   return handle(req, res);
