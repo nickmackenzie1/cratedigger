@@ -112,6 +112,8 @@
       loadUsage();
       const JOBN = { 'radar-posts': 'Music Radar: reading posts', 'radar-headlines': 'Music Radar: reading blog headlines', 'radio-names': 'Radio: tidier song names', 'song-match': 'Song matching, second try', 'writer-picks': 'Writers: reading blog posts', 'venue-pages': 'Shows: reading venue pages', other: 'Other' };
       const num = n => (n || 0).toLocaleString();
+      // big numbers short on the tiles (531K, 1.2M), the full number on hover
+      const short = n => { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n.toLocaleString(); };
       const aiLabel = a => { const [who, m] = String(a).split(/:(.*)/); return (who === 'ollama' ? 'Ollama' : who === 'claude' ? 'Claude' : who) + (m ? ` (${m})` : ''); };
       // ---- The queue (user, 2026-12-05: "what's queued, what's currently working, percentage etc, like a BitTorrent
       // screen. I love information"): what the AI is on this second, then every job that's working, waiting its turn,
@@ -174,7 +176,7 @@
             <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'} <a href="#view-corrections">See what it changed, and undo any of it</a></p>
               <div class="seg">${[['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']].map(([k, l]) => `<button data-au="${k}" class="${AU.span === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
             ${d.ai ? `<p style="margin:10px 0 0"><button class="btn" data-aurun="1">${api.ui.icon('play')} Run the AI jobs now</button> <span class="muted">Radar scans first, then the rest read what's new. They take turns, so it can take a while.</span></p>` : ''}
-            <div class="jb-ai-sum"><div><b>${num(tin + tout)}</b><span>tokens</span></div><div><b>${num(tin)}</b><span>read</span></div><div><b>${num(tout)}</b><span>written</span></div><div><b>${num(calls)}</b><span>questions</span></div></div>
+            <div class="jb-ai-sum">${[[tin + tout, 'tokens'], [tin, 'read'], [tout, 'written'], [calls, 'questions']].map(([v, l]) => `<div title="${num(v)} ${l}"><b>${short(v)}</b><span>${l}</span></div>`).join('')}</div>
             ${(d.days || []).length > 1 ? `<div class="jb-ai-days" title="Tokens per day, the last 30 days">${d.days.map(x => `<i style="height:${Math.max(2, Math.round((x.tin + x.tout) / max * 100))}%" title="${E(x.day)}: ${num(x.tin + x.tout)} tokens"></i>`).join('')}</div>` : ''}
             ${rows.length ? `<ul class="jb-ai-l">${rows.map(r => `<li><button class="jb-ai-j" data-aulog="${E(r.job)}" aria-expanded="${AU.open === r.job}">${api.ui.icon(AU.open === r.job ? 'chevron-up' : 'chevron-down')}<b>${E(JOBN[r.job] || r.job)}</b></button><span class="muted">${E(aiLabel(r.ai))}</span><span>${num(r.tin + r.tout)} tokens · ${num(r.calls)} question${r.calls === 1 ? '' : 's'} · ${dur(Math.round(r.ms / Math.max(1, r.calls - r.fails)))} each${r.fails ? ` · ${num(r.fails)} didn't answer` : ''}</span>${AU.open === r.job ? logHtml() : ''}</li>`).join('')}</ul>` : `<p class="muted" style="margin:10px 0 0">Nothing asked ${AU.span === 'today' ? 'today' : 'in this time'}.</p>`}
           </div>`;
@@ -243,7 +245,7 @@
         .jb-pill b{font-size:16px;color:var(--text)}.jb-pill.zero{opacity:.75}
         .jb-all{display:flex;gap:6px;flex-wrap:wrap}.jb-all svg{width:15px;height:15px}
         .jb-intro{margin:10px 0 4px;font-size:13px}
-        .jb-ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.jb-ai-sum div{display:flex;flex-direction:column}.jb-ai-sum b{font-size:20px;font-variant-numeric:tabular-nums}.jb-ai-sum span{font-size:12px;color:var(--muted)}
+        .jb-ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px;margin-top:12px}.jb-ai-sum b{overflow-wrap:anywhere;line-height:1.1}@media (max-width:600px){.jb-ai-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}.jb-ai-sum div{display:flex;flex-direction:column}.jb-ai-sum b{font-size:20px;font-variant-numeric:tabular-nums}.jb-ai-sum span{font-size:12px;color:var(--muted)}
         .jb-ai-days{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:12px}.jb-ai-days i{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0;min-height:2px}
         .jb-ai-l{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}.jb-ai-l li{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;align-items:baseline}
         #jb-q .jq{display:flex;flex-direction:column;gap:6px}.jq-h{margin:10px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}

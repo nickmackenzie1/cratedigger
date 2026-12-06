@@ -488,3 +488,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   sameness, majors vs indies on KEXP, top 1% on KEXP, songs shorter/faster, KEXP's canon that never charted,
   CanCon before/after 1971) and new sources (earshot, Spinitron, WFMU, UK/ARIA charts, Shazam city charts,
   Bandcamp sales feed, Wikipedia page views, Last.fm, YouTube views, AcousticBrainz).
+- (2026-12-06) Correction: by "monopolistic" the user meant monetize ("monetize the data service"), not monopoly.
+  Talked through what can and can't be sold (most sources are licensed for personal or non-commercial use only).
+  Also: the AI use tiles ran together on a phone; they now show short numbers (531K, 1.2M; full on hover) in two
+  columns on narrow screens.
