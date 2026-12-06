@@ -383,3 +383,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (#view-person) lists every looked-up song they're credited on, KEXP's most played first. Wikipedia only through that
   Wikidata item: the lead and background/writing/recording sections, credited CC BY-SA. The `song-info` job looks up
   KEXP's most played songs, 250 a night (1–6 am). setlist.fm key added to Connections for 13.
+- 13, 14 (2026-12-05): services/artist-extra.js. Artist pages: Live (setlist.fm, SETLISTFM_API_KEY: total shows, latest
+  eight, how many in Ontario), Live recordings (the Live Music Archive on archive.org, no key), Reviews from
+  CritiqueBrainz (artist and album reviews, licence linked). Shows: "Lately in Kingston" from setlist.fm (LIVE_CITY,
+  LIVE_STATE, LIVE_COUNTRY to change). Cached in songinfo.db.

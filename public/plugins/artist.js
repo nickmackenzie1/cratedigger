@@ -339,6 +339,9 @@
           ${d.matches.length ? `<ul class="sh-l">${d.matches.map(e => showRow(e, true)).join('')}</ul>` : '<p class="muted">Nobody from your lists is playing nearby right now. Shows by artists in Want to hear, climbing on Radar, played a lot on KEXP, or that you look up will show here.</p>'}
           ${(d.local || []).length ? `<h3>${api.ui.logo('kingstonlive.ca')}Kingston Live</h3><ul class="sh-l sh-kl">${d.local.map(e => showRow(e, false)).join('')}</ul>` : ''}
           ${(d.venues || []).length ? `<h3>From venue pages</h3><ul class="sh-l sh-kl">${d.venues.map(e => showRow(e, false)).join('')}</ul>` : ''}
+          ${(() => { if (!SH.local) { SH.local = 'busy'; fetch('api/radio/artist-extra/local').then(r => r.json()).then(v => { SH.local = v; }, () => { SH.local = { none: true }; }).then(() => { if (api.ui.currentRoute() === 'view-shows') api.ui.refresh(); }); }
+            const L = SH.local; if (!L || L === 'busy' || L.off || L.none || L.error || !(L.shows || []).length) return '';
+            return `<h3>${api.ui.logo('setlist.fm')}Lately in ${E(L.city)}</h3><p class="muted">Shows people have logged on setlist.fm, newest first.</p><ul class="ap-list">${L.shows.slice(0, 15).map(x => `<li><span class="ap-src">${E(x.date ? new Date(x.date + 'T12:00:00').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }) : '')}</span><div><a href="#" data-artist="${E(x.artist)}">${E(x.artist)}</a><span class="muted">${E(x.venue || '')} · <a href="${E(x.url)}" target="_blank" rel="noopener">setlist</a></span></div></li>`).join('')}</ul>`; })()}
           ${d.nearby.length ? `<details class="sh-more"><summary>Everything else nearby (${d.nearby.length})</summary><ul class="sh-l">${d.nearby.map(e => showRow(e, false)).join('')}</ul></details>` : ''}
           ${setup}`}</div>`;
         const km = el.querySelector('#sh-km'); if (km) km.onchange = () => { SH.d = null; api.ui.refresh(); shLoad({ settings: { radiusKm: +km.value } }); };
@@ -517,6 +520,31 @@
           }).catch(() => {})
         };
       })();
+      // more from outside sources (2026-12-05): setlist.fm, the Live Music Archive, CritiqueBrainz; one request each per
+      // artist, kept on the NAS (services/artist-extra.js)
+      const XT = {};
+      const xt = url => { if (XT[url] !== undefined) return XT[url]; XT[url] = null;
+        fetch(url).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))).then(v => { XT[url] = v; }, e => { XT[url] = { error: e.message }; })
+          .then(() => { if (api.ui.currentRoute() === 'view-artist') api.ui.refresh(); }); return null; };
+      const fmtDay = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+      const extras = d => {
+        const mbid = d.mb && d.mb.mbid, out = [];
+        const lv = mbid ? xt('api/radio/artist-extra/live?mbid=' + encodeURIComponent(mbid)) : null;
+        const where = x => [x.venue, x.city, x.region || x.country].filter(Boolean).join(', ');
+        if (lv && !lv.error && !lv.none) out.push(lv.off ? `<section><h3>${api.ui.logo('setlist.fm')}Live</h3><p class="muted">Add a setlist.fm key in Settings → Connections to see their shows.</p></section>`
+          : `<section><h3>${api.ui.logo('setlist.fm')}Live</h3><p>${lv.total.toLocaleString()} show${lv.total === 1 ? '' : 's'} on setlist.fm${lv.near ? ` · ${lv.near.total.toLocaleString()} in ${E(lv.region)}, last ${E(fmtDay(lv.near.latest[0].date))} at ${E(where(lv.near.latest[0]))}` : ''}</p>
+            <ul class="ap-list">${lv.latest.slice(0, 6).map(x => `<li><span class="ap-src">${E(fmtDay(x.date))}</span><div><a href="${E(x.url)}" target="_blank" rel="noopener">${E(where(x))}</a><span class="muted">${x.songs ? `${x.songs} songs` : 'no setlist yet'}${x.tour ? ' · ' + E(x.tour) : ''}</span></div></li>`).join('')}</ul>
+            <p class="muted ap-src-note">From setlist.fm.</p></section>`);
+        const ar = xt('api/radio/artist-extra/archive?name=' + encodeURIComponent(d.name));
+        if (ar && !ar.error && !ar.none) out.push(`<section><h3>${api.ui.logo('archive.org')}Live recordings</h3><p>${ar.total.toLocaleString()} recording${ar.total === 1 ? '' : 's'} in the Live Music Archive</p>
+            <ul class="ap-list">${ar.list.slice(0, 8).map(x => `<li><span class="ap-src">${E(fmtDay(x.date))}</span><div><a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.venue || x.title)}</a><span class="muted">${E(x.place || '')}</span></div></li>`).join('')}</ul>
+            <p class="muted ap-src-note">Taped by fans, shared with the band's blessing, on <a href="${E(ar.url)}" target="_blank" rel="noopener">archive.org</a>.</p></section>`);
+        const rv = mbid ? xt('api/radio/artist-extra/reviews?mbid=' + encodeURIComponent(mbid)) : null;
+        if (rv && !rv.error && !rv.none) out.push(`<section class="ap-wide"><h3>${api.ui.logo('critiquebrainz.org')}Reviews from CritiqueBrainz</h3><div class="ap-rv">${rv.list.slice(0, 6).map(r => `<article>
+            <h4>${r.about.kind === 'artist' ? 'On ' + E(d.name) : E(r.about.title)}${r.about.date ? ` <span class="muted">(${E(String(r.about.date).slice(0, 4))})</span>` : ''}${r.rating != null ? ` <span class="muted">· ${r.rating} out of 5</span>` : ''}</h4>
+            <p>${E(r.text)}</p><p class="muted ap-src-note">${E(r.by)}${r.at ? ', ' + E(fmtDay(String(r.at).slice(0, 10))) : ''} · <a href="${E(r.url)}" target="_blank" rel="noopener">${r.long ? 'Read it all' : 'On CritiqueBrainz'}</a>${r.licence ? ` · ${r.licence.url ? `<a href="${E(r.licence.url)}" target="_blank" rel="noopener">${E(r.licence.name)}</a>` : E(r.licence.name)}` : ''}</p></article>`).join('')}</div></section>`);
+        return out.join('');
+      };
       const again = (name, k, ms) => setTimeout(() => { if (current && current.toLowerCase() === k && api.ui.currentRoute() === 'view-artist') load(name, true); }, ms);
       const load = (name, force) => {
         const k = name.toLowerCase(), c = G[k];
@@ -624,6 +652,7 @@
               <ul class="ap-list">${k.songs.slice(0, 6).map(s => `<li><span class="ap-src">${s.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(current)}">${E(s.song)}</a><span class="muted">${E(s.album || '')}</span></div></li>`).join('')}</ul>
               ${k.djs && k.djs.length ? `<h4>Who plays them</h4><ul class="ap-list">${k.djs.slice(0, 5).map(x => `<li><span class="ap-src">${x.plays}×</span><div>${E(x.hosts)}<span class="muted">${E(x.program || '')}</span></div></li>`).join('')}</ul>` : ''}
               <button class="btn" data-ap="kexp">${api.ui.icon('list-music')}Every KEXP play</button>` : '<p class="muted">KEXP hasn\'t played them since your NAS started keeping track.</p>'}</section>
+          ${extras(d)}
           </div>
           <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist and MusicBrainz.</p></div>`;
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
@@ -647,7 +676,7 @@
     .dg-rec:hover{border-color:var(--accent)}.dg-rec img,.dg-noimg{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:none;background:var(--hover)}.dg-rec>span{display:flex;flex-direction:column;min-width:0}
     .dg-rec b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dg-rec .muted{font-size:12px}.dg-shelf{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px}.dg-wb{margin-left:auto}
     .ap-sound{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px} .ap-sound svg{width:14px;height:14px} .ap-listen>.muted{font-size:13px} .ap-links .btn{display:inline-flex;gap:6px;align-items:center;font-size:13px} .ap-links svg{width:14px;height:14px}
-        .ap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px} .ap-wide{grid-column:1/-1} .ap h3{margin:0 0 8px;font-size:15px} .ap h4{margin:12px 0 6px;font-size:13px}
+        .ap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px} .ap-wide{grid-column:1/-1} .ap-rv{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px} .ap-rv article p{font-size:13px;line-height:1.5;white-space:pre-line;margin:4px 0} .ap h3{margin:0 0 8px;font-size:15px} .ap h4{margin:12px 0 6px;font-size:13px}
         .ap-rel{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px} .ap-r{display:flex;flex-direction:column;gap:2px;color:inherit;text-decoration:none;font-size:13px}
         .ap-cover{position:relative;aspect-ratio:1;border-radius:var(--r-m);background:var(--accent-soft);display:grid;place-items:center;overflow:hidden;color:var(--accent)} .ap-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
         .ap-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px} .ap-list li{display:grid;grid-template-columns:110px 1fr;gap:10px;font-size:13px}

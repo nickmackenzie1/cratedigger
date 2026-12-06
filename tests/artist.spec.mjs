@@ -42,10 +42,19 @@ test.beforeAll(async () => {
       { id: 1, name: 'Glass Animals', picture_medium: 'https://e-cdns-images.dzcdn.net/ga.jpg', nb_fan: 2100000, nb_album: 9, link: 'https://www.deezer.com/artist/1' },
       { id: 2, name: 'Glass Lantern', nb_fan: 900, nb_album: 2 }] : [] });
     if (req.url.startsWith('/adb/')) return j({ artists: null });
+    // setlist.fm, the Live Music Archive, CritiqueBrainz and MusicBrainz's album list (2026-12-05)
+    const sl = (artist, city, region, date, songs) => ({ eventDate: date, artist: { name: artist }, venue: { name: city === 'Kingston' ? 'The Mansion' : 'Lee\'s Palace', city: { name: city, stateCode: region, country: { code: 'CA' } } }, sets: { set: [{ song: Array.from({ length: songs }, (_, i) => ({ name: 'S' + i })) }] }, url: 'https://www.setlist.fm/x' });
+    if (req.url.startsWith('/sl/artist/mb-gl/setlists')) return req.headers['x-api-key'] === 'slkey' ? j({ total: 42, setlist: [sl('Glass Lantern', 'Toronto', 'ON', '01-11-2026', 12), sl('Glass Lantern', 'Montreal', 'QC', '20-10-2026', 0)] }) : (res.writeHead(403), res.end());
+    if (req.url.startsWith('/sl/search/setlists?artistMbid=mb-gl')) return j({ total: 9, setlist: [sl('Glass Lantern', 'Toronto', 'ON', '01-11-2026', 12)] });
+    if (req.url.startsWith('/sl/search/setlists?cityName=Kingston')) return j({ total: 2, setlist: [sl('Glass Lantern', 'Kingston', 'ON', '15-11-2026', 10), sl('Other Band', 'Kingston', 'NY', '14-11-2026', 8)] });
+    if (req.url.startsWith('/advancedsearch.php')) return j({ response: decodeURIComponent(req.url).includes('Glass Lantern') ? { numFound: 1, docs: [{ identifier: 'gl2025-05-01', title: 'Glass Lantern Live at the Horseshoe', date: '2025-05-01T00:00:00Z', venue: 'Horseshoe Tavern', coverage: 'Toronto, ON', downloads: 40 }] } : { numFound: 0, docs: [] } });
+    if (req.url.startsWith('/ws/2/release-group?artist=mb-gl')) return j({ 'release-groups': [{ id: 'rg1', title: 'Night Swim', 'first-release-date': '2025-09-01', 'primary-type': 'Album' }] });
+    if (req.url.startsWith('/cb/review/?entity_id=rg1')) return j({ reviews: [{ id: 'rv1', text: 'Loud, slow and lovely.', rating: 4, created: 'Tue, 02 Dec 2025 10:00:00 GMT', user: { display_name: 'ears' }, license: { full_name: 'Creative Commons Attribution-ShareAlike 3.0', info_url: 'https://creativecommons.org/licenses/by-sa/3.0/' } }] });
+    if (req.url.startsWith('/cb/review/')) return j({ reviews: [] });
     res.writeHead(404); res.end();
   }).listen(MB);
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...env, PORT: String(PORT), TLS_DIR: join(dir, 'x'),
-    DEEZER_API: `http://localhost:${MB}`, RADAR_MB: '1', RADAR_MB_API: `http://localhost:${MB}`, AUDIODB: '1', AUDIODB_API: `http://localhost:${MB}/adb`, AUDIODB_GAP: '20', RADAR_CAA_API: `http://localhost:${MB}`, RADAR_MB_GAP: '20', KEXP_LOG: '1', KEXP_QUIET_MS: '1', KEXP_API: 'http://127.0.0.1:9', KEXP_LOG_DELAY: '99999999', RADIO_WARM: '0' }, stdio: 'ignore' });
+    DEEZER_API: `http://localhost:${MB}`, SETLISTFM_API: `http://localhost:${MB}/sl`, SETLISTFM_API_KEY: 'slkey', ARCHIVE_API: `http://localhost:${MB}`, CRITIQUEBRAINZ_API: `http://localhost:${MB}/cb`, SONG_INFO: '0', RADAR_MB: '1', RADAR_MB_API: `http://localhost:${MB}`, AUDIODB: '1', AUDIODB_API: `http://localhost:${MB}/adb`, AUDIODB_GAP: '20', RADAR_CAA_API: `http://localhost:${MB}`, RADAR_MB_GAP: '20', KEXP_LOG: '1', KEXP_QUIET_MS: '1', KEXP_API: 'http://127.0.0.1:9', KEXP_LOG_DELAY: '99999999', RADIO_WARM: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) return; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); mb && mb.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -191,4 +200,23 @@ test('Artists search suggests as you type: Radar and KEXP history alongside Deez
   await sug.filter({ hasText: 'Glass Animals' }).click();
   await expect(page).toHaveURL(/#view-artist$/);
   expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Animals');
+});
+
+test('artist pages: shows from setlist.fm, live recordings, reviews; Shows lists the latest in Kingston', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const live = await (await fetch(B + '/api/radio/artist-extra/live?mbid=mb-gl')).json();
+  expect(live).toMatchObject({ total: 42, region: 'ON', near: { total: 9 } });
+  expect(live.latest[0]).toMatchObject({ date: '2026-11-01', venue: "Lee's Palace", city: 'Toronto', songs: 12 });
+  await page.goto(B + '/#view-radar'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  const lv = page.locator('.ap section', { hasText: '42 shows on setlist.fm' });
+  await expect(lv).toContainText('9 in ON, last Nov 1, 2026 at Lee\'s Palace, Toronto, ON', { timeout: 15000 });
+  await expect(lv).toContainText('no setlist yet');
+  await expect(page.locator('.ap section', { hasText: 'Live recordings' })).toContainText('Horseshoe Tavern');
+  const rv = page.locator('.ap section', { hasText: 'Reviews from CritiqueBrainz' });
+  await expect(rv).toContainText('Loud, slow and lovely.'); await expect(rv).toContainText('Night Swim (2025) · 4 out of 5');
+  await expect(rv.getByRole('link', { name: 'Creative Commons Attribution-ShareAlike 3.0' })).toBeVisible();
+  const loc = await (await fetch(B + '/api/radio/artist-extra/local')).json();
+  expect(loc.shows.map(x => x.artist)).toEqual(['Glass Lantern']);      // Kingston, NY left out
+  expect(errs).toEqual([]);
 });

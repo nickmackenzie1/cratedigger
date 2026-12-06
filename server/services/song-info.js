@@ -233,4 +233,4 @@ async function sweep() {
 if (process.env.SONG_INFO === '1' || (!process.env.CI && process.env.SONG_INFO !== '0')) {
   sched.add('song-info', sweep, { label: 'Song pages: credits, stories and samples for the songs KEXP plays most (a few hundred a night)', quiet: true, hours: [1, 6], every: 24 * 3600e3, first: 40 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { genius, musicbrainz, wikipedia, person, sweep, open, REL };
+module.exports = { mb, genius, musicbrainz, wikipedia, person, sweep, open, REL };
