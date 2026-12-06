@@ -439,3 +439,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   the page unfocused or just hidden (pagehide/blur/freeze), aren't reported now. Slow requests aren't logged twice
   (main and music both logged /api/radar|radio); outside lookups (artist-extra, song-info, favicon, logo) only past
   15 s. Wikidata hometowns: batches of 20, and a timeout or 429/5xx ends the run quietly ({ again: 2 h }).
+- (2026-12-05) User asked why Radar's picks were single posts with 0 upvotes and 0 comments: each scan took the top 15
+  candidates whatever their score, so a quiet week filled the feed with one-post finds. radar.mjs step 7 now needs a
+  sign people care: 2+ mentions, or 2+ communities, or 5+ upvotes (RADAR_MIN_UPVOTES), or 2+ comments
+  (RADAR_MIN_COMMENTS). Fewer picks on a quiet week. They also asked about Ollama summaries of the comments: that
+  would break the "real, not synthetic" rule; offered quoted excerpts of the post and best comments (credited)
+  instead, or labelled Ollama summaries if they choose to relax it. Waiting on their answer.

@@ -110,8 +110,14 @@ export async function run({ top = 15, demoPosts = null, playlist = false, quiet 
   // 7. pick what goes in the feed (new songs/albums only; comment-only finds need 2+ mentions)
   const featured = new Set(state.picks.map((p) => `${p.key}::${(p.song || "").toLowerCase()}`));
   const recentArtists = new Set(state.picks.filter((p) => t - p.ts < 3 * DAY).map((p) => p.key));
+  // (2026-12-05, user: "why only a single post then!") a quiet week used to fill the feed with one post nobody had
+  // reacted to. Now a pick needs some sign people care: two or more mentions, or posts in two or more communities, or
+  // a post that got upvotes (RADAR_MIN_UPVOTES, 5) or comments (RADAR_MIN_COMMENTS, 2). Fewer picks, better ones.
+  const MIN_UP = Number(process.env.RADAR_MIN_UPVOTES ?? 5), MIN_COM = Number(process.env.RADAR_MIN_COMMENTS ?? 2);
+  const heard = (c) => c.mentions >= 2 || (c.subs || []).length >= 2 || (c.upvotes || 0) >= MIN_UP || (c.comments || 0) >= MIN_COM;
   const picks = cands.filter((c) => {
     if (recentArtists.has(c.key)) return false;
+    if (!heard(c)) return false;
     if (c.commentOnly) return c.mentions >= 2 && !featured.has(`${c.key}::`);
     return !featured.has(`${c.key}::${(c.song || "").toLowerCase()}`);
   }).slice(0, top);
