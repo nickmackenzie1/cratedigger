@@ -107,7 +107,11 @@ async function rekey() {
 async function importStep() {
   if (meta('keyv') !== KEYV) { const n = await rekey(); if (n) return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews matched again` }; }
   if (meta('csv') !== '1') { const n = await importCsv(); meta('csv', 1); meta('keyv', KEYV); return { again: 60e3, note: `Pitchfork: ${n.toLocaleString('en-CA')} reviews from the first dataset` }; }
-  if (meta('jsonl') !== '1') { const n = await importJsonl(); meta('jsonl', 1); return { done: true, note: `Pitchfork: ${n.toLocaleString('en-CA')} from the second (links and newer reviews)` }; }
+  if (meta('jsonl') !== '1' && meta('jsonl') !== 'gone') {
+    // the second dataset can be taken down or made sign-in only on Hugging Face (2026-12-05: HTTP 401): the first is
+    // enough, so that's noted once and not tried again every few hours
+    let n; try { n = await importJsonl(); } catch (e) { if (/\b(401|403|404|410)\b/.test(e.message)) { meta('jsonl', 'gone'); return { done: true, note: `Pitchfork: the second dataset isn't public any more (${e.message}); the first one is in` }; } throw e; }
+    meta('jsonl', 1); return { done: true, note: `Pitchfork: ${n.toLocaleString('en-CA')} from the second (links and newer reviews)` }; }
   return { done: true, note: 'Pitchfork: in' };
 }
 

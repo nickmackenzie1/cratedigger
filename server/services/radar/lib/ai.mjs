@@ -162,8 +162,29 @@ async function askAI_(prompt, maxTokens, job) {
   catch (e) { note(job, "claude:" + AI_MODEL, 0, 0, 0, true); logIt(job, "claude:" + AI_MODEL, prompt, null, 0, 0, 0, e.message); throw e; }
 }
 
+// the answer's JSON. Small models sometimes add a note after it, or give one object per line instead of a list
+// (2026-12-05: "Unexpected non-whitespace character after JSON at position 93"): each complete value is read in turn,
+// and several objects in a row become a list.
 export function parseJson(text) {
+  text = String(text || "");
   const start = text.search(/[[{]/);
   const end = Math.max(text.lastIndexOf("]"), text.lastIndexOf("}"));
-  return JSON.parse(text.slice(start, end + 1));
+  try { return JSON.parse(text.slice(start, end + 1)); } catch (e0) {
+    const vals = [];
+    for (let i = start; i >= 0 && i < text.length; ) {
+      let depth = 0, inStr = false, esc = false, j = i;
+      for (; j < text.length; j++) {
+        const c = text[j];
+        if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+        if (c === '"') inStr = true; else if (c === "[" || c === "{") depth++; else if (c === "]" || c === "}") { if (--depth === 0) break; }
+      }
+      if (depth !== 0 || j >= text.length) break;
+      try { vals.push(JSON.parse(text.slice(i, j + 1))); } catch {}
+      const next = text.slice(j + 1).search(/[[{]/); i = next < 0 ? -1 : j + 1 + next;
+    }
+    if (!vals.length) throw e0;
+    if (vals.length === 1) return vals[0];
+    if (Array.isArray(vals[0])) return vals.flat();
+    return vals;
+  }
 }

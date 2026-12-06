@@ -365,7 +365,10 @@ async function iheartStep() {
   const pages = +process.env.IHEART_PAGES_PER_STEP || 40, gap = process.env.IHEART_GAP_MS != null ? +process.env.IHEART_GAP_MS : 1200;
   let off = +(meta('iheart:offset') || 0), total = Infinity, kept = 0, seen = 0;
   for (let i = 0; i < pages && off < total; i++) {
-    const j = await getJson(`${IHEART()}/rows?dataset=rebrowser%2Fiheart-dataset&config=station-plays&split=train&offset=${off}&length=100`);
+    let j;
+    // Hugging Face answers 429 when asked too often (2026-12-05): wait and carry on from the same place, not an error
+    try { j = await getJson(`${IHEART()}/rows?dataset=rebrowser%2Fiheart-dataset&config=station-plays&split=train&offset=${off}&length=100`); }
+    catch (e) { if (/\b429\b/.test(e.message)) return { again: +process.env.IHEART_SLOW_MS || 30 * 60e3, note: `iHeart: Hugging Face asked to slow down; carrying on from ${off.toLocaleString('en-CA')} in 30 minutes` }; throw e; }
     total = +j.num_rows_total || 0; const rows = (j.rows || []).map(x => x.row || x); if (!rows.length) break;
     const by = new Map(); for (const r of rows) { const g = ihGroup(r); if (g) { if (!by.has(g)) by.set(g, []); by.get(g).push(r); } }
     for (const [g, list] of by) kept += save('iheart:' + g, list.map(r => ({ at: Date.parse(r.playedAt) / 1000, artist: r.artist, song: r.title, album: r.album || null, show: r.stationName || null, src: r._primaryKey || null,
