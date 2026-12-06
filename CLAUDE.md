@@ -23,6 +23,10 @@ lists the views; always the Life space). Written on screen as **CRATE DIGGER**, 
   (a KEXP DJ's words with their name and date, Genius credited to Genius, Wikipedia with a link), or nothing. Facts
   (chart positions, play counts, dates) come from the data, never from a model. AI only as plumbing nobody reads
   (Radar pulling names out of posts; maybe a song-matching fallback whose answers are saved); never on every play.
+  Exception (user, 2026-12-05: "summarize but never make up shit"): the AI may sum up what people said (Radar's
+  "What people said"), only from the posts and replies themselves, labelled as a summary by the AI, checked against
+  them (names, numbers and genres must be in the source; the AI's own check must agree), with the people's own words
+  underneath; if a check fails, no summary.
 - When the user mentions an idea, add it to the bottom of `docs/HANDOFF.md`.
 
 ## Split from THING

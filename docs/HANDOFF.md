@@ -445,3 +445,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (RADAR_MIN_COMMENTS). Fewer picks on a quiet week. They also asked about Ollama summaries of the comments: that
   would break the "real, not synthetic" rule; offered quoted excerpts of the post and best comments (credited)
   instead, or labelled Ollama summaries if they choose to relax it. Waiting on their answer.
+- (2026-12-05) "What people said" on Radar's picks (user: "summarize but never make up shit"; rule amended in
+  CLAUDE.md). Posts now keep their body and poster (fediverse.mjs); each new pick's posts (up to 4, with top replies)
+  go to kv said:<pick id> and saidQueue at pick time (kept out of the scan's state). Job radar-said (radar.js): fetch
+  Lemmy replies if missing; under 60 characters of actual words → no AI, just the post; else Ollama sums up in 1–2
+  sentences (SAID_PROMPT), then honest() (every capitalised name, number and genre must be in the posts) and a
+  second AI check (CHECK_PROMPT, {"ok":true}); either fails → no summary, only the quotes. Shown under each pick:
+  the summary, "Summary by <AI>, from the post and N replies, checked against them", and "Their words" (credited,
+  linked). The reason a summary was dropped is kept (why) and in the AI log.

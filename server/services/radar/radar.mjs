@@ -6,7 +6,7 @@
  *   node radar.mjs [--top 15] [--playlist]
  */
 import { COMMENT_POSTS, WINDOW_HOURS, TOO_BIG, ALERT_MIN_SCORE, now, DAY } from "./lib/config.mjs";
-import { loadState, saveState, appendJsonl, readJsonl, getKv } from "./lib/store.mjs";
+import { loadState, saveState, appendJsonl, readJsonl, getKv, setKv } from "./lib/store.mjs";
 import { fetchLemmy, fetchMastodon, fetchLemmyComments, DEFAULT_COMMUNITIES, DEFAULT_TAGS } from "./lib/fediverse.mjs";
 import { extractAll, norm } from "./lib/extract.mjs";
 import { hotness, buildCandidates, albumBoard } from "./lib/score.mjs";
@@ -124,7 +124,14 @@ export async function run({ top = 15, demoPosts = null, playlist = false, quiet 
   for (const c of picks) {
     state.picks.push({ id: `${c.key.replace(/\s+/g, "-")}-${Math.round(t).toString(36)}`, key: c.key, artist: c.artist,
       song: c.song, type: c.type, score: +c.score.toFixed(2), link: c.link, thread: c.thread, genres: c.genres, subs: c.subs,
-      listeners: c.listeners ?? null, listenersFrom: c.listenersFrom ?? null, blurb: defaultBlurb(c), ts: t });
+      listeners: c.listeners ?? null, listenersFrom: c.listenersFrom ?? null, blurb: defaultBlurb(c), ts: t,
+      mentions: c.mentions, upvotes: c.upvotes, comments: c.comments });
+    // the posts behind the pick, for "What people said" (radar.js radar-said), kept on their own so the scan's state stays small
+    try {
+      const id = state.picks[state.picks.length - 1].id;
+      setKv("said:" + id, { pending: true, artist: c.artist, song: c.song || null, sources: (c.sources || []).slice(0, 4).map((x) => ({ ...x, body: x.body ? x.body.slice(0, 800) : null, commentTexts: (x.commentTexts || []).slice(0, 6) })) });
+      setKv("saidQueue", [...(getKv("saidQueue", []) || []), id].slice(-200));
+    } catch {}
     log(`  ${c.score.toFixed(1).padStart(7)}  ${c.type !== "track" ? "[album] " : ""}${c.artist} — ${c.song ?? "(recommended in comments)"}  [${c.subs.join(", ")}]`);
   }
 

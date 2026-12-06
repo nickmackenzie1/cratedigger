@@ -14,6 +14,13 @@
   const ago = ms => { if (!ms) return 'never'; const m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   const plain = s => String(s || '').replace(/^[\p{Extended_Pictographic}️\s]+/u, '');   // titles from the NAS may start with an emoji
   const empty = msg => `<div class="mr-empty">${msg}</div>`;
+  // what people said about a pick (radar.js radar-said): the AI's summary, labelled as one, then their own words
+  const saidHtml = v => {
+    if (!v || (!v.text && !(v.quotes || []).length)) return '';
+    const q = (v.quotes || []).map(x => `<li><q>${esc(x.text)}</q> <span class="mr-small">${x.who ? esc(x.who) + ', ' : ''}${x.kind === 'reply' ? 'a reply in ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.where)}</a></span></li>`).join('');
+    return `<div class="mr-said">${v.text ? `<p>${esc(v.text)}</p><p class="mr-small">Summary by ${esc(v.by || 'the AI')}, from ${esc(v.from)}, checked against them.</p>${q ? `<details><summary class="mr-small">Their words</summary><ul>${q}</ul></details>` : ''}`
+      : q ? `<ul>${q}</ul>` : ''}</div>`;
+  };
 
   /* ---------- small SVG charts ---------- */
   function lineChart(labels, series, { h = 240, unit = '' } = {}) {
@@ -267,7 +274,7 @@
             <section class="mr-card w6"><h3>Genres blowing up</h3><p class="mr-sub">${D.allSources ? 'Every source: l' : 'L'}ast 7 days vs the weekly average of the 3 weeks before</p>${changeBars(D.genres)}</section>
             <section class="mr-card w12"><h3>Recent picks</h3><p class="mr-sub">Thumbs up and down teach the radar your taste</p>
               ${D.picks.length ? picks.map(p => `<div class="mr-pick">${artImg(p).replace('mr-art', 'mr-art big')}<div class="mr-pb">${p.artist ? an(p.artist) : ''} ${pv(p.artist, p.song, p.type, (p.subs || [])[0] || 'Music Radar')} — <a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.song || 'recommended in comments')}</a>${p.type && p.type !== 'track' ? ` <span class="chip">${esc(p.type)}</span>` : ''}${relNote(p)}
-                  ${(p.genres || []).slice(0, 3).map(g => `<span class="chip">${esc(g)}</span>`).join(' ')}${(p.alsoOn || []).length ? ` <span class="mr-small">also on</span> ${p.alsoOn.map(srcPill).join(' ')}` : ''}<div class="mr-small">${esc(p.blurb)} · <a href="${esc(p.thread)}" target="_blank" rel="noopener">thread</a></div></div>
+                  ${(p.genres || []).slice(0, 3).map(g => `<span class="chip">${esc(g)}</span>`).join(' ')}${(p.alsoOn || []).length ? ` <span class="mr-small">also on</span> ${p.alsoOn.map(srcPill).join(' ')}` : ''}<div class="mr-small">${esc(p.blurb)} · <a href="${esc(p.thread)}" target="_blank" rel="noopener">thread</a></div>${saidHtml(p.said)}</div>
                 <div class="mr-fb"><button class="${p.feedback === 1 ? 'on' : ''}" data-fb="${esc(p.id)}" data-v="1" data-cur="${p.feedback}" aria-label="More like this">${ic('thumbs-up')}</button><button class="${p.feedback === -1 ? 'on' : ''}" data-fb="${esc(p.id)}" data-v="-1" data-cur="${p.feedback}" aria-label="Not for me">${ic('thumbs-down')}</button></div></div>`).join('')
                 + (D.picks.length > 15 && !G.all ? `<p><button class="btn" id="mr-all">Show all ${D.picks.length}</button></p>` : '') : empty('No picks yet. Press Scan now, or switch the radar on.')}</section>
           </div>
@@ -402,6 +409,7 @@
         .mr-bt{position:relative;height:10px;border-radius:999px;background:var(--hover)}.mr-bt::before{content:'';position:absolute;left:25%;top:-3px;bottom:-3px;width:1px;background:color-mix(in srgb,var(--text) 30%,transparent)}.mr-bt i{position:absolute;top:0;bottom:0;border-radius:999px}.mr-bt i.up{background:var(--accent)}.mr-bt i.dn{background:color-mix(in srgb,var(--text) 25%,transparent)}
         .mr-graph{width:100%;height:auto;display:block}.mr-edge{stroke:var(--line)}.mr-node{fill:#3b82f6;stroke:var(--panel);stroke-width:2}.mr-node.liked{stroke:#f97316;stroke-width:3}.mr-gl{fill:var(--muted);font:11px Inter,system-ui;pointer-events:none}
         .mr-pick{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+        .mr-said{margin-top:6px;font-size:13px;max-width:70ch}.mr-said p{margin:0 0 2px}.mr-said ul{margin:4px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px}.mr-said q{quotes:'“' '”' '‘' '’'}.mr-said summary{cursor:pointer}
         .mr-more{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}.mr-more>summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:6px 0;list-style:none}
         .mr-more>summary::-webkit-details-marker{display:none}.mr-more>summary b::before{content:'+ ';color:var(--muted)}.mr-more[open]>summary b::before{content:'– '}.mr-more>.mr-grid{margin-top:10px}
         .mr-src{display:inline-flex;align-items:center;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 3px 1px 0}

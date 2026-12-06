@@ -1,6 +1,6 @@
 // Everything the dashboard and digest need, computed from stored data.
 import { now, DAY } from "./config.mjs";
-import { readJsonl, signals } from "./store.mjs";
+import { readJsonl, signals, getKv } from "./store.mjs";
 import { mainstreamSet, hidden, mainstreamCfg } from "./mainstream.mjs";
 import { riseData, momentum, subLeadTimes, soundsLikeGraph } from "./trends.mjs";
 import { tasteModel } from "./taste.mjs";
@@ -59,7 +59,7 @@ export function dashboardData(state) {
     buzz: momentum(readJsonl("terms", t - 28 * DAY), t, "term", 4).slice(0, 20),
     subLead: subLeadTimes(state.artists).filter((s) => s.samples >= 2).slice(0, 15),
     graph: soundsLikeGraph(state.edges, taste.liked, 120, (k) => state.artists?.[k]?.name),
-    picks: withArt([...state.picks].filter((p) => !p.artist || (isArtist(p.artist) && keep(p.artist))).sort((a, b) => b.ts - a.ts).slice(0, 40).map((p) => ({ ...p, feedback: state.feedback[p.id] || 0, alsoOn: sources.alsoOn?.[p.key] || [] })), (p) => p.artist, (p) => p.song),
+    picks: withArt([...state.picks].filter((p) => !p.artist || (isArtist(p.artist) && keep(p.artist))).sort((a, b) => b.ts - a.ts).slice(0, 40).map((p) => ({ ...p, said: (() => { const v = getKv("said:" + p.id); return v && !v.pending && (v.text || (v.quotes || []).length) ? { text: v.text || null, by: v.by || null, from: v.from || null, quotes: v.quotes || [] } : null; })(), feedback: state.feedback[p.id] || 0, alsoOn: sources.alsoOn?.[p.key] || [] })), (p) => p.artist, (p) => p.song),
     picksThisWeek: state.picks.filter((p) => t - p.ts < 7 * DAY).length,
     artistsTracked: all ? sources.tracked : Object.keys(state.artists).length,
     trackRecord: trackRecord(state),

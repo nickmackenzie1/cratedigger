@@ -204,6 +204,77 @@ async function writerPicksStep() {
   }
   return posts.length === per ? { again: 60e3, note: `${done} posts read, ${found} records found` } : { note: done ? `${done} posts read, ${found} records found` : 'nothing new to read' };
 }
+// What people said about a pick (user, 2026-12-05: "summarize but never make up shit"). For each new pick: the posts
+// behind it (what the poster wrote, and the top replies on Lemmy), summed up by Ollama or Claude in a sentence or two,
+// shown labelled as a summary with the people's own words underneath. Checked before it's kept: every name, number and
+// genre in the summary has to be in the posts, and a second question asks the AI whether anything in it isn't in the
+// posts; if anything fails, there's no summary, only their words. Nothing to sum up (a link and no words): no summary.
+const SAID_PROMPT = (artist, song) => `Below are posts and replies from music communities (Lemmy, Mastodon) that mention ${artist}${song ? ` ("${song}")` : ''}.
+In one or two short sentences, say what these people said about it: what they liked or didn't, what they compared it to, and anything factual they mentioned.
+Rules: use only what is written below. Don't add facts, praise, genres, places, dates, people or comparisons that aren't in the text, and don't guess. If they said little beyond sharing it, say only that.
+Plain sentences only: no quotes, no lists, no preamble.
+
+`;
+const CHECK_PROMPT = `Here are some posts, then a summary of them. Does the summary say anything that is not stated in the posts (a fact, opinion, name, genre, comparison or detail that isn't there)? Answer with JSON only: {"ok": true} if everything in it is in the posts, or {"ok": false, "why": "…"}.
+
+`;
+const GENRES = ['rock', 'pop', 'punk', 'shoegaze', 'jazz', 'folk', 'metal', 'emo', 'indie', 'ambient', 'electronic', 'hip hop', 'hip-hop', 'rap', 'country', 'soul', 'funk', 'techno', 'house', 'grunge', 'psych', 'psychedelic', 'dream pop', 'post-punk', 'hardcore', 'disco', 'r&b', 'blues', 'reggae', 'synth', 'lo-fi', 'garage', 'noise', 'drone', 'experimental', 'americana', 'twee', 'math rock', 'krautrock', 'dance', 'goth'];
+function honest(summary, corpus, extra) {
+  const hay = (corpus + ' ' + extra).toLowerCase(), t = String(summary || '').trim();
+  if (t.length < 10 || t.length > 420) return 'length';
+  for (const g of GENRES) if (new RegExp(`\\b${g.replace(/[-&]/g, '\\$&')}\\b`, 'i').test(t) && !hay.includes(g)) return 'genre: ' + g;
+  for (const n of t.match(/\d[\d,.]*/g) || []) if (!hay.includes(n.replace(/[.,]$/, ''))) return 'number: ' + n;
+  // capitalised words that don't start a sentence: names, places, titles
+  const words = t.split(/\s+/);
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i].replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''); if (!w || !/^\p{Lu}/u.test(w) || /[.!?:]$/.test(words[i - 1]) || /^(I|I'm|I've|They|It|The|A|An)$/.test(w)) continue;
+    if (!hay.includes(w.toLowerCase())) return 'name: ' + w;
+  }
+  return null;
+}
+async function saidStep() {
+  const ai = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href);
+  const { store } = await load(), F = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'fediverse.mjs')).href);
+  const queue = store.getKv('saidQueue', []) || []; if (!queue.length) return { note: 'nothing new to sum up' };
+  if (!ai.hasAI()) return { again: 3600e3, note: 'waits for Ollama or Claude' };
+  let done = 0, made = 0;
+  const drop = id => store.setKv('saidQueue', (store.getKv('saidQueue', []) || []).filter(x => x !== id));   // read again: the scan adds to it
+  for (const id of queue.slice(0, 8)) {
+    const v = store.getKv('said:' + id);
+    if (!v || !v.pending) { drop(id); continue; }
+    sched.progress('radar-said', { done, total: Math.min(8, queue.length), unit: 'picks', what: v.artist });
+    // the top replies too, for Lemmy posts that have some and weren't read in the scan
+    for (const x of v.sources) if (x.fedi && x.fedi.kind === 'lemmy' && x.comments > 0 && !(x.commentTexts || []).length) { try { x.commentTexts = (await F.fetchLemmyComments({ fedi: x.fedi }, 6)).slice(0, 6); } catch {} }
+    const quotes = [];
+    for (const x of v.sources) {
+      if (x.body && x.body.length > 20) quotes.push({ text: x.body.length > 280 ? x.body.slice(0, x.body.lastIndexOf(' ', 280)) + ' …' : x.body, who: x.by || null, where: x.sub, url: x.url, kind: 'post' });
+      for (const c of (x.commentTexts || []).slice(0, 3)) if (c.trim().length > 15) quotes.push({ text: c.length > 240 ? c.slice(0, c.lastIndexOf(' ', 240)) + ' …' : c, who: null, where: x.sub, url: x.url, kind: 'reply' });
+    }
+    const words = v.sources.map(x => [x.body, ...(x.commentTexts || [])].filter(Boolean).join('\n')).join('\n').trim();
+    const nReplies = v.sources.reduce((n, x) => n + (x.commentTexts || []).length, 0), nPosts = v.sources.length;
+    const from = `${nPosts === 1 ? 'the post' : nPosts + ' posts'}${nReplies ? ` and ${nReplies} repl${nReplies === 1 ? 'y' : 'ies'}` : ''}`;
+    let text = null, why = null;
+    if (words.length >= 60) {
+      const corpus = v.sources.map(x => `[${x.sub}${x.by ? ', ' + x.by : ''}] ${x.title}\n${x.body || ''}\n${(x.commentTexts || []).map(c => '- ' + c).join('\n')}`).join('\n\n');
+      try {
+        const out = String(await ai.askAI(SAID_PROMPT(v.artist, v.song) + corpus, 300, 'radar-said')).replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^["'“]|["'”]$/g, '');
+        const sid = ai.last.id;
+        why = honest(out, corpus, `${v.artist} ${v.song || ''} ${v.sources.map(x => x.sub).join(' ')}`);
+        if (!why) {
+          let ok = null; try { ok = ai.parseJson(await ai.askAI(CHECK_PROMPT + corpus + '\n\nSummary: ' + out, 200, 'radar-said')); } catch {}
+          if (ok && ok.ok === true) text = out; else why = 'the check said: ' + ((ok && ok.why) || 'not sure');
+        }
+        try { ai.kept(sid, text ? 'kept: ' + text : 'not kept (' + why + ')'); } catch {}
+      } catch (e) { if (!done) throw e; break; }
+    }
+    store.setKv('said:' + id, { text, by: text ? ai.aiName() : null, from, quotes: quotes.slice(0, 5), why, at: Date.now() });
+    drop(id); done++; if (text) made++;
+  }
+  const left = store.getKv('saidQueue', []) || [];
+  if (done) soften();
+  return left.length ? { again: 30e3, note: `${done} picks read, ${made} summed up` } : { note: done ? `${done} picks read, ${made} summed up` : 'nothing new' };
+}
+sched.add('radar-said', saidStep, { label: 'Radar: what people said about each pick (Ollama or Claude, checked against the posts)', quiet: true, every: 3600e3, first: +process.env.RADAR_SAID_DELAY || 5 * 60e3, retry: 3600e3 });
 sched.add('writer-picks', writerPicksStep, { label: 'Writers: the records each blog post is about (Ollama or Claude, once per post)', quiet: true, every: 3 * 3600e3, first: +process.env.WRITERS_DELAY || 8 * 60e3, retry: 3600e3 });
 sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { label: 'Shows: reading venue pages (Ollama or Claude, when a page changes)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_PAGES_DELAY || 10 * 60e3, retry: 3600e3 });
 // the AI settings module, loaded once (it also starts looking for Ollama on this box)

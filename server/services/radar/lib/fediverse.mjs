@@ -40,7 +40,9 @@ export async function fetchLemmy(communities = DEFAULT_COMMUNITIES, log = consol
           seen.add(id);
           const up = n.upvotes ?? Math.max(0, n.score || 0), down = n.downvotes ?? 0;
           posts.push({ id, sub, title: p.name || "", score: n.score ?? up - down, ratio: up + down ? up / (up + down) : 0.5, comments: n.comments ?? 0,
-            created: iso(p.published || ""), url: p.url || p.ap_id || "", permalink: p.ap_id || `https://${c.host}/post/${p.id}`, fedi: { kind: "lemmy", host: c.host, postId: p.id } });
+            created: iso(p.published || ""), url: p.url || p.ap_id || "", permalink: p.ap_id || `https://${c.host}/post/${p.id}`, fedi: { kind: "lemmy", host: c.host, postId: p.id },
+            // what the poster wrote and who they are, for the summary of what people said (2026-12-05)
+            body: String(p.body || "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_#>`]+/g, "").replace(/\s+/g, " ").trim().slice(0, 1500) || null, by: (it.creator && (it.creator.display_name || it.creator.name)) || null });
         }
       }
       log(`  ${sub}: done`);
@@ -70,7 +72,9 @@ export async function fetchMastodon(tags = DEFAULT_TAGS, log = console.log) {
         const st = s0.reblog || s0, id = "md-" + (st.uri || st.id);
         if (seen.has(id) || st.sensitive) continue; seen.add(id);
         posts.push({ id, sub, title: mastodonTitle(st).slice(0, 300), score: (st.favourites_count || 0) + (st.reblogs_count || 0), ratio: 0.9, comments: st.replies_count || 0,
-          created: iso(st.created_at || ""), url: (st.card && st.card.url) || st.url || "", permalink: st.url || st.uri || "", fedi: { kind: "mastodon" } });
+          created: iso(st.created_at || ""), url: (st.card && st.card.url) || st.url || "", permalink: st.url || st.uri || "", fedi: { kind: "mastodon" },
+          body: String(st.content || "").replace(/<br\s*\/?>|<\/p>/gi, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim().slice(0, 1500) || null,
+          by: (st.account && (st.account.display_name || st.account.acct)) || null });
       }
       log(`  ${sub}: done`);
     } catch (e) { log(`  ! ${sub}: ${e.message}`); }

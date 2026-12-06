@@ -56,6 +56,9 @@ export function buildCandidates(posts, ctx) {
       link: best.direct ? (best.p.url || best.p.permalink) : best.p.permalink,
       thread: best.p.permalink, commentOnly: !direct.length,
       titles: items.slice(0, 5).map((i) => i.p.title),
+      // the posts behind it, kept with a pick for the summary of what people said (radar.js radar-said)
+      sources: items.slice(0, 6).map((i) => ({ sub: i.p.sub, title: i.p.title, body: i.p.body || null, by: i.p.by || null, url: i.p.permalink, score: i.p.score, comments: i.p.comments,
+        fedi: i.p.fedi || null, commentTexts: (i.p.commentTexts || []).slice(0, 12), direct: i.direct })),
       album: albums.length ? albums.reduce((a, b) => (hotness(b.p, t) > hotness(a.p, t) ? b : a)) : null,
     };
     const sentimentFactor = Math.max(0.6, Math.min(1.3, 1 + 0.35 * sentiment)); // backlash sinks, love lifts
