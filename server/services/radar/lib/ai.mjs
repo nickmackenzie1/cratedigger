@@ -182,6 +182,20 @@ export function parseJson(text) {
       try { vals.push(JSON.parse(text.slice(i, j + 1))); } catch {}
       const next = text.slice(j + 1).search(/[[{]/); i = next < 0 ? -1 : j + 1 + next;
     }
+    // a list with one broken row (2026-12-05: "Expected ',' or '}' after property value at position 1142"): keep
+    // every row that reads on its own, drop the broken one
+    if (vals.length === 1 || !vals.length) {
+      const t = text.slice(start), inner = []; let depth = 0, inStr = false, esc = false, from = -1;
+      if (t[0] === "[") for (let j = 1; j < t.length; j++) {
+        const c = t[j];
+        if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+        if (c === '"') inStr = true;
+        else if (c === "{") { if (depth++ === 0) from = j; }
+        else if (c === "}" && depth > 0) { if (--depth === 0 && from >= 0) { try { inner.push(JSON.parse(t.slice(from, j + 1))); } catch {} from = -1; } }
+        else if (c === "]" && depth === 0) break;
+      }
+      if (inner.length && (!vals.length || !Array.isArray(vals[0]) || inner.length > vals[0].length)) return inner;
+    }
     if (!vals.length) throw e0;
     if (vals.length === 1) return vals[0];
     if (Array.isArray(vals[0])) return vals.flat();

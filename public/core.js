@@ -17,7 +17,9 @@
         body: JSON.stringify({ msg: k, stack: stack ? String(stack).slice(0, 3000) : null, where: location.hash || '/', version }) }).catch(() => {});
     } catch (e) {}
   };
-  window.addEventListener('error', e => { if (e && (e.message || e.error)) send(e.message || String(e.error), e.error && e.error.stack); });
+  // "Script error." with nothing else is what a browser says about an error in a script from somewhere else (a Safari
+  // extension, a content blocker): nothing in Stereo to look at, so it isn't sent (2026-12-05)
+  window.addEventListener('error', e => { if (!e || !(e.message || e.error)) return; if (/^Script error\.?$/.test(e.message || '') && !e.error && !e.filename) return; send(e.message || String(e.error), e.error && e.error.stack); });
   window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if (r && !/AbortError|Failed to fetch|NetworkError|Load failed/.test(String(r.name || r.message || r))) send('Unhandled: ' + (r.message || String(r)), r.stack); });
   window.CadenceReportProblem = send;
 })();

@@ -461,3 +461,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   limit up to 3,000) and says how far the history goes; a full pass runs whenever the oldest saved play is earlier
   than at the last pass (seg_from); "Go through everything now" on the Segues tab (POST /api/radio/kexp-segues/full,
   meta seg_force, runs the job straight away, ignoring its 2–6 am hours). SEGV 3 forces one full pass after deploy.
+- (2026-12-05) Problems page again: radio-names failed on an answer with one broken row ("Expected ',' or '}'…").
+  parseJson now keeps every row of a list that reads on its own; and namesStep treats an unreadable answer as no
+  answer (those texts keep the rules' reading, Ask again on AI corrections) instead of failing the job. "Script
+  error." with no file or stack (an error from a script elsewhere: a Safari extension or content blocker) isn't
+  reported any more.

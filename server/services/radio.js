@@ -349,7 +349,9 @@ async function namesStep() {
   let done = 0;
   for (let i = 0; i < todo.length; i += per) {
     const batch = todo.slice(i, i + per);
-    let out; try { out = ai.parseJson(await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join("\n"), 3000, "radio-names")); } catch (e) { if (!done) throw e; break; }
+    let ans; try { ans = await ai.askAI(NAMES_PROMPT + batch.map((t, k) => `${k}. ${t}`).join("\n"), 3000, "radio-names"); } catch (e) { if (!done) throw e; break; }
+    // an answer that can't be read at all: those texts keep the rules' reading (and can be asked again on AI corrections)
+    let out; try { out = ai.parseJson(ans); } catch { out = []; }
     const logId = ai.last.id, keptL = [], by = ai.aiName(), now = Math.round(Date.now() / 1000);
     // decide first (the real-artist check is a lookup), then write it all at once
     const dec = [];
