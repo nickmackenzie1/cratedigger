@@ -492,3 +492,12 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Talked through what can and can't be sold (most sources are licensed for personal or non-commercial use only).
   Also: the AI use tiles ran together on a phone; they now show short numbers (531K, 1.2M; full on hover) in two
   columns on narrow screens.
+- (2026-12-06) Public project idea, user's: a tribute to KEXP ("Heard It First"), from their KEXP history (from 2001),
+  as a static site on its own domain (no home app exposed): KEXP heard it first, the DJs (plays, signature songs,
+  segues, their own notes quoted), the canon nobody charted, the art of the segue, year by year, on this day, in
+  their words; links back to KEXP and a support link; ask KEXP's blessing before going public; no KEXP logo unless
+  they agree. Three design directions on a Design canvas (claude.ai/artifact/H3wNx5MWZRgrUZdefnTV7D): A the playlist
+  sheet (newsprint, Anton + Plex Mono), B 3 a.m. on the dial (dark, amber needle), C telephone-pole flyers (poster
+  colours, tilted cards). Next: the user picks one, then Stereo exports the data and the site is built from it.
+  Also from this chat: monetizing ideas (newsletter on the findings, an early-ears tip sheet, Stereo open source,
+  station consulting, an open-data dataset).
