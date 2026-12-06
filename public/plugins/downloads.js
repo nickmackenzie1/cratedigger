@@ -41,6 +41,21 @@
   }
   async function act(id, a) { await fetch('api/radar/get/job', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, act: a }) }).catch(() => {}); await load(); changed(); }
   const fileUrl = p => 'api/radar/get/file?p=' + encodeURIComponent(p);
+  // a song from Navidrome plays through Stereo (services/navidrome.js)
+  const ownUrl = o => o.nd ? 'api/radio/nd/stream?id=' + encodeURIComponent(o.nd) : fileUrl(o.p);
+  // save a list of songs as a Navidrome playlist (on your phone too); says how many it found
+  window.CadenceND = {
+    async save(name, songs) {
+      const r = await fetch('api/radio/nd/playlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, songs }) }).then(x => x.json()).catch(() => ({ error: "Couldn't reach Navidrome just now" }));
+      const t = (G.api && G.api.ui.toast) || (() => {});
+      if (r.error) t(r.error); else t(`Saved "${r.name}" in Navidrome: ${r.songs} song${r.songs === 1 ? '' : 's'}${r.missing ? `; ${r.missing} not in your library yet` : ''}`);
+      return r;
+    },
+    on: null,
+    // a button that saves, for any page with a list of songs
+    button: (label = 'Save to Navidrome') => window.CadenceND.on ? `<button class="btn sm ghost nd-save" type="button">${label}</button>` : '',
+  };
+  fetch('api/radio/nd/status').then(r => r.json()).then(s => { window.CadenceND.on = !!(s && s.on && s.ok); if (window.CadenceND.on) changed(); }).catch(() => {});
 
   window.CadenceGet = {
     // beside Play and Want to hear: a song, or a record (type album)
@@ -54,7 +69,13 @@
       return `<button class="pv-b" data-get data-a="${E(artist)}" data-t="${E(title)}" data-kind="${album ? 'album' : 'track'}" aria-label="Get ${E(title)} into your music" title="Get ${album ? 'the record' : 'the song'} into your music">${ic('download')}</button>`;
     },
     // Play: a song you have plays in full
-    file(artist, title) { const o = G.owned.get(key(artist, title)); return o ? fileUrl(o.p) : null; },
+    file(artist, title) { const o = G.owned.get(key(artist, title)); return o ? ownUrl(o) : null; },
+    // the same, asking the NAS when this song hasn't been asked about yet (playing a list: every song in it)
+    async fileAsync(artist, title) {
+      const k = key(artist, title); if (G.owned.has(k)) return ownUrl(G.owned.get(k));
+      try { const r = await (await fetch('api/radar/get/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ artist, title }] }) })).json(); const o = r && r[k]; if (o) { G.owned.set(k, o); return ownUrl(o); } } catch {}
+      return null;
+    },
     get, load,
   };
 

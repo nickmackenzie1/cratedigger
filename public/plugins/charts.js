@@ -74,7 +74,7 @@
           <p class="muted">Pick a week, and play that chart in order: your own songs in full where you have them, previews for the rest. From the ${SRC}; its makers note a few small errors.</p>
           <div class="chx-bar"><div class="kx-chips" role="tablist">${[['hot100', 'Hot 100'], ['bb200', 'Billboard 200'], ['rpm', 'Canada (RPM)'], ['yearend', 'Year-End']].map(([v, l]) => `<button class="kx-chip${S.chart === v ? ' on' : ''}" data-c="chart" data-v="${v}" role="tab" aria-selected="${S.chart === v}">${l}</button>`).join('')}</div>
             ${ye ? '' : `<label class="muted">Week of <input class="inp" type="date" data-c="date" value="${E(S.date)}" min="1958-08-04" aria-label="Week of"></label>`}
-            ${(S.chart === 'hot100' || S.chart === 'rpm') && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>` : ''}</div>
+            ${(S.chart === 'hot100' || S.chart === 'rpm') && w && w.list && w.list.length ? `<button class="btn" data-c="play">Play this chart</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn ghost" data-c="nd">Save to Navidrome</button>` : ''}` : ''}</div>
           ${S.chart === 'rpm' ? rpmHtml(w) : ''}
           ${ye ? yearEndHtml() : empty ? '<p class="muted">The charts are being copied to your NAS. This happens once, in a quiet moment, and then weekly.</p>' : !w ? api.ui.skeleton(4) : w.error ? '<p class="muted">The charts are not ready yet.</p>' : !w.week ? '<p class="muted">No chart for that week.</p>' :
             `<h3>${E(w.name)}, week of ${E(day(w.week))}</h3><ol class="chx-week">${w.list.map(r => `<li><span class="chx-pos">${r.pos}</span><div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-c="artist" data-a="${E(r.artist)}">${E(r.artist)}</a></span>
@@ -82,6 +82,7 @@
         const root = el.querySelector('.chx-p');
         root.onclick = e => { const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return; e.preventDefault();
           if (b.dataset.c === 'chart') { S.chart = b.dataset.v; api.storage.set('chChart', S.chart); api.ui.refresh(); }
+          else if (b.dataset.c === 'nd' && w && w.list && window.CadenceND) window.CadenceND.save(`${w.name || 'Chart'}, week of ${w.week}`, w.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?|with|x)\s+/i)[0], title: r.title })));
           else if (b.dataset.c === 'rpm-again') { fetch('api/radio/charts/rpm/again?name=' + encodeURIComponent(b.dataset.n), { method: 'POST' }).then(() => { b.textContent = 'In the queue'; b.disabled = true; }); }
           else if (b.dataset.c === 'artist' && window.CadenceArtist) window.CadenceArtist.open(b.dataset.a);
           else if (b.dataset.c === 'playye') { const y = C.get('ye|' + S.year); if (y && y.list && window.CadencePreview) window.CadencePreview.playAll(y.list.map(r => ({ artist: String(r.artist).split(/\s+(?:feat\.?|featuring|ft\.?)\s+/i)[0], title: r.title }))); }

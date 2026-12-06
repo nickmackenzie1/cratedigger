@@ -344,6 +344,7 @@ async function place(j, got) {
   for (const r of old) if (!out.includes(r)) { try { await fsp.unlink(path.join(MUSIC(), r)); } catch {} delete st().prov[r]; lib.drop(r); }
   try { await got.cleanup(); } catch {}
   set(j, { status: 'done', files: out, source: got.source, quality: got.quality, note: '', done: Date.now(), upgrade: false });
+  try { require('./navidrome').rescan(); } catch {}   // Navidrome sees it within a minute
 }
 
 // ---- the queue ----
@@ -433,6 +434,11 @@ async function owned(list = []) {
   if (!lib.at || Date.now() - lib.at > 6 * 3600e3) await lib.scan();
   const out = {};
   for (const x of arr(list).slice(0, 500)) { const r = lib.find(x.artist, x.title); if (r) out[key(x.artist, x.title)] = { p: r, q: (st().prov[r] || {}).q || quality(extOf(r)) }; }
+  // what Navidrome has (its own tags; services/navidrome.js), for the ones the music folder didn't match
+  try {
+    const ND = require('./navidrome');
+    if (ND.on() && await ND.ready()) for (const x of arr(list).slice(0, 500)) { const k = key(x.artist, x.title); if (out[k]) continue; const r = ND.find(x.artist, x.title); if (r) out[k] = { nd: r.id, q: r.suffix ? `${r.suffix.toUpperCase()}${r.bitRate ? ' ' + r.bitRate + ' kbps' : ''}` : null }; }
+  } catch {}
   return out;
 }
 // a record's songs in the music folder (Your records → Pull a record): its tracks by name, else any file in a folder

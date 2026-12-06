@@ -45,6 +45,15 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     } catch (e) { return send(res, 502, { error: e.message }); }
     return send(res, 404, { error: 'Not found' });
   }
+  // Navidrome (services/navidrome.js): playing through Stereo, covers, saving playlists, how it's going
+  if (p.startsWith('/api/radio/nd/')) {
+    const ND = require('../services/navidrome'), part = p.slice('/api/radio/nd/'.length);
+    if (part === 'stream') return ND.stream(req, res, url.searchParams.get('id'));
+    if (part === 'cover') return ND.cover(req, res, url.searchParams.get('id'));
+    if (part === 'status') return send(res, 200, await ND.status());
+    if (part === 'playlist' && req.method === 'POST') { let b = {}; try { b = JSON.parse(await readBody(req, 256 * 1024) || '{}'); } catch {} try { const r = await ND.playlist(b); return send(res, r.error ? 400 : 200, r); } catch (e) { return send(res, 502, { error: e.message }); } }
+    return send(res, 404, { error: 'Not found' });
+  }
   // the long way round (services/long-way.js)
   if (p === '/api/radio/long-way') { const LW = require('../services/long-way'), g = n => url.searchParams.get(n) || ''; return send(res, 200, LW.find({ fromArtist: g('fa'), fromTitle: g('ft'), toArtist: g('ta'), toTitle: g('tt'), stations: g('stations') === '1' })); }
   if (p === '/api/radio/long-way/suggest') return send(res, 200, require('../services/long-way').suggest(url.searchParams.get('q') || ''));

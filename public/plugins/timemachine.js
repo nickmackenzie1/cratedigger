@@ -24,14 +24,14 @@
         if (w.error || !w.week || !w.list.length || (id !== 'rpm' && Date.parse(S.day) - Date.parse(w.week) > 14 * 864e5) || (id === 'rpm' && Date.parse(S.day) - Date.parse(w.week) > 21 * 864e5)) return id === 'rpm' ? '' : `<section class="tm-c"><h3>${title}</h3><p class="muted">No chart for that week.</p></section>`;
         return `<section class="tm-c"><h3>${title}</h3><p class="muted tm-sm">Week of ${E(longDay(w.week))}</p>
           <ol class="tm-l">${w.list.slice(0, n).map(r => `<li><span class="tm-n">${r.pos}</span><div><a href="#view-song" data-song="${E(r.title)}" data-song-artist="${E(firstArtist(r.artist))}"><b>${E(r.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(firstArtist(r.artist))}">${E(r.artist)}</a></span></div></li>`).join('')}</ol>
-          <button class="btn sm" data-tm="play" data-k="${E(id + S.day)}">${api.ui.icon('play')}Play ${w.list.length > n && id !== 'bb200' ? `all ${w.list.length}` : 'these'}</button></section>`;
+          <button class="btn sm" data-tm="play" data-k="${E(id + S.day)}">${api.ui.icon('play')}Play ${w.list.length > n && id !== 'bb200' ? `all ${w.list.length}` : 'these'}</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn sm ghost" data-tm="nd" data-k="${E(id + S.day)}" data-n="${E(title + ', week of ' + w.week)}">Save to Navidrome</button>` : ''}</section>`;
       };
       api.views.add({ id: 'timemachine', group: 'music', order: 34, title: 'Time machine', icon: '⏱', subtitle: 'Pick a day and hear it', wide: true, render: el => {
         const k = get(`k${S.day}|${S.hour}`, `api/radio/kexp?view=between&day=${S.day}&hour=${S.hour}&hours=3`);
         const kexp = !k ? '<p class="muted">Looking…</p>' : k.error ? '<p class="muted">KEXP history isn\'t on this machine.</p>' : !k.plays.length
           ? `<p class="muted">Nothing saved for those hours${k.first && S.day < k.first.slice(0, 10) ? `; the history here starts ${E(longDay(k.first))}` : ''}.</p>`
           : `<ol class="tm-l tm-k">${k.plays.map(p => `<li><span class="tm-n">${E(clock(p.at))}</span><div><a href="#view-song" data-song="${E(p.song)}" data-song-artist="${E(p.artist)}"><b>${E(p.song)}</b></a> <span class="muted">· <a href="#" data-artist="${E(p.artist)}">${E(p.artist)}</a>${p.show && p.show.hosts ? ' · ' + E(p.show.hosts) : ''}</span>${p.comment ? `<div class="muted tm-sm tm-cm">${E(p.comment)}</div>` : ''}</div></li>`).join('')}</ol>
-            <button class="btn sm" data-tm="playk">${api.ui.icon('play')}Play these ${k.plays.length}</button>`;
+            <button class="btn sm" data-tm="playk">${api.ui.icon('play')}Play these ${k.plays.length}</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn sm ghost" data-tm="ndk">Save to Navidrome</button>` : ''}`;
         el.innerHTML = `<div class="tm">
           <form class="tm-f" id="tm-f"><label>Day<input class="inp" type="date" name="day" value="${E(S.day)}" min="1958-08-04" aria-label="Day"></label>
             <label>KEXP from<select class="inp" name="hour" aria-label="KEXP from">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === S.hour ? ' selected' : ''}>${new Date(Date.UTC(2000, 0, 1, h)).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'UTC' })}</option>`).join('')}</select></label>
@@ -46,6 +46,8 @@
           const b = e.target.closest('[data-tm]'); if (!b) return; e.preventDefault();
           const t = b.dataset.tm;
           if (t === 'play') { const w = S.c[b.dataset.k]; if (w && w.list) play(w.list); }
+          else if (t === 'nd') { const w = S.c[b.dataset.k]; if (w && w.list) window.CadenceND.save(b.dataset.n, w.list.map(r => ({ artist: firstArtist(r.artist), title: r.title }))); }
+          else if (t === 'ndk') { const v = S.c[`k${S.day}|${S.hour}`]; if (v && v.plays) window.CadenceND.save(`KEXP, ${S.day} from ${S.hour}:00`, v.plays.map(p => ({ artist: p.artist, title: p.song }))); }
           else if (t === 'playk') { const v = S.c[`k${S.day}|${S.hour}`]; if (v && v.plays) play(v.plays); }
           else if (t === 'year' || t === 'surprise') {
             const d = new Date(S.day + 'T12:00:00Z');

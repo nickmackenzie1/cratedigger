@@ -105,9 +105,10 @@
         if (!r) { el.innerHTML = '<p class="muted">Loading…</p>'; return; }
         if (r.error) { el.innerHTML = '<p class="muted">Nothing saved for that name yet.</p>'; return; }
         el.innerHTML = `<div class="so"><header class="so-head"><h2>${E(r.name)}</h2><p class="muted">Credited on ${r.songs.length.toLocaleString()} song${r.songs.length === 1 ? '' : 's'} looked up so far, the ones KEXP plays most first.${r.url ? ` <a href="${E(r.url)}" target="_blank" rel="noopener">Everything on MusicBrainz</a>` : ''}</p>
-          <div class="so-act"><button class="btn" id="so-pall">${api.ui.icon('play')}Play all</button></div></header>
+          <div class="so-act"><button class="btn" id="so-pall">${api.ui.icon('play')}Play all</button>${window.CadenceND && window.CadenceND.on ? `<button class="btn ghost" id="so-pnd">Save to Navidrome</button>` : ''}</div></header>
           <ol class="so-rel so-pl">${r.songs.map(x => `<li><a href="#view-song" data-song="${E(x.title)}" data-song-artist="${E(x.artist)}"><b>${E(x.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(x.artist)}">${E(x.artist)}</a> · ${E(x.roles.join(', '))}${x.kexp ? ` · ${x.kexp.toLocaleString()} KEXP plays` : ''}</span></li>`).join('')}</ol>
           <p class="muted so-src">From the credits on MusicBrainz and Genius. More songs are looked up every night.</p></div>`;
+        const pn = el.querySelector('#so-pnd'); if (pn) pn.onclick = () => window.CadenceND.save(`Credited to ${r.name}`, r.songs.map(x => ({ artist: x.artist, title: x.title })));
         const pa = el.querySelector('#so-pall'); if (pa) pa.onclick = () => window.CadencePreview && window.CadencePreview.playAll(r.songs.map(x => ({ artist: x.artist, title: x.title })));
       } });
       api.views.add({ id: 'song', group: 'music', order: 99, title: 'Song', icon: '🎵', hidden: true, wide: true, render: el => {

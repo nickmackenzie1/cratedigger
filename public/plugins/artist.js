@@ -19,7 +19,7 @@
   const playOne = async (artist, title) => {
     const p = P(); if (!p) return;
     // a song in your music folder plays in full (Downloads)
-    const own = title && window.CadenceGet && window.CadenceGet.file(artist, title);
+    const own = title && window.CadenceGet && (window.CadenceGet.file(artist, title) || (window.CadenceGet.fileAsync && await window.CadenceGet.fileAsync(artist, title)));
     if (own) { p.load({ uuid: 'own:' + key(artist, title), preview: true, full: true, title, podcastTitle: artist, url: own, from: { artist, title } }, true); return true; }
     let v; try { v = await (await fetch(`api/radar/preview?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title || '')}`)).json(); } catch (e) { v = null; }
     if (!v || !v.found) { PV.toast(`No preview found for ${artist}${title ? ' – ' + title : ''}`); return false; }

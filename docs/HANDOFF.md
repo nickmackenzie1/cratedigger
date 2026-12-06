@@ -474,3 +474,17 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Kingston list. AI corrections → Venues lists each join with Undo (api/radar/venues); undone names are never joined
   again (never list). Other AI ideas offered: DJ-taste summaries, comment sorting, mood/scene tags, better download
   picks, podcast transcripts, "ask your music", linking artists named in DJ comments.
+- (2026-12-06) Music server: user is setting up Navidrome on the box (deluan/navidrome, port 4533, library on the
+  Synology mounted at /var/mnt/music; Amperfy on the iPhone). Decided not to build our own server or a native app
+  (no Mac for Xcode; web apps are weak at background play on iPhone): Stereo works with Navidrome instead.
+  services/navidrome.js (Subsonic API, token auth; NAVIDROME_URL/USER/PASSWORD in Connections, fetched directly as
+  a service on their own network): the whole song list read every 30 min and matched by song key, merged into
+  /api/radar/get/owned (so CadenceGet.file / fileAsync play library songs in full, through /api/radio/nd/stream with
+  Range, so the password never reaches the browser); /api/radio/nd/playlist saves a list as a Navidrome playlist
+  (Save to Navidrome on chains, Time machine charts and KEXP hours, Charts weeks, the long way round, credits
+  pages); a finished download asks Navidrome to rescan. Still to do from that list: favourites both ways, and
+  Navidrome plays into the listening history. Also asked for (paused for these): the Insights dashboards
+  (monopoly angle: Ticketmaster promoter field, CRTC/FCC station owners, MusicBrainz/Discogs label owners; radio
+  sameness, majors vs indies on KEXP, top 1% on KEXP, songs shorter/faster, KEXP's canon that never charted,
+  CanCon before/after 1971) and new sources (earshot, Spinitron, WFMU, UK/ARIA charts, Shazam city charts,
+  Bandcamp sales feed, Wikipedia page views, Last.fm, YouTube views, AcousticBrainz).

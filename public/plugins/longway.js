@@ -47,7 +47,7 @@
           const songs = r.steps.length ? [r.steps[0].from, ...r.steps.map(s => s.to)] : [r.start];
           out = `<p class="muted">${r.steps.length ? `${r.steps.length} step${r.steps.length === 1 ? '' : 's'}.` : 'They meet straight away.'}</p>
             <ol class="lw">${songs.map((x, i) => `<li><div class="lw-s">${song(x)}</div>${i < r.steps.length ? `<div class="lw-w">${api.ui.icon('arrow-down')}<span>${why(r.steps[i])}</span></div>` : ''}</li>`).join('')}</ol>
-            <button class="btn" id="lw-play">${api.ui.icon('play')}Play the way</button>`;
+            <button class="btn" id="lw-play">${api.ui.icon('play')}Play the way</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn ghost" id="lw-nd">Save to Navidrome</button>` : ''}`;
         }
         el.innerHTML = `<div class="lw-p"><form id="lw-f" class="lw-f">
             <label>From<input class="inp" name="from" list="lw-sug" placeholder="An artist, or Artist – Song" value="${E(label(S.from))}" autocomplete="off"></label>
@@ -61,6 +61,7 @@
         for (const inp of [f.from, f.to]) inp.oninput = () => { clearTimeout(t); const v = inp.value.trim(); if (v.length < 2 || /\s[–—-]\s/.test(v)) return;
           t = setTimeout(() => fetch('api/radio/long-way/suggest?q=' + enc(v)).then(r => r.json()).then(list => { dl.innerHTML = list.map(x => `<option value="${E(label(x))}">`).join(''); }).catch(() => {}), 200); };
         const pl = el.querySelector('#lw-play'); if (pl && r && r.found) pl.onclick = () => window.CadencePreview && window.CadencePreview.playAll((r.steps.length ? [r.steps[0].from, ...r.steps.map(s => s.to)] : [r.start]).map(x => ({ artist: x.artist, title: x.title })));
+        const nd = el.querySelector('#lw-nd'); if (nd && r && r.found) nd.onclick = () => window.CadenceND.save(`The long way round: ${label(S.from)} to ${label(S.to)}`, (r.steps.length ? [r.steps[0].from, ...r.steps.map(s => s.to)] : [r.start]).map(x => ({ artist: x.artist, title: x.title })));
         if (S.from && S.to && !r && !S.busy) run();
       } });
       const css = document.createElement('style');

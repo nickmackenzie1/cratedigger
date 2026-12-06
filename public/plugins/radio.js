@@ -422,7 +422,7 @@
                 : !list3.length ? '<p class="muted">No chains of three or more yet.</p>'
                 : `<p class="muted kx-sm">${r.songs.toLocaleString()} songs and ${r.segues.toLocaleString()} segues to go on.${r.partial ? ' The longest possible chain is a slow thing to find, so these are the longest found in a few seconds of looking.' : ''}</p>
                   ${list3.map((c, i) => `<details class="kx-chain" ${i === 0 || cf ? 'open' : ''}><summary><b>${c.len} songs</b> <span class="muted">· ${c.segues.toLocaleString()} segues behind it · from ${E(c.songs[0].song)} to ${E(c.songs[c.songs.length - 1].song)}</span></summary>
-                    <div class="kx-cb"><button class="btn sm" data-k="chainplay" data-i="${i}">Play all ${c.len}</button></div>
+                    <div class="kx-cb"><button class="btn sm" data-k="chainplay" data-i="${i}">Play all ${c.len}</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn sm ghost" data-k="chainnd" data-i="${i}">Save to Navidrome</button>` : ''}</div>
                     <ol class="kx-cl">${c.songs.map((t, j) => `<li><b>${E(t.song)}</b> <span class="muted">· <a href="#" data-k="artist" data-a="${E(t.artist)}">${E(t.artist)}</a></span>${j < c.links.length ? `<div class="kx-ln muted">↓ ${link(c.links[j])}</div>` : ''}</li>`).join('')}</ol></details>`).join('')}`}`;
             } else {
               const list2 = (r && (sv === 'sets' ? r.sets : r.pairs)) || [];
@@ -476,6 +476,7 @@
           else if (k === 'cmin') { K.cmin = +b.dataset.v; api.ui.refresh(); }
           else if (k === 'chainall') { K.chainFrom = null; api.ui.refresh(); }
           else if (k === 'chainfrom') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; K.chainFrom = { artist: x.songs[0].artist, song: x.songs[0].song }; K.segv = 'chains'; api.ui.refresh(); }
+          else if (k === 'chainnd') { const c = (K.chainList || [])[+b.dataset.i]; if (c) window.CadenceND.save(`KEXP segue chain: ${c.songs[0].song} to ${c.songs[c.songs.length - 1].song}`, c.songs.map(t => ({ artist: t.artist, title: t.song }))); }
           else if (k === 'chainplay') { const c = (K.chainList || [])[+b.dataset.i]; if (c && window.CadencePreview) window.CadencePreview.playAll(c.songs.map(t => ({ artist: t.artist, title: t.song }))); }
           else if (k === 'segplay') { const x = (K.segList || [])[+b.dataset.i]; if (x && window.CadencePreview) window.CadencePreview.playAll(x.songs.map(t => ({ artist: t.artist, title: t.song }))); }
           else if (k === 'segwho') { const x = (K.segList || [])[+b.dataset.i]; if (!x) return; const key = segKey(x);
