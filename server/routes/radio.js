@@ -34,6 +34,18 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     }
     return send(res, 404, { error: 'Not found' });
   }
+  // song pages (services/song-info.js): Genius, MusicBrainz credits, Wikipedia, and a person's credits
+  if (p.startsWith('/api/radio/song-info/')) {
+    const SI = require('../services/song-info'), a = url.searchParams.get('artist') || '', t = url.searchParams.get('title') || '', part = p.slice('/api/radio/song-info/'.length);
+    try {
+      if (part === 'genius') return send(res, 200, await SI.genius(a, t));
+      if (part === 'credits') return send(res, 200, await SI.musicbrainz(a, t));
+      if (part === 'wiki') return send(res, 200, await SI.wikipedia(a, t));
+      if (part === 'person') { const v = SI.person(url.searchParams.get('id')); return v ? send(res, 200, v) : send(res, 404, { error: 'Not found' }); }
+      if (part === 'sweep' && req.method === 'POST') return send(res, 200, await SI.sweep());
+    } catch (e) { return send(res, 502, { error: e.message }); }
+    return send(res, 404, { error: 'Not found' });
+  }
   // trends (services/trends.js): KEXP, your stations and the charts, matched
   if (p.startsWith('/api/radio/trends')) {
     const TR = require('../services/trends'), q = Object.fromEntries(url.searchParams);

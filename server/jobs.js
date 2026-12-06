@@ -16,6 +16,7 @@ require('./services/kexp-log');
 require('./services/kexp-archive');
 require('./services/kexp-segues');
 require('./services/station-segues');                  // the other stations' segues, worked out weekly
+require('./services/song-info');                       // song pages: credits, stories and samples
 require('./services/stations');
 require('./services/pitchfork');
 require('./services/charts');

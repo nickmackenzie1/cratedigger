@@ -13,7 +13,29 @@ const freePort = () => new Promise(r => { const s = netServer().listen(0, () => 
 let fake, B, server, dir;
 const T = d => Math.floor(Date.parse(d) / 1000);
 test.beforeAll(async () => {
-  fake = createServer((req, res) => { res.writeHead(404); res.end('{}'); });
+  // MusicBrainz, Wikidata, Wikipedia and Genius, as they answer
+  const ANS = {
+    '/ws/2/recording/?': { recordings: [{ id: 'rec1', score: 100, title: 'Skinny Love', 'artist-credit': [{ name: 'Bon Iver', artist: { id: 'a1', name: 'Bon Iver' } }] },
+      { id: 'rec9', score: 100, title: 'Skinny Love', 'artist-credit': [{ name: 'Birdy', artist: { id: 'a9', name: 'Birdy' } }] }] },
+    '/ws/2/recording/rec1': { relations: [
+      { type: 'producer', 'target-type': 'artist', artist: { id: 'p1', name: 'Justin Vernon' }, attributes: [] },
+      { type: 'instrument', 'target-type': 'artist', artist: { id: 'p1', name: 'Justin Vernon' }, attributes: ['guitar'] },
+      { type: 'engineer', 'target-type': 'artist', artist: { id: 'p2', name: 'Brian Joseph' }, attributes: [] },
+      { type: 'performance', 'target-type': 'work', work: { id: 'w1', title: 'Skinny Love', relations: [
+        { type: 'composer', 'target-type': 'artist', artist: { id: 'p1', name: 'Justin Vernon' } },
+        { type: 'wikidata', 'target-type': 'url', url: { resource: 'https://www.wikidata.org/wiki/Q1234' } }] } }] },
+    '/wiki/Special:EntityData/Q1234.json': { entities: { Q1234: { sitelinks: { enwiki: { title: 'Skinny Love' } } } } },
+    '/w/api.php': { query: { pages: { 1: { title: 'Skinny Love', extract: '"Skinny Love" is a song by Bon Iver.\n\n== Background ==\nWritten in a cabin in Wisconsin.\n\n=== Recording ===\nTaped on old gear.\n\n== Track listing ==\n1. Skinny Love\n' } } } },
+    '/search': { response: { hits: [{ result: { id: 9, title: 'Skinny Love', primary_artist: { name: 'Bon Iver' } } }] } },
+    '/songs/9': { response: { song: { id: 9, url: 'https://genius.com/Bon-iver-skinny-love-lyrics', title: 'Skinny Love', primary_artist: { name: 'Bon Iver' }, description: { plain: 'The breakout single from the cabin record.' },
+      song_relationships: [{ relationship_type: 'covered_by', songs: [{ title: 'Skinny Love', primary_artist: { name: 'Birdy' }, url: 'https://genius.com/birdy', release_date_for_display: 'January 2011' }] }, { relationship_type: 'samples', songs: [] }],
+      producer_artists: [{ id: 5, name: 'Justin Vernon' }], writer_artists: [] } } },
+  };
+  fake = createServer((req, res) => {
+    const u = req.url, hit = Object.keys(ANS).find(k => k.endsWith('?') ? u.startsWith(k) : u.split('?')[0] === k);
+    if (hit && (!u.startsWith('/search') && !u.startsWith('/songs') || req.headers.authorization === 'Bearer gtoken')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(ANS[hit])); }
+    res.writeHead(404); res.end('{}');
+  });
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   dir = mkdtempSync(join(tmpdir(), 'cadence-song-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
   const k = new DatabaseSync(join(dir, 'kexp.db'));
@@ -29,7 +51,7 @@ test.beforeAll(async () => {
   ins.run(T('2009-01-10T15:00:00Z'), 'Bon Iver', 'Skinny Love', 'For Emma, Forever Ago', null, 2);
   ins.run(T('2012-03-01T15:00:00Z'), 'Fleet Foxes', 'Mykonos', 'Sun Giant', 'From Seattle, harmonies learned singing in the car.', 2);
   k.close();
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, KEXP_LOG: '1', KEXP_CFTS_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, KEXP_LOG: '1', KEXP_CFTS_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, RADAR_MB_API: `http://127.0.0.1:${fake.address().port}`, WIKIDATA_API: `http://127.0.0.1:${fake.address().port}`, WIKIPEDIA_API: `http://127.0.0.1:${fake.address().port}`, GENIUS_API: `http://127.0.0.1:${fake.address().port}`, GENIUS_TOKEN: 'gtoken', SONG_INFO: '0', KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -78,5 +100,38 @@ test('the song page from KEXP history, and the DJ notes tab', async ({ page }) =
   await expect(page.locator('.kx-said li')).toHaveCount(1);
   await page.locator('.kx-said li button', { hasText: 'Mykonos' }).click();
   await expect(page.locator('.so-head h2')).toHaveText('Mykonos');
+  expect(errs).toEqual([]);
+});
+
+test('Genius, Wikipedia and MusicBrainz credits on the song page, and a person\'s page', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const SI = async (part, a = 'Bon Iver', t = 'Skinny Love') => (await fetch(`${B}/api/radio/song-info/${part}?artist=${encodeURIComponent(a)}&title=${encodeURIComponent(t)}`)).json();
+  const m = await SI('credits');
+  expect(m.writers).toEqual([{ name: 'Justin Vernon', id: 'p1', role: 'Written by' }]);
+  expect(m.credits.map(c => [c.name, c.role])).toEqual([['Justin Vernon', 'Producer'], ['Justin Vernon', 'guitar'], ['Brian Joseph', 'Engineer']]);
+  const w = await SI('wiki');
+  expect(w.lead).toBe('"Skinny Love" is a song by Bon Iver.');
+  expect(w.sections.map(x => x.title)).toEqual(['Background']); expect(w.sections[0].text).toContain('Taped on old gear.');
+  const g = await SI('genius');
+  expect(g.description).toBe('The breakout single from the cabin record.');
+  expect(g.relationships).toEqual([{ type: 'covered_by', label: 'Covered by', songs: [{ title: 'Skinny Love', artist: 'Birdy', url: 'https://genius.com/birdy', year: '2011' }] }]);
+  expect((await SI('genius', 'Nobody', 'Nothing')).none).toBe(true);
+  await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.CadenceSong.open('Bon Iver', 'Skinny Love'));
+  await expect(page.locator('.so-sec', { hasText: 'On Genius' })).toContainText('The breakout single');
+  const wiki = page.locator('.so-sec', { hasText: 'On Wikipedia' });
+  await expect(wiki).toContainText('is a song by Bon Iver'); await expect(wiki.locator('summary')).toHaveText(['Background']);
+  await expect(page.locator('.so-sec', { hasText: 'Samples, covers and remixes' })).toContainText('Covered by');
+  const cr = page.locator('.so-sec', { hasText: 'Credits' });
+  await expect(cr.locator('dt')).toHaveText(['Written by', 'Producer, guitar', 'Engineer']);
+  await cr.getByRole('link', { name: 'Justin Vernon' }).first().click();
+  await expect(page).toHaveURL(/#view-person$/);
+  await expect(page.locator('.so-head h2')).toHaveText('Justin Vernon');
+  await expect(page.locator('.so-pl li')).toContainText(['Skinny Love']);
+  await expect(page.locator('.so-pl li').first()).toContainText('Skinny Love · Bon Iver · Written by, Producer, guitar');
+  // the cover is kept as a link for the long way round
+  const db = new DatabaseSync(join(dir, 'songinfo.db'), { readOnly: true });
+  expect(db.prepare('SELECT a1, a2, kind FROM si_links').all().map(r => ({ ...r }))).toEqual([{ a1: 'Bon Iver', a2: 'Birdy', kind: 'cover' }]);
+  db.close();
   expect(errs).toEqual([]);
 });

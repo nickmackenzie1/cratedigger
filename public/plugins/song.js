@@ -50,6 +50,40 @@
     },
   });
 
+  // Genius: the song's story, and what it samples, what sampled it, covers and remixes
+  const gUrl = (a, t) => `api/radio/song-info/genius?artist=${enc(a)}&title=${enc(t)}`;
+  const para = t => String(t).split(/\n{2,}/).map(x => `<p>${E(x.trim())}</p>`).join('');
+  S.add({
+    id: 'genius', order: 24, title: 'On Genius', url: gUrl, quietErrors: true,
+    html: g => g.off || g.none || !g.description ? '' : `<div class="so-text">${para(g.description)}</div><p class="muted so-src">Written by Genius contributors. <a href="${E(g.url)}" target="_blank" rel="noopener">Read it on Genius</a></p>`,
+    empty: g => g.off ? 'Add a Genius token in Settings → Connections to see songs\' stories, samples and covers from Genius.' : '',
+  });
+  S.add({
+    id: 'wiki', order: 26, title: 'On Wikipedia', url: (a, t) => `api/radio/song-info/wiki?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
+    html: w => w.none ? '' : `<div class="so-text">${para(w.lead)}</div>${w.sections.map(x => `<details class="so-more"><summary>${E(x.title)}</summary><div class="so-text">${para(x.text)}</div></details>`).join('')}
+      <p class="muted so-src">From the Wikipedia article <a href="${E(w.url)}" target="_blank" rel="noopener">${E(w.page)}</a> (CC BY-SA), found through MusicBrainz and Wikidata.</p>`,
+  });
+  S.add({
+    id: 'related', order: 40, title: 'Samples, covers and remixes', url: gUrl, quietErrors: true,
+    html: g => !g.relationships || !g.relationships.length ? '' : g.relationships.map(r => `<h4 class="so-h">${E(r.label)}</h4><ul class="so-rel">${r.songs.map(x => `<li><a href="#view-song" data-song="${E(x.title)}" data-song-artist="${E(x.artist || '')}"><b>${E(x.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(x.artist || '')}">${E(x.artist || '')}</a>${x.year ? ' · ' + E(x.year) : ''}</span></li>`).join('')}</ul>`).join('')
+      + `<p class="muted so-src">From <a href="${E(g.url)}" target="_blank" rel="noopener">Genius</a>.</p>`,
+  });
+  // MusicBrainz: writers and who made the recording; each name opens everything else they're credited on
+  const who = list => { const by = new Map(); for (const p of list) { const x = by.get(p.id) || { ...p, roles: [] }; by.set(p.id, x); if (!x.roles.includes(p.role)) x.roles.push(p.role); } return [...by.values()]; };
+  S.add({
+    id: 'credits', order: 50, title: 'Credits', url: (a, t) => `api/radio/song-info/credits?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
+    html: m => m.none || (!m.credits.length && !m.writers.length) ? '' : `<dl class="so-cr">${[...who(m.writers), ...who(m.credits)].map(p => `<dt>${E(p.roles.join(', '))}</dt><dd><a href="#view-person" data-person="${E(p.id)}">${E(p.name)}</a></dd>`).join('')}</dl>
+      <p class="muted so-src">From <a href="https://musicbrainz.org/recording/${E(m.mbid)}" target="_blank" rel="noopener">MusicBrainz</a>. Tap a name for everything else they're credited on.</p>`,
+    empty: m => m.none ? '' : 'MusicBrainz has no credits for this recording yet.',
+  });
+  // a person: every song they're credited on that's been looked up
+  let pid = null; try { pid = sessionStorage.getItem('cadence.person'); } catch (e) {}
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-person]'); if (!el || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); pid = el.dataset.person; try { sessionStorage.setItem('cadence.person', pid); } catch (er) {}
+    if (location.hash !== '#view-person') location.hash = 'view-person'; else window.dispatchEvent(new Event('cadence-song'));
+  });
+
   Cadence.registerPlugin({
     id: 'song', name: 'Song pages', version: '1.0.0', category: 'Music', color: '#5b6b7a',
     icon: '<circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/>',
@@ -57,14 +91,25 @@
     description: 'Open any song from KEXP history or an artist page: its KEXP plays, what KEXP DJs have said about it, how it charted, and (where the sources know it) its story, samples, covers and credits.',
     setup(api) {
       const load = (p, c) => {
-        const k = p.id + '|' + c.artist + '|' + c.title;
+        const k = p.url(c.artist, c.title);
         if (parts[k] !== undefined) return parts[k];
         parts[k] = null;
         getJson(p.url(c.artist, c.title)).then(v => { parts[k] = v; }, e => { parts[k] = { error: e.message }; })
-          .then(() => { if (api.ui.currentRoute() === 'view-song') api.ui.refresh(); });
+          .then(() => { if (['view-song', 'view-person'].includes(api.ui.currentRoute())) api.ui.refresh(); });
         return null;
       };
-      window.addEventListener('cadence-song', () => { if (api.ui.currentRoute() === 'view-song') api.ui.refresh(); });
+      window.addEventListener('cadence-song', () => { if (['view-song', 'view-person'].includes(api.ui.currentRoute())) api.ui.refresh(); });
+      api.views.add({ id: 'person', group: 'music', order: 99, title: 'Credits', icon: '👤', hidden: true, wide: true, render: el => {
+        if (!pid) { el.innerHTML = '<p class="muted">Pick a name from a song\'s credits.</p>'; return; }
+        const r = load({ id: 'person', url: () => 'api/radio/song-info/person?id=' + enc(pid) }, { artist: '', title: '' });
+        if (!r) { el.innerHTML = '<p class="muted">Loading…</p>'; return; }
+        if (r.error) { el.innerHTML = '<p class="muted">Nothing saved for that name yet.</p>'; return; }
+        el.innerHTML = `<div class="so"><header class="so-head"><h2>${E(r.name)}</h2><p class="muted">Credited on ${r.songs.length.toLocaleString()} song${r.songs.length === 1 ? '' : 's'} looked up so far, the ones KEXP plays most first.${r.url ? ` <a href="${E(r.url)}" target="_blank" rel="noopener">Everything on MusicBrainz</a>` : ''}</p>
+          <div class="so-act"><button class="btn" id="so-pall">${api.ui.icon('play')}Play all</button></div></header>
+          <ol class="so-rel so-pl">${r.songs.map(x => `<li><a href="#view-song" data-song="${E(x.title)}" data-song-artist="${E(x.artist)}"><b>${E(x.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(x.artist)}">${E(x.artist)}</a> · ${E(x.roles.join(', '))}${x.kexp ? ` · ${x.kexp.toLocaleString()} KEXP plays` : ''}</span></li>`).join('')}</ol>
+          <p class="muted so-src">From the credits on MusicBrainz and Genius. More songs are looked up every night.</p></div>`;
+        const pa = el.querySelector('#so-pall'); if (pa) pa.onclick = () => window.CadencePreview && window.CadencePreview.playAll(r.songs.map(x => ({ artist: x.artist, title: x.title })));
+      } });
       api.views.add({ id: 'song', group: 'music', order: 99, title: 'Song', icon: '🎵', hidden: true, wide: true, render: el => {
         if (!cur) { el.innerHTML = '<p class="muted">Pick a song from KEXP history or an artist page.</p>'; return; }
         const c = cur, got = id => { const p = S.parts.find(x => x.id === id); return p ? load(p, c) : null; };
@@ -81,7 +126,8 @@
           const d = load(p, c);
           if (d === null) return `<section class="so-sec" aria-busy="true"><h3>${E(p.title)}</h3><p class="muted">Looking…</p></section>`;
           if (d.error) return p.quietErrors ? '' : `<section class="so-sec"><h3>${E(p.title)}</h3><p class="muted">Couldn't reach it right now.</p></section>`;
-          const h = p.html(d, c); return h ? `<section class="so-sec"><h3>${E(p.title)}</h3>${h}</section>` : (p.empty ? `<section class="so-sec"><h3>${E(p.title)}</h3><p class="muted">${p.empty(d)}</p></section>` : '');
+          const h = p.html(d, c), msg = !h && p.empty && p.empty(d);
+          return h ? `<section class="so-sec"><h3>${E(p.title)}</h3>${h}</section>` : msg ? `<section class="so-sec"><h3>${E(p.title)}</h3><p class="muted">${E(msg)}</p></section>` : '';
         }).join('');
         el.innerHTML = `<div class="so">
           <header class="so-head"><div><h2>${E(title)}</h2><p class="so-a"><a href="#" data-artist="${E(artist)}">${E(artist)}</a>${k && k.album ? ` <span class="muted">· ${E(k.album)}</span>` : ''}</p>
@@ -100,5 +146,7 @@
     .so-facts{margin:12px 0 0;font-size:14px}.so-src{font-size:12px}.so-sec{margin-top:24px}.so-sec h3{margin:0 0 10px;font-size:16px}
     .so-said{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:14px}
     .so-said blockquote{margin:0;padding-left:12px;border-left:2px solid var(--line);white-space:pre-line;font-size:14px;line-height:1.5}
+    .so-text p{margin:0 0 10px;font-size:14px;line-height:1.55;max-width:70ch}.so-h{margin:14px 0 6px;font-size:13px}.so-rel{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
+    .so-cr{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;font-size:14px}.so-cr dt{color:var(--muted)}.so-cr dd{margin:0}.so-pl{padding-left:1.6em;margin-top:14px}
     .so-by{font-size:12px;margin:4px 0 0 14px}.so-more{margin-top:14px}.so-more summary{cursor:pointer}.so-more .so-said{margin-top:10px}`;
 })();

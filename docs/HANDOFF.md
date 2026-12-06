@@ -377,3 +377,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   What KEXP DJs have said: kexp-log.js said() (same words once, with how many times; gig/ticket/thank-you notes kept
   apart by a word rule) and the DJ notes tab (kexp_cfts, its own FTS5 index over comments, filled by the
   `kexp-comments` job and kept up to date by triggers).
+- 9, 10, 11 (2026-12-05): services/song-info.js (data/songinfo.db). Genius (GENIUS_TOKEN in Connections): description
+  and relationships (samples, sampled in, covers, remixes…), kept as si_links for the long way round. MusicBrainz:
+  recording credits + the work's writers and Wikidata item (one request a second), kept as si_credits; a person page
+  (#view-person) lists every looked-up song they're credited on, KEXP's most played first. Wikipedia only through that
+  Wikidata item: the lead and background/writing/recording sections, credited CC BY-SA. The `song-info` job looks up
+  KEXP's most played songs, 250 a night (1–6 am). setlist.fm key added to Connections for 13.
