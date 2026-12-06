@@ -39,7 +39,7 @@
   S.add({ id: 'kexp', order: 10, url: (a, t) => `api/radio/kexp?view=song&artist=${enc(a)}&song=${enc(t)}`, head: true });
   S.add({ id: 'charts', order: 20, url: (a, t) => `api/radio/charts/song?artist=${enc(a)}&title=${enc(t)}`, head: true });
   S.add({
-    id: 'said', order: 30, title: 'What KEXP DJs have said', url: (a, t) => `api/radio/kexp?view=said&artist=${enc(a)}&song=${enc(t)}`,
+    id: 'said', order: 30, col: 'notes', title: 'What KEXP DJs have said', url: (a, t) => `api/radio/kexp?view=said&artist=${enc(a)}&song=${enc(t)}`,
     html: list => {
       if (!Array.isArray(list) || !list.length) return '';
       const one = c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted so-by">${c.hosts.length ? E(c.hosts.join(', ')) : 'A KEXP DJ'}${c.program ? ` · ${E(c.program)}` : ''} · ${E(day(c.at))}${c.times > 1 ? ` · said ${c.times} times${yr(c.last) !== yr(c.at) ? ` up to ${yr(c.last)}` : ''}` : ''}</div></li>`;
@@ -54,24 +54,24 @@
   const gUrl = (a, t) => `api/radio/song-info/genius?artist=${enc(a)}&title=${enc(t)}`;
   const para = t => String(t).split(/\n{2,}/).map(x => `<p>${E(x.trim())}</p>`).join('');
   S.add({
-    id: 'genius', order: 24, title: 'On Genius', url: gUrl, quietErrors: true,
+    id: 'genius', order: 24, col: 'notes', title: 'On Genius', url: gUrl, quietErrors: true,
     html: g => g.off || g.none || !g.description ? '' : `<div class="so-text">${para(g.description)}</div><p class="muted so-src">Written by Genius contributors. <a href="${E(g.url)}" target="_blank" rel="noopener">Read it on Genius</a></p>`,
     empty: g => g.off ? 'Add a Genius token in Settings → Connections to see songs\' stories, samples and covers from Genius.' : '',
   });
   S.add({
-    id: 'wiki', order: 26, title: 'On Wikipedia', url: (a, t) => `api/radio/song-info/wiki?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
+    id: 'wiki', order: 26, col: 'notes', title: 'On Wikipedia', url: (a, t) => `api/radio/song-info/wiki?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
     html: w => w.none ? '' : `<div class="so-text">${para(w.lead)}</div>${w.sections.map(x => `<details class="so-more"><summary>${E(x.title)}</summary><div class="so-text">${para(x.text)}</div></details>`).join('')}
       <p class="muted so-src">From the Wikipedia article <a href="${E(w.url)}" target="_blank" rel="noopener">${E(w.page)}</a> (CC BY-SA), found through MusicBrainz and Wikidata.</p>`,
   });
   S.add({
-    id: 'related', order: 40, title: 'Samples, covers and remixes', url: gUrl, quietErrors: true,
+    id: 'related', order: 40, col: 'side', title: 'Samples, covers and remixes', url: gUrl, quietErrors: true,
     html: g => !g.relationships || !g.relationships.length ? '' : g.relationships.map(r => `<h4 class="so-h">${E(r.label)}</h4><ul class="so-rel">${r.songs.map(x => `<li><a href="#view-song" data-song="${E(x.title)}" data-song-artist="${E(x.artist || '')}"><b>${E(x.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(x.artist || '')}">${E(x.artist || '')}</a>${x.year ? ' · ' + E(x.year) : ''}</span></li>`).join('')}</ul>`).join('')
       + `<p class="muted so-src">From <a href="${E(g.url)}" target="_blank" rel="noopener">Genius</a>.</p>`,
   });
   // MusicBrainz: writers and who made the recording; each name opens everything else they're credited on
   const who = list => { const by = new Map(); for (const p of list) { const x = by.get(p.id) || { ...p, roles: [] }; by.set(p.id, x); if (!x.roles.includes(p.role)) x.roles.push(p.role); } return [...by.values()]; };
   S.add({
-    id: 'credits', order: 50, title: 'Credits', url: (a, t) => `api/radio/song-info/credits?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
+    id: 'credits', order: 50, col: 'side', title: 'Credits', url: (a, t) => `api/radio/song-info/credits?artist=${enc(a)}&title=${enc(t)}`, quietErrors: true,
     html: m => m.none || (!m.credits.length && !m.writers.length) ? '' : `<dl class="so-cr">${[...who(m.writers), ...who(m.credits)].map(p => `<dt>${E(p.roles.join(', '))}</dt><dd><a href="#view-person" data-person="${E(p.id)}">${E(p.name)}</a></dd>`).join('')}</dl>
       <p class="muted so-src">From <a href="https://musicbrainz.org/recording/${E(m.mbid)}" target="_blank" rel="noopener">MusicBrainz</a>. Tap a name for everything else they're credited on.</p>`,
     empty: m => m.none ? '' : 'MusicBrainz has no credits for this recording yet.',
@@ -116,25 +116,30 @@
         const kx = got('kexp'), ch = got('charts');
         const k = kx && !kx.error ? kx : null, song = ch && !ch.error ? ch.song : null, ye = ch && !ch.error ? ch.yearEnd : null, f = ye && ye.features;
         const facts = [
-          k && `${k.plays.length.toLocaleString()}${k.plays.length >= 500 ? '+' : ''} KEXP play${k.plays.length === 1 ? '' : 's'}, ${yr(k.plays[k.plays.length - 1].at)}–${yr(k.plays[0].at)}`,
+          k && `${k.plays.length.toLocaleString()}${k.plays.length >= 500 ? '+' : ''} KEXP play${k.plays.length === 1 ? '' : 's'}, ${yr(k.plays[k.plays.length - 1].at) === yr(k.plays[0].at) ? yr(k.plays[0].at) : `${yr(k.plays[k.plays.length - 1].at)}–${yr(k.plays[0].at)}`}`,
           song && `Hot 100: peaked at #${song.peak} in ${song.peakWeek.slice(0, 4)} · ${song.weeks} week${song.weeks === 1 ? '' : 's'}`,
           ye && ye.years.length && `Year-End: ${ye.years.map(y => `#${y.rank} in ${y.year}`).join(', ')}`,
         ].filter(Boolean);
         const meas = f ? [f.tempo && `${f.tempo} BPM`, f.key, f.length && `${Math.floor(f.length / 60)}:${String(f.length % 60).padStart(2, '0')}`, f.energy != null && `energy ${f.energy}`, f.danceability != null && `danceability ${f.danceability}`, f.valence != null && `mood ${f.valence}`].filter(Boolean) : [];
         const title = (k && k.song) || c.title, artist = (k && k.artist) || c.artist;
-        const sections = S.parts.filter(p => !p.head).map(p => {
+        const sec = col => S.parts.filter(p => !p.head && (p.col || 'notes') === col).map(p => {
           const d = load(p, c);
           if (d === null) return `<section class="so-sec" aria-busy="true"><h3>${E(p.title)}</h3><p class="muted">Looking…</p></section>`;
           if (d.error) return p.quietErrors ? '' : `<section class="so-sec"><h3>${E(p.title)}</h3><p class="muted">Couldn't reach it right now.</p></section>`;
           const h = p.html(d, c), msg = !h && p.empty && p.empty(d);
           return h ? `<section class="so-sec"><h3>${E(p.title)}</h3>${h}</section>` : msg ? `<section class="so-sec"><h3>${E(p.title)}</h3><p class="muted">${E(msg)}</p></section>` : '';
         }).join('');
+        const notes = sec('notes'), side = sec('side');
+        // the sleeve (2026-12-05, backlog 7): the front (the record's art from KEXP, or the title set in type) beside what's
+        // known at a glance; below, the back of the sleeve: liner notes on the left, credits and connections on the right
+        const art = k && (k.plays.find(p => p.image) || {}).image;
         el.innerHTML = `<div class="so">
-          <header class="so-head"><div><h2>${E(title)}</h2><p class="so-a"><a href="#" data-artist="${E(artist)}">${E(artist)}</a>${k && k.album ? ` <span class="muted">· ${E(k.album)}</span>` : ''}</p>
-            <div class="so-act"><button class="btn" id="so-play">${api.ui.icon('play')}Play</button>${k ? `<button class="btn ghost" id="so-kexp">${api.ui.icon('radio')}Every KEXP play</button>` : ''}<button class="btn ghost" id="so-lw">${api.ui.icon('route')}The long way round from here</button></div></div></header>
+          <header class="so-head so-sleeve"><div class="so-front${art ? '' : ' so-plain'}">${art ? `<img src="${E(art)}" alt="" onerror="this.parentNode.classList.add('so-plain');this.remove()">` : ''}<div class="so-type"><b>${E(title)}</b><span>${E(artist)}</span></div></div><div class="so-info"><h2>${E(title)}</h2><p class="so-a"><a href="#" data-artist="${E(artist)}">${E(artist)}</a>${k && k.album ? ` <span class="muted">· ${E(k.album)}</span>` : ''}</p>
+            <div class="so-act"><button class="btn" id="so-play">${api.ui.icon('play')}Play</button>${k ? `<button class="btn ghost" id="so-kexp">${api.ui.icon('radio')}Every KEXP play</button>` : ''}<button class="btn ghost" id="so-lw">${api.ui.icon('route')}The long way round from here</button></div>
           ${facts.length ? `<p class="so-facts">${facts.map(E).join('<span class="muted"> · </span>')}</p>` : !kx || !ch ? '<p class="muted">Loading…</p>' : ''}
           ${meas.length ? `<p class="so-facts muted">${meas.map(E).join(' · ')} <span class="so-src">(Spotify's measures, from <a href="https://github.com/zhao1701/spotify-song-lyric-analysis" target="_blank" rel="noopener">Zhao's Year-End dataset</a>)</span></p>` : ''}
-          ${sections}</div>`;
+          </div></header>
+          <div class="so-back${side ? '' : ' one'}"><div class="so-notes">${notes}</div>${side ? `<aside class="so-side">${side}</aside>` : ''}</div></div>`;
         const pl = el.querySelector('#so-play'); if (pl) pl.onclick = () => window.CadencePreview && window.CadencePreview.playAll([{ artist, title }]);
         const lw = el.querySelector('#so-lw'); if (lw) lw.onclick = () => window.CadenceLongWay && window.CadenceLongWay.from(artist, title);
         const kb = el.querySelector('#so-kexp'); if (kb) kb.onclick = () => window.CadenceKexpHistory && window.CadenceKexpHistory.song && window.CadenceKexpHistory.song(artist, title);
@@ -143,7 +148,16 @@
     },
   });
   const CSS = `
-    .so{max-width:860px;margin:0 auto}.so-head h2{margin:0 0 4px}.so-a{margin:0 0 10px}.so-act{display:flex;gap:8px;flex-wrap:wrap}
+    .so{max-width:1060px;margin:0 auto}.so-head h2{margin:0 0 4px}
+    .so-sleeve{display:grid;grid-template-columns:240px 1fr;gap:28px;align-items:start}
+    .so-front{position:relative;aspect-ratio:1;border:1px solid var(--line);background:var(--panel,var(--card));overflow:hidden}
+    .so-front img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .so-type{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:18px;border-top:6px solid var(--accent)}
+    .so-front img+.so-type{display:none}
+    .so-type b{font:800 24px/1.05 var(--ls-title,inherit);letter-spacing:.06em;text-transform:uppercase;overflow-wrap:anywhere}.so-type span{font:500 11px var(--mono,ui-monospace,monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+    .so-back{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:36px;margin-top:8px;border-top:1px solid var(--line)}.so-back.one{grid-template-columns:1fr}
+    .so-side .so-sec:first-child,.so-notes .so-sec:first-child{margin-top:18px}
+    @media (max-width:700px){.so-sleeve{grid-template-columns:1fr}.so-front{max-width:220px}.so-front.so-plain{display:none}.so-back{grid-template-columns:1fr;gap:0}}.so-a{margin:0 0 10px}.so-act{display:flex;gap:8px;flex-wrap:wrap}
     .so-facts{margin:12px 0 0;font-size:14px}.so-src{font-size:12px}.so-sec{margin-top:24px}.so-sec h3{margin:0 0 10px;font-size:16px}
     .so-said{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:14px}
     .so-said blockquote{margin:0;padding-left:12px;border-left:2px solid var(--line);white-space:pre-line;font-size:14px;line-height:1.5}

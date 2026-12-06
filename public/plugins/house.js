@@ -84,6 +84,29 @@
     :skin .isl-pill{--glow:transparent!important;border:1px solid var(--line)}:skin .isl-pill::before,:skin .isl-pill::after{display:none}
     :skin .isl-check{background:var(--ls-text-2)}
     :skin .dbv-diff .m{color:var(--text)}:skin .dbv-diff .p{color:var(--ls-text-2)}
+    /* pages with a layout of their own (2026-12-05, backlog 7: "different layouts per page, sharing common themes"),
+       all in the same palette, type and frame: */
+    /* Radar is a crate: each section is filed behind a divider whose tab sticks up, and the picks are records you flip through */
+    :skin #view[data-page=radar] .mr-card{border:1px solid var(--line);border-top:2px solid var(--text);padding-top:0;margin-top:14px;overflow:visible}
+    :skin #view[data-page=radar] .mr-card h3{display:inline-block;margin:-1px 0 10px;padding:6px 12px;background:var(--text);color:var(--bg);position:relative;top:-1px}
+    :skin #view[data-page=radar] .mr-card h3 svg{color:var(--bg)}
+    :skin #view[data-page=radar] .mr-fyl li{border-left:3px solid var(--ls-line-strong);padding:6px 0 6px 10px;transition:border-color .15s}
+    :skin #view[data-page=radar] .mr-fyl li:hover{border-left-color:var(--accent)}
+    /* Radio is a receiver: the dial in the frame's rules, the stations as preset buttons */
+    :skin #view[data-page=radio] .rd-tuner{background:var(--bg);border:0;border-top:1px solid var(--text);border-bottom:1px solid var(--text);padding:18px 0 14px}
+    :skin #view[data-page=radio] .rd-st{border-color:var(--line)}
+    :skin #view[data-page=radio] .rd-st b{font:500 13px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+    /* songs and artists are sleeves: the front large and square in a hairline frame, the name set like a cover, the
+       page's own title left to the bar above */
+    :skin #view[data-page=song]>.head,:skin #view[data-page=artist]>.head,:skin #view[data-page=person]>.head{display:none}
+    :skin #view[data-page=song] .so-front{border-color:var(--ls-line-strong)}
+    :skin #view[data-page=song] .so-info h2,:skin #view[data-page=person] .so-head h2{font:800 clamp(26px,4vw,40px)/1.05 var(--ls-title);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+    :skin #view[data-page=song] .so-back{border-top:1px solid var(--text)}
+    :skin #view[data-page=song] .so-cr dt{font:500 11px/1.9 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+    :skin #view[data-page=artist] .ap-head{display:grid;grid-template-columns:240px 1fr;gap:28px;align-items:start}
+    :skin #view[data-page=artist] .ap-img{width:240px;height:240px;border:1px solid var(--ls-line-strong)}
+    :skin #view[data-page=artist] .ap-head h2{font:800 clamp(28px,4.4vw,44px)/1.05 var(--ls-title);letter-spacing:.1em;text-transform:uppercase}
+    @media (max-width:700px){:skin #view[data-page=artist] .ap-head{grid-template-columns:1fr}:skin #view[data-page=artist] .ap-img{width:180px;height:180px}}
     @media (prefers-reduced-motion:reduce){:skin *{animation:none!important;transition:none!important}}
   `;
 

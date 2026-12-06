@@ -403,3 +403,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   search, with no per-song entries; github.com/cdrini/rpmd has the 10,534 PDFs and page metadata on archive.org
   (rpm_dataset) but its song-level CSV (phase 2) isn't out. Options put to the user: OCR the PDFs on the box, use
   Wikipedia's yearly RPM number-one lists, or wait for rpmd.
+- 7 (2026-12-05): pages with layouts of their own, same palette, type and frame. core.js sets `#view[data-page=<id>]`
+  so a theme can style one page. Radio gets a receiver dial for every theme (radio.js dial(): FM stations at their
+  frequency on 87.5–108, AM on its own scale, online-only ones as presets, the needle on what's playing; tap to play).
+  In the House theme (house.js): Radar is a crate (each section filed behind a divider with an inverted tab, picks
+  as records with a spine that lights on hover); Radio's dial sits between the frame's rules and station names are
+  set in mono; song, person and artist pages are sleeves (the generic page title left to the top bar; a 240px square
+  front, the name set like a cover; song pages get liner notes on the left and credits on the right, for every
+  theme). Ideas for more: Your records as a shelf of spines, KEXP history as a playlist printout, Shows as a gig poster.

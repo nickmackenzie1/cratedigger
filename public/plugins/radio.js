@@ -91,6 +91,27 @@
           </div></div>`;
       };
 
+      // the dial (2026-12-05, backlog 7: "a receiver for Radio"): FM stations at their frequencies on an 88–108 scale,
+      // AM ones on their own, the rest (online only) as presets underneath; the needle sits on what's playing. Tap one to play.
+      const freqOf = s => { const m = String(s.name || '').match(/(?:^|\s)(\d{2,4}(?:\.\d)?)(?:\s*(FM|AM))?(?:\s|$)/i); if (!m) return null; const f = +m[1];
+        return f >= 87.5 && f <= 108 ? { band: 'fm', f } : f >= 530 && f <= 1710 && !String(m[1]).includes('.') ? { band: 'am', f } : null; };
+      const dial = (list, playingId) => {
+        const seen = new Set(), all = list.filter(s => s.url && !seen.has(s.id) && seen.add(s.id));
+        const fm = all.map(s => ({ s, q: freqOf(s) })).filter(x => x.q && x.q.band === 'fm').sort((a, b) => a.q.f - b.q.f);
+        const am = all.map(s => ({ s, q: freqOf(s) })).filter(x => x.q && x.q.band === 'am').sort((a, b) => a.q.f - b.q.f);
+        const net = all.filter(s => !freqOf(s));
+        if (!fm.length && !am.length) return '';
+        const scale = (items, lo, hi, ticks, unit) => { let lastUp = -99, lastDown = -99;
+          const pos = f => ((f - lo) / (hi - lo) * 100).toFixed(2);
+          const marks = items.map(({ s, q }) => { const p = +pos(q.f); let up = p - lastUp > 9; if (!up && p - lastDown <= 9) up = true; if (up) lastUp = p; else lastDown = p;
+            return `<button class="rd-dm${up ? ' up' : ''}${s.id === playingId ? ' on' : ''}" style="left:${p}%" data-rd="play" data-id="${E(s.id)}" aria-label="Play ${E(s.name)}" title="${E(s.name)}${s.place ? ' · ' + E(s.place) : ''}"><span>${E(s.name.replace(/\s*\d{2,4}(\.\d)?\s*(FM|AM)?\s*$/i, '') || s.name)}</span><i></i></button>`; }).join('');
+          const needle = items.find(x => x.s.id === playingId);
+          return `<div class="rd-band"><span class="rd-bn">${unit}</span><div class="rd-scale">${ticks.map(t => `<b style="left:${pos(t)}%">${t}</b>`).join('')}${marks}${needle ? `<em class="rd-needle" style="left:${pos(needle.q.f)}%"></em>` : ''}</div></div>`; };
+        return `<div class="rd-tuner" role="group" aria-label="The dial">
+          ${fm.length ? scale(fm, 87.5, 108, [88, 92, 96, 100, 104, 108], 'FM') : ''}${am.length ? scale(am, 530, 1710, [600, 800, 1000, 1200, 1400, 1600], 'AM') : ''}
+          ${net.length ? `<div class="rd-presets"><span class="rd-bn">Online</span>${net.slice(0, 12).map(s => `<button class="rd-pre${s.id === playingId ? ' on' : ''}" data-rd="play" data-id="${E(s.id)}" aria-label="Play ${E(s.name)}">${E(s.name)}</button>`).join('')}</div>` : ''}</div>`;
+      };
+
       api.views.add({ id: 'radio', group: 'music', order: 20, title: 'Radio', icon: '📻', subtitle: 'Indie, college and community stations', wide: true, render: el => {
         if (!loadedAt || Date.now() - loadedAt > 60e3) load({ quiet: true });
         if (!stations) { el.innerHTML = `<div class="rd">${api.ui.skeleton(5, 'Tuning the dial')}</div>`; return; }
@@ -106,6 +127,7 @@
             <a href="#view-radio-station" data-rd="hist" data-id="${E(live.station)}">Everything it played</a></details>` : ''}
           ${error ? `<p class="pc-note">${api.ui.icon('refresh-cw')}Couldn't load stations from the NAS: ${E(error)}</p>` : ''}
           ${my.length ? `<h3 class="rd-h">Your stations</h3><div class="rd-list">${my.map(s => card(s, { remove: true })).join('')}</div>` : ''}
+          ${dial([...my, ...stations], live && String(live.uuid || '').startsWith('radio:') ? String(live.uuid).slice(6) : null)}
           <h3 class="rd-h">Stations</h3><div class="rd-list">${stations.map(s => card(s)).join('')}</div>
           ${(() => { const open = !!api.storage.get('somaOpen'), S = SOMA.v; if (open && !S && !SOMA.busy && !SOMA.err) loadSoma();
             return `<details class="rd-soma" ${open ? 'open' : ''}><summary><h3 class="rd-h">${api.ui.logo('somafm.com', { size: 16 })}SomaFM</h3><span class="muted">${S ? S.length + ' ' : ''}listener-supported channels, no ads</span></summary>
@@ -477,6 +499,18 @@
     .rd-h{margin:14px 0 2px;font-size:15px}
     .kx-dj{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none} .kx-yr{color:var(--accent)}
     .kx-dec{display:flex;align-items:flex-end;gap:8px;margin:6px 0 10px;min-height:76px}.kx-dec span{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted)}.kx-dec i{display:block;width:22px;border-radius:4px 4px 0 0;background:var(--accent);opacity:.7}
+    .rd-tuner{border:1px solid var(--line);background:var(--panel,var(--card));padding:14px 16px 10px;margin:0 0 18px;display:flex;flex-direction:column;gap:6px}
+    .rd-band{display:flex;align-items:center;gap:12px}.rd-bn{font:500 11px var(--mono,ui-monospace,monospace);letter-spacing:.14em;color:var(--muted);width:48px;flex:none;text-transform:uppercase}
+    .rd-scale{position:relative;flex:1;height:78px;border-bottom:1px solid var(--muted);margin:0 14px}
+    .rd-scale>b{position:absolute;bottom:-18px;transform:translateX(-50%);font:400 10px var(--mono,ui-monospace,monospace);color:var(--muted)}
+    .rd-scale>b::before{content:'';position:absolute;left:50%;bottom:16px;height:7px;border-left:1px solid var(--muted)}
+    .rd-dm{position:absolute;bottom:0;transform:translateX(-50%);background:none;border:0;padding:0;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;font:500 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em}
+    .rd-dm span{white-space:nowrap;padding:1px 4px;margin-bottom:22px}.rd-dm.up span{margin-bottom:44px}.rd-dm i{position:absolute;bottom:0;height:12px;border-left:2px solid var(--muted)}.rd-dm.up i{height:34px}
+    .rd-dm:hover span,.rd-dm:focus-visible span{background:var(--hover)}.rd-dm.on span{color:var(--accent)}.rd-dm.on i{border-color:var(--accent)}
+    .rd-needle{position:absolute;top:0;bottom:-6px;border-left:2px solid var(--accent);pointer-events:none}
+    .rd-presets{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:22px}.rd-pre{background:none;border:1px solid var(--line);color:var(--text);padding:6px 10px;min-height:36px;font:500 12px var(--mono,ui-monospace,monospace);cursor:pointer}
+    .rd-pre:hover{border-color:var(--muted)}.rd-pre.on{border-color:var(--accent);color:var(--accent)}
+    @media (max-width:600px){.rd-scale{height:96px}.rd-dm span{font-size:10px}.rd-bn{width:auto}}
     .rd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:8px} .rd-st{min-width:0}
     .rd-st{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius,10px);background:var(--card)}
     .rd-st.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}

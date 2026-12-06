@@ -48,6 +48,10 @@ test('play a station: shared mini player, KEXP now playing, pause and resume to 
   await expect.poll(() => page.evaluate(() => !CadencePodcasts.audio.paused)).toBe(true);
   await expect(page.locator('#pc-mini')).toContainText('Appointments');
   await expect(page.locator('#pc-mini')).toContainText('Jay Som · KEXP 90.3');
+  // the dial: KEXP at 90.3 with the needle on it; the online-only station as a preset
+  await expect(page.locator('.rd-dm.on')).toHaveAttribute('style', /left:13\.66%/);
+  await expect(page.locator('.rd-needle')).toBeVisible();
+  await expect(page.locator('.rd-pre')).toHaveText(['Amherst Island Radio']);
   await expect(page.locator('#pc-mini [data-pc="back"]')).toHaveCount(0);           // live: no skipping
   await expect(page.locator('#pc-mini a[href="#view-radio"]')).toHaveCount(1);
   await expect(page.locator('.rd-now')).toContainText('Appointments');

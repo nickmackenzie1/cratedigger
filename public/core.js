@@ -1312,6 +1312,10 @@
     '💿': 'disc-3',
     '🎧': 'headphones',
     '📻': 'radio',
+    '🎼': 'list-music',
+    '🛤': 'route',
+    '🎵': 'music',
+    '👤': 'user',
     '🗓': 'calendar-days',
     '🧺': 'shopping-basket',
     '🎤': 'mic-vocal',
@@ -2021,6 +2025,7 @@
     const r = route(),
       v = $('#view');
     v.classList.remove('vw-wide');
+    delete v.dataset.page;
     let html = '';
     if (r === 'music') {
       // the first music page (old links to #music)
@@ -2036,6 +2041,8 @@
       // music pages share one width and one set of styles (core.css: Music pages), so switching tabs moves nothing
       v.classList.toggle('vw-wide', !!(pv && (pv.wide || pv.group === 'music')));
       v.classList.toggle('vw-music', !!(pv && pv.group === 'music'));
+      // which page, for themes that lay some pages out their own way (the House: crate, receiver, sleeve)
+      if (pv) v.dataset.page = pv.id; else delete v.dataset.page;
       if (pv) {
         if (pv.group === 'music' && !pv.hidden && S.settings.musicTab !== pv.id) { S.settings.musicTab = pv.id; persistLocal(); }
         delete v.dataset.drawn;
