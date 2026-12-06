@@ -765,6 +765,21 @@ function song(artistName, title) {
   const plays = d.prepare('SELECT * FROM kexp_plays WHERE artist = ? COLLATE NOCASE AND song = ? COLLATE NOCASE ORDER BY airdate DESC LIMIT 500').all(String(artistName || ''), String(title || '')).map(play);
   return plays.length ? { artist: plays[0].artist, song: plays[0].song, album: plays[0].album, plays } : null;
 }
+// the time machine (2026-12-05): what KEXP played from an hour on a day (Seattle time), for a few hours, in order
+const pacific = (day, hour) => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(day || '')); if (!m) return null;
+  let t = Date.UTC(+m[1], +m[2] - 1, +m[3], (+hour || 0) + 8);
+  const hh = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }).format(t);
+  t -= ((hh - (+hour || 0) + 24) % 24) * 3600e3;
+  return Math.floor(t / 1000);
+};
+function between({ day, hour = 6, hours = 3 } = {}) {
+  const from = pacific(day, Math.max(0, Math.min(23, +hour || 0))); if (from == null) return { error: 'Which day?' };
+  const to = from + Math.max(1, Math.min(12, +hours || 3)) * 3600;
+  const plays = open().prepare('SELECT * FROM kexp_plays WHERE airdate >= ? AND airdate < ? ORDER BY airdate').all(from, to).map(play).filter(p => p.song);
+  const span = open().prepare('SELECT MIN(airdate) AS a FROM kexp_plays').get();
+  return { from: iso(from), to: iso(to), plays, first: span && span.a ? iso(span.a) : null };
+}
 // the songs played just before and after one play (by air time)
 function around(id, n = 6) {
   const d = open(), p = d.prepare('SELECT * FROM kexp_plays WHERE id = ?').get(+id); if (!p) return null;
@@ -825,4 +840,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { said, searchSaid, cftsStep, cftsReady, countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { between, said, searchSaid, cftsStep, cftsReady, countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

@@ -166,7 +166,7 @@ test('CRATE DIGGER opens on Radar; the sidebar lists the music pages; Artists re
   await expect(page.locator('#side-head .brand')).toContainText('Stereo');
   await expect(page.locator('#side-head .space-sw')).toHaveCount(0);                    // no Work / Life here
   const side = page.locator('#side-main nav').first().locator('a');
-  await expect(side).toHaveText(['Music Radar', 'Friday mix', 'Your records', 'Radio', 'KEXP history', 'KEXP through the years', 'Station histories', 'Charts', 'Trends', 'Want to hear', 'Downloads', 'Shows', 'Writers', 'The long way round', 'Said the Gramophone', 'Artists', 'Your year']);
+  await expect(side).toHaveText(['Music Radar', 'Friday mix', 'Your records', 'Radio', 'KEXP history', 'KEXP through the years', 'Station histories', 'Charts', 'Time machine', 'Trends', 'Want to hear', 'Downloads', 'Shows', 'Writers', 'The long way round', 'Said the Gramophone', 'Artists', 'Your year']);
   await expect(page.locator('.mus-tabs')).toHaveCount(0);                                // the sidebar is the menu, no second row of tabs
   await side.filter({ hasText: 'Radio' }).first().click();
   await expect(page).toHaveURL(/#view-radio$/);

@@ -66,10 +66,51 @@ async function build() {
     radio = await fill(d, 'tr_radio', rows, (c, r) => ({ ...c, plays: c.plays + r.plays, stations: Math.max(c.stations, r.stations) }), ['k', 'a', 's', 'plays', 'stations']);
   } catch (e) { if (!/no such table/.test(e.message)) throw e; }
   const v = await lists();
+  try { if (K().isOn()) v.ears = await earlyEars(); } catch (e) { console.error('trends: early ears:', e.message); }
   d.prepare("INSERT INTO ch_meta (k, v) VALUES ('trends', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify({ at: Date.now(), kexpSongs: kexp, radioSongs: radio, ...v }));
   return { done: true, note: `Trends: ${kexp.toLocaleString('en-CA')} KEXP songs, ${radio.toLocaleString('en-CA')} from your stations, matched to the charts` };
 }
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
+// Early ears (2026-12-05, backlog 18): for every artist who made the Hot 100 or RPM's chart, the KEXP DJs who played
+// them before they first charted (at least a month before), and who played them first. A leaderboard of DJs by how
+// many artists they were early on, with how far ahead and a few examples. Plays and dates only; nothing judged.
+async function earlyEars() {
+  const d = CH().open(), charted = new Map();
+  for (const r of d.prepare("SELECT ak, MIN(first_week) AS fw, MIN(peak) AS peak, MIN(artist) AS artist FROM ch_songs WHERE chart IN ('hot100', 'rpm') AND ak IS NOT NULL AND ak != '' GROUP BY ak").all()) charted.set(r.ak, r);
+  let artists = await K().query('SELECT artist, first_at FROM kexp_artists WHERE first_at IS NOT NULL', []);
+  if (!artists.length) artists = await K().query('SELECT MIN(artist) AS artist, MIN(airdate) AS first_at FROM kexp_plays WHERE artist IS NOT NULL GROUP BY artist COLLATE NOCASE', []);   // before the artist summary is built
+  const byAk = new Map();     // one artist however KEXP spelled them ("Florence + the Machine", "Florence and the Machine")
+  for (const a of artists) {
+    const ak = SK.artistKey(a.artist), c = charted.get(ak); if (!c) continue;
+    const when = Math.floor(Date.parse(c.fw + 'T00:00:00Z') / 1000);
+    if (a.first_at >= when - 30 * 86400) continue;
+    const x = byAk.get(ak) || { names: [], chartArtist: c.artist, fw: c.fw, when, peak: c.peak }; byAk.set(ak, x); x.names.push(a.artist);
+  }
+  const todo = [...byAk.values()];
+  const djs = new Map(), names = h => String(h || '').split(/\s*(?:,|&|\band\b)\s*/i).map(x => x.trim()).filter(x => x && x.length < 60);
+  let i = 0;
+  for (const t of todo.slice(0, +process.env.EARS_MAX || 4000)) {
+    const rows = []; for (const name of t.names.slice(0, 5)) rows.push(...await K().query(`SELECT s.hosts AS hosts, MIN(p.airdate) AS first, COUNT(*) AS n FROM kexp_plays p JOIN kexp_shows s ON s.id = p.show_id
+      WHERE p.artist = ? COLLATE NOCASE AND p.airdate < ? GROUP BY s.hosts`, [name, t.when - 30 * 86400]));
+    t.artist = t.names[0];
+    if (!rows.length) continue;
+    const firstRow = rows.reduce((a, b) => (b.first < a.first ? b : a));
+    const per = new Map();
+    for (const r of rows) for (const n of names(r.hosts)) { const x = per.get(n) || { first: r.first, n: 0 }; per.set(n, x); x.n += r.n; if (r.first < x.first) x.first = r.first; }
+    const firsts = new Set(names(firstRow.hosts));
+    for (const [n, x] of per) {
+      const e = djs.get(n) || { dj: n, artists: 0, first: 0, plays: 0, leads: [], examples: [] }; djs.set(n, e);
+      e.artists++; e.plays += x.n; if (firsts.has(n)) e.first++;
+      const lead = Math.round((t.when - x.first) / 86400); e.leads.push(lead);
+      e.examples.push({ artist: t.artist, firstPlay: day(x.first), charted: t.fw, peak: t.peak, lead, first: firsts.has(n) });
+    }
+    if (++i % 200 === 0) await tick();
+  }
+  const med = l => { const s = l.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  return [...djs.values()].filter(e => e.artists >= 2).sort((a, b) => b.artists - a.artists || b.first - a.first).slice(0, 40)
+    .map(e => ({ dj: e.dj, artists: e.artists, first: e.first, plays: e.plays, medianLead: med(e.leads),
+      examples: e.examples.sort((a, b) => (b.first - a.first) || (a.peak - b.peak) || (b.lead - a.lead)).slice(0, 12) }));
+}
 async function lists() {
   const F = CH().FILE, q = (sql, p) => readOnce(F, sql, p);
   const sleepers = await q(`SELECT t.artist, t.song, t.plays, t.first, t.last, t.recent FROM tr_kexp t

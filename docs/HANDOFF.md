@@ -427,3 +427,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   overrides), off by default now that Stereo runs on the box: quiet jobs and KEXP's backfill keep going while you
   browse. Background work → "Pause the quieter jobs while I'm using Stereo" turns the old waiting back on.
   POST /api/radar/jobs/__all {action:'resume'} resumes every paused job in both processes.
+- 17, 18 (2026-12-05, user: "do it" to 5 and 6 of the next list): Time machine (plugins/timemachine.js,
+  #view-timemachine): a day → that week's Hot 100 (top 20, play all), RPM, Billboard 200 top 10, and KEXP's playlist
+  for three hours from any hour, Seattle time (kexp-log.js between(): the day and hour turned into Pacific time with
+  daylight time right); a year earlier/later, Surprise me. Early ears (trends.js earlyEars(), in the weekly Trends
+  build): for each artist on the Hot 100 or RPM, the KEXP DJs who played them at least a month before they first
+  charted, and who was first; a leaderboard of the top 40 DJs (two or more artists) with examples, on Trends → Early ears.
+  Artists are joined by artistKey, so two KEXP spellings count once.

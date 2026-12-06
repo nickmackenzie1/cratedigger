@@ -29,7 +29,8 @@ test.beforeAll(async () => {
   for (let y = 2003; y <= 2024; y++) ins.run(T(y + '-03-01'), 'Built to Spill', 'Carry the Zero');            // a sleeper: 22 plays, 21 years, never charted
   for (let i = 0; i < 3; i++) ins.run(now - (i + 1) * 30 * 86400, 'Nirvana', 'Smells Like Teen Spirit');       // a hit KEXP still plays
   ins.run(T('2009-01-10'), 'Florence and the Machine', 'Dog Days Are Over'); ins.run(T('2009-02-10'), 'Florence + the Machine', 'Dog Days Are Over (Radio Edit)');   // KEXP first
-  ins.run(T('2005-01-01'), 'Madonna', 'Like a Virgin');                                                     // played once long ago
+  ins.run(T('2005-01-01'), 'Madonna', 'Like a Virgin');
+  ins.run(T('1981-05-01'), 'The Police', 'Roxanne');                                                        // years before they first charted (for Early ears)                                                     // played once long ago
   k.close();
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, CHARTS_BASE: `http://127.0.0.1:${fake.address().port}`, CHARTS: '0', TRENDS: '0', KEXP_LOG: '1', KEXP_API: `http://127.0.0.1:${fake.address().port}`, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
@@ -46,11 +47,15 @@ test('the lists', async () => {
   // a station history with The Police lately (written straight into stations.db, like the collectors do)
   const st = new DatabaseSync(join(dir, 'stations.db')); st.prepare('INSERT INTO st_plays (station, at, artist, song) VALUES (?, ?, ?, ?)').run('abc:doublej', now - 86400, 'The Police', 'Every Breath You Take'); st.close();
   expect((await J('/trends/build', true)).note).toMatch(/^Trends: 4 KEXP songs, 1 from your stations/);
+
   const t = await J('/trends');
   expect(t.sleepers.map(r => r.song)).toEqual(['Carry the Zero']);
   expect(t.afterlife.map(r => r.title).sort()).toEqual(['Every Breath You Take', 'Smells Like Teen Spirit']);
   expect(t.forgotten.map(r => r.title)).toEqual(['Like A Virgin']); expect(t.forgotten[0].kexpEver).toBe(1);
   expect(t.early).toEqual([expect.objectContaining({ title: 'Dog Days Are Over', kexpFirst: '2009-01-10', first_week: '2010-05-01', plays: 2 })]);
+  // Early ears: John Richards played both Florence (one artist, two spellings) and The Police before they charted, and first
+  expect(t.ears).toEqual([expect.objectContaining({ dj: 'John Richards', artists: 2, first: 2 })]);
+  expect(t.ears[0].examples.map(x => x.charted).sort()).toEqual(['1983-06-18', '2010-05-01']);
   expect(t.lifespans.map(r => r.decade)).toEqual(['1980s', '1990s', '2010s']);
   expect(t.lifespans[0]).toMatchObject({ songs: 2, numberOnes: 2 });
   expect(await J('/trends/first?artist=Florence%20and%20the%20Machine&song=Dog%20Days%20Are%20Over')).toMatchObject({ hosts: 'John Richards' });
@@ -62,9 +67,30 @@ test('the page', async ({ page }) => {
   await page.locator('.kx-chip[data-v=sleepers]').click();
   await expect(page.locator('.tr-l li').first()).toContainText('Carry the Zero');
   await page.locator('.kx-chip[data-v=early]').click();
+  await expect(page.locator('.tr-ears')).toContainText('John Richards');
+  await expect(page.locator('.tr-ears tbody tr').first()).toContainText('2 artists');
   await page.getByRole('button', { name: 'Who' }).click();
   await expect(page.locator('.tr-l li').first()).toContainText('John Richards');
   await page.locator('.kx-chip[data-v=lifespans]').click();
   await expect(page.locator('.tr-t tbody tr')).toHaveCount(3);
+  expect(errs).toEqual([]);
+});
+
+test('time machine: that week\'s charts and what KEXP played those hours, Seattle time', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const k = await J('/kexp?view=between&day=1981-04-30&hour=15&hours=3');
+  expect(k.from).toBe('1981-04-30T22:00:00.000Z');                  // 3 pm in Seattle (daylight time)
+  expect(k.plays.map(p => p.song)).toEqual(['Roxanne']);
+  await page.addInitScript(() => { localStorage.setItem('cadence.p.timemachine.tmDay', '"1983-06-20"'); });
+  await page.goto(B + '/#view-timemachine'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.getByLabel('Day').fill('1983-06-20'); await page.getByLabel('Day').dispatchEvent('change');
+  await expect(page.locator('.tm-c', { hasText: 'Billboard Hot 100' })).toContainText('Every Breath You Take');
+  await expect(page.locator('.tm-day')).toHaveText('Monday, June 20, 1983');
+  await page.getByLabel('Day').fill('1981-04-30'); await page.getByLabel('Day').dispatchEvent('change');
+  await page.getByLabel('KEXP from').selectOption('15');
+  await expect(page.locator('.tm-kx')).toContainText('Roxanne');
+  await expect(page.locator('.tm-kx')).toContainText('John Richards');
+  await page.getByRole('button', { name: 'A year later' }).click();
+  await expect(page.locator('.tm-day')).toContainText('1982');
   expect(errs).toEqual([]);
 });

@@ -115,6 +115,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (v === 'artist') return K.artist(q.artist);
       if (v === 'song') return K.song(q.artist, q.song);
       if (v === 'said') return K.said(q.artist, q.song);
+      if (v === 'between') return K.between({ day: q.day, hour: q.hour, hours: q.hours });
       if (v === 'said-search') return K.searchSaid(q.q, { limit: q.limit, before: q.before });
       if (v === 'around') return K.around(q.id, q.n);
       if (v === 'recent') return K.recent({ limit: q.limit, comments: q.comments === '1' });

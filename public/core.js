@@ -1314,6 +1314,7 @@
     '📻': 'radio',
     '🎼': 'list-music',
     '🛤': 'route',
+    '⏱': 'clock',
     '🎵': 'music',
     '👤': 'user',
     '🗓': 'calendar-days',

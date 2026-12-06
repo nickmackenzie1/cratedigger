@@ -6,7 +6,7 @@
   const yr = d => (d ? String(d).slice(0, 4) : '');
   const day = d => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
   const pl = (n, w) => `${(+n || 0).toLocaleString()} ${w}${+n === 1 ? '' : 's'}`;
-  const TABS = [['sleepers', 'Sleepers'], ['afterlife', 'Afterlife'], ['forgotten', 'Forgotten number ones'], ['early', 'KEXP heard it first'], ['lifespans', 'Chart lifespans'], ['shelf', 'Your shelf'], ['canada', 'Canada vs US']];
+  const TABS = [['sleepers', 'Sleepers'], ['afterlife', 'Afterlife'], ['forgotten', 'Forgotten number ones'], ['early', 'Early ears'], ['lifespans', 'Chart lifespans'], ['shelf', 'Your shelf'], ['canada', 'Canada vs US']];
   Cadence.registerPlugin({
     id: 'trends', name: 'Trends', version: '1.0.0', category: 'Media', color: '#5a7d5a',
     icon: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
@@ -29,7 +29,11 @@
           <ol class="tr-l">${d.afterlife.map(r => `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">#${r.peak} in ${yr(r.peak_week)} · ${r.kexp ? pl(r.kexp, 'KEXP play') : ''}${r.kexp && r.radio ? ', ' : ''}${r.radio ? `${pl(r.radio, 'play')} on ${pl(r.stations, 'other station')}` : ''} lately ${play(r.artist, r.title)}</div></li>`).join('')}</ol>`;
         else if (S.tab === 'forgotten') inner = `<p class="muted">Billboard number ones that neither KEXP nor any of your other stations played in the last two years.</p>
           <ol class="tr-l">${d.forgotten.map(r => `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">Number one in ${yr(r.peak_week)} · ${r.weeks} weeks on the chart${r.kexpEver ? ` · KEXP played it ${pl(r.kexpEver, 'time')}, longer ago` : ''} ${play(r.artist, r.title)}</div></li>`).join('')}</ol>`;
-        else if (S.tab === 'early') inner = `<p class="muted">Songs KEXP played at least two weeks before they first made the Billboard Hot 100, longest lead first. "Who" looks up the DJ.</p>
+        else if (S.tab === 'early') inner = `${d.ears && d.ears.length ? `<h3>Early ears</h3><p class="muted">KEXP DJs, by how many artists they played at least a month before the artist first made the Hot 100 or Canada's RPM chart. "First" is how many of those they played before anyone else at KEXP.</p>
+          <table class="tr-t tr-ears"><thead><tr><th>DJ</th><th>Early on</th><th>First</th><th>Usually ahead by</th></tr></thead><tbody>${d.ears.map((e, i) => `<tr><td><details${i === 0 ? ' open' : ''}><summary><b>${E(e.dj)}</b></summary>
+            <ul class="tr-ex">${e.examples.map(x => `<li>${a(x.artist)} <span class="muted tr-sm">· first played ${E(day(x.firstPlay))}, charted ${E(day(x.charted))} (peak #${x.peak})${x.first ? ' · first at KEXP' : ''}</span></li>`).join('')}</ul></details></td>
+            <td>${pl(e.artists, 'artist')}</td><td>${e.first}</td><td>${e.medianLead >= 730 ? Math.round(e.medianLead / 365) + ' years' : e.medianLead >= 60 ? Math.round(e.medianLead / 30) + ' months' : pl(e.medianLead, 'day')}</td></tr>`).join('')}</tbody></table>
+          <h3>Songs KEXP heard first</h3>` : ''}<p class="muted">Songs KEXP played at least two weeks before they first made the Billboard Hot 100, longest lead first. "Who" looks up the DJ.</p>
           <ol class="tr-l">${d.early.map((r, i) => { const w = S.who[i]; return `<li><div><b>${E(r.title)}</b> · ${a(r.artist)}</div><div class="muted tr-sm">KEXP first played it ${E(day(r.kexpFirst))}; it first charted ${E(day(r.first_week))} and peaked at #${r.peak}
             <button class="btn sm ghost" data-t="who" data-i="${i}">Who</button>${w === 'busy' ? ' Looking…' : w ? ` ${E(w.hosts || 'A KEXP DJ')}${w.program ? ` (${E(w.program)})` : ''}` : ''}</div></li>`; }).join('')}</ol>`;
         else if (S.tab === 'lifespans') inner = `<p class="muted">How many weeks a Billboard Hot 100 song stayed on the chart, by the decade it first charted.</p>
@@ -62,6 +66,7 @@
   const css = document.createElement('style');
   css.textContent = `.tr{max-width:900px;display:flex;flex-direction:column;gap:10px}.tr-src{font-size:12px;margin:0}
     .tr-l{margin:0;padding-left:1.8em;display:flex;flex-direction:column;gap:8px;font-size:14px}.tr-sm{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .tr-ears td{vertical-align:top}.tr-ears summary{cursor:pointer}.tr-ex{margin:6px 0 4px;padding-left:1.1em;text-align:left;white-space:normal}
     .tr-t{border-collapse:collapse;font-size:13px;width:100%}.tr-t th,.tr-t td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}.tr-t th{font-weight:600;color:var(--muted)}
     .tr-dec{display:flex;flex-wrap:wrap;gap:12px;font-size:13px}`;
   document.head.appendChild(css);
