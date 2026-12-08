@@ -501,3 +501,24 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   colours, tilted cards). Next: the user picks one, then Stereo exports the data and the site is built from it.
   Also from this chat: monetizing ideas (newsletter on the findings, an early-ears tip sheet, Stereo open source,
   station consulting, an open-data dataset).
+- (2026-12-06) KEXP tribute, follow-up. The user found the three designs (A/B/C) a bit generic: same template, three
+  colour schemes, and placeholders make anything look stock. New directions, built out of the data itself:
+  1. **The Wall**: every KEXP play since 2001 as one tile (years across, 24 hours down, ~3M tiles); shows, DJ
+     changes and eras visible from afar; zoom to a single play.
+  2. **What was on**: type any moment (a birthday, a wedding) and get the songs KEXP actually played that hour, as a
+     shareable card. The part most likely to spread.
+  3. **The ripple**: a heard-it-first band starts as one dot on KEXP, then other stations, then the charts, animated
+     over time (needs the other stations' data).
+  4. **The booth notes**: the site is the DJs' typed comments, 25 years of them, searchable, names and dates.
+  Suggested: 1 with 2 built in (the Wall as the front page, typing a date zooms to that moment). Build it from the
+  real data, not another mock-up.
+- (2026-12-06) The user wants Claude to dig through the real data and find things too. The data folder is gigabytes
+  (mostly indexes, caches and other stations). Two ways in:
+  - **Link a computer** (user's choice): Claude Desktop for Linux is beta, Ubuntu/Debian only, so on Bazzite try it
+    in Distrobox (`distrobox create -i ubuntu:24.04`, apt install inside); otherwise copy the `.db` files (with their
+    -wal/-shm, or stop the container while copying) to the Windows PC and link that folder. Leave out `.env`, `certs/`.
+  - **Export for analysis** (Job log page, not built yet): part 1 KEXP (plays with DJs/shows/times, DJ comments,
+    segues, charts incl. RPM, song credits), names stored once and plays as numbers, zipped, about 50-150 MB
+    estimated; part 2 the other stations' plays, separately. Never keys, tokens or the user's own listening.
+    Show the size before download; split into parts if large.
+  The other stations make "heard it first" stronger: "KEXP played it N months before any other station we track".
