@@ -8,3 +8,7 @@ playwright-report/
 music/
 slskd-downloads/
 usenet-complete/
+
+# KEXP findings: copies of the databases and outputs stay local
+scripts/kexp-findings/db/
+scripts/kexp-findings/out/

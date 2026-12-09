@@ -572,3 +572,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   own adds and take-backs stay), from the newest weekly backup if ABC Country was already deleted. Still flagged by
   name: David Holmes (KEXP's is the Belfast DJ, ABC Country's is someone else) and J.J. Cale, The Holmes Brothers:
   take them back on the Left out page if you want them.
+- (2026-12-09) KEXP findings for "Heard It First": scripts in scripts/kexp-findings (README there), run on copies.
+  Data notes found along the way: 1950-01-01 is a placeholder release date in KEXP's log (55,423 plays); the "Library"
+  rotation label mostly stopped being logged in 2020; "(Various Artists)" and "KEXP - Events Calendar" appear as
+  artists/songs; "Test Program" as a show. The no-country rule misses artists played everywhere (Johnny Cash, John
+  Prine): add them on the Left out page; Pitchfork's genre can't be used for it (one "Folk/Country" genre for both).
+  KEXP's own country show, Swingin' Doors, is left out of the findings.
