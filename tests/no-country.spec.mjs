@@ -37,6 +37,18 @@ test('the country artists found, then ABC Country deleted', async () => {
     // what a page is sent
     expect(NC.scrub({ list: [{ artist: 'Zach Top', title: 'x' }, { artist: 'Wet Leg', title: 'y' }, { name: 'ABC Country' }, { name: 'Black Country, New Road' }, { artist: 'A', genres: ['country', 'pop'] }, { artist: 'B', genres: ['indie', 'country'] }], genres: ['folk', 'alt-country'] }))
       .toEqual({ list: [{ artist: 'Wet Leg', title: 'y' }, { name: 'Black Country, New Road' }, { artist: 'B', genres: ['indie'] }], genres: ['folk'] });   // the word itself goes from a mostly-other list
+    // Dolly Parton is fine whatever the data says (user, 2026-12-08), unless added on the Left out page
+    NC.saveArtists(['Dolly Parton'], 't'); await new Promise(r => setTimeout(r, 20));
+    expect(NC.isCountryArtist('Dolly Parton')).toBe(false);
+    expect(NC.leftOut().fine).toEqual(['Dolly Parton']);
+    // events that aren't music (Kingston Live, 2026-12-09)
+    expect(NC.notMusic('Jeremy Green', 'Karaoke')).toBe(true);
+    expect(NC.notMusic('Cinderella', null, 'A musical extravaganza in the British tradition of holiday pantomime.')).toBe(true);
+    expect(NC.notMusic('Kara Aldrich', 'Trivia Night')).toBe(true);
+    expect(NC.notMusic('Ennis Sisters', 'Christmas', 'Breathes new life into holiday classics.')).toBe(false);
+    expect(NC.notMusic('Shawn McCullough', 'Wings n Tunes', 'Open mic with a master guitar player')).toBe(false);
+    NC.change({ action: 'add-show-word', word: 'open mic' }); await new Promise(r => setTimeout(r, 20));
+    expect(NC.notMusic('Shawn McCullough', 'Wings n Tunes', 'Open mic with a master guitar player')).toBe(true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -81,7 +93,7 @@ test.describe('the Left out page', () => {
     await expect(page.locator('.lo-l li', { hasText: 'Riley Green' })).toBeVisible();
     await page.locator('.lo-l li', { hasText: 'Zach Top' }).getByRole('button', { name: 'Take back' }).click();
     await expect(page.locator('.lo-l li', { hasText: 'Zach Top' }).getByRole('button', { name: 'Leave out again' })).toBeVisible();
-    await page.getByLabel('Word to leave out').fill('Americana'); await page.getByRole('button', { name: 'Leave out', exact: true }).nth(1).click();
+    await page.getByLabel('Word to leave out', { exact: true }).fill('Americana'); await page.getByRole('button', { name: 'Leave out', exact: true }).nth(1).click();
     await expect(page.locator('.lo-l li', { hasText: 'americana' })).toBeVisible();
     const v = await (await fetch(B + '/api/radio/left-out')).json();
     expect(v.added.map(x => x.who)).toEqual(['Riley Green']); expect(v.removed.map(x => x.who)).toEqual(['Zach Top']); expect(v.words).toEqual(['americana']);

@@ -122,6 +122,7 @@ export function kingstonLive(xml) {
 // only when the page changes (or after a week). Only what's on the page is kept: an act whose name isn't in the text is
 // dropped, and so is a date whose month and day aren't written there. Shown as the venue's listing, linked to its page.
 const require_ = createRequire(import.meta.url);
+const NC = require_("../../../lib/no-country.js");
 const MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const squash = (x) => String(x || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 export function pageText(html) {
@@ -206,7 +207,8 @@ async function bandsintown(name, cfg) {
 
 let cache = null, running = null;
 // the last list fetched (followed-artist notes look here without fetching again)
-export const cachedShows = () => (cache ? cache.list : []);
+const isMusic = (e) => !NC.notMusic((e.artists || []).join(" "), e.title, e.note, e.genre);
+export const cachedShows = () => (cache ? cache.list.filter(isMusic) : []);   // Radar's Close to home: music only, like Shows
 // interest: [{ name, why }] (strongest reason first; the page adds the artists you opened lately)
 export async function shows(interest = [], { force = false } = {}) {
   const cfg = showsCfg(), k = keys();
@@ -236,6 +238,8 @@ export async function shows(interest = [], { force = false } = {}) {
     }
   }
   list = tidyVenues(list);   // one name per venue (lib/venues.mjs)
+  // events that aren't music (trivia, karaoke, pantomimes, school musicals; lib/no-country.js, the Left out page)
+  list = list.filter(isMusic);
   const today = new Date().toISOString().slice(0, 10), seen = new Set(), all = [];
   for (const e of list.sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
     if (e.date && e.date < today) continue;

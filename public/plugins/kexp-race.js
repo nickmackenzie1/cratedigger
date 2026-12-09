@@ -124,7 +124,7 @@
           <div class="kr-scrub"><span class="muted">${E(label(S.d.months[0]))}</span><input type="range" id="kr-pos" min="0" max="${end}" step="0.01" value="${S.pos}" aria-label="Month"><span class="muted">${E(label(S.d.months[end]))}</span></div>
           <h3 class="kr-h" id="kr-month">${E(label(S.d.months[Math.round(S.pos)]))}</h3>
           <ol class="kr-list" id="kr-list"></ol>
-          <p class="muted kr-note">From ${S.d.months.length} months of KEXP's playlist kept on your NAS. Months before your history starts aren't shown.</p>
+          <p class="muted kr-note">From ${S.d.months.length} months of KEXP's playlist kept by Stereo. Months before your history starts aren't shown.</p>
         </div>`;
         el.querySelectorAll('[data-kr-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.krMode; api.storage.set('mode', S.mode); api.ui.refresh(); });
         el.querySelector('#kr-play').onclick = () => (S.playing ? stop() : play());

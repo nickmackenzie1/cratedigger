@@ -98,7 +98,12 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
         const b = await readJson(req);
         return send(res, 200, b.action === 'add' ? YL.addSite(b.url, b.name) : b.action === 'remove' ? YL.removeSite(b.id) : b.action === 'off' ? YL.setSite(b.id, { off: true }) : b.action === 'on' ? YL.setSite(b.id, { off: false }) : b.action === 'look' ? YL.lookAgain() : b.action === 'again' ? YL.readAgain(b.url) : (() => { const e = new Error('unknown action'); e.code = 400; throw e; })());
       }
-      if (p === '/api/radio/year-lists/step' && req.method === 'POST') return send(res, 200, await YL.step({ year }));
+      // "Read a few lists now": the background job, started now (reading pages can take a while; the page shouldn't wait)
+      if (p === '/api/radio/year-lists/step' && req.method === 'POST') {
+        if (process.env.YL_STEP_HERE === '1') return send(res, 200, await YL.step({ year }));
+        const r = await require('../lib/jobs-link').control('year-lists', { action: 'run' });
+        return send(res, 200, { note: r.status === 200 ? 'Reading in the background; the lists fill in over the next few minutes.' : "Couldn't start it just now." });
+      }
     } catch (e) { return send(res, e.code === 400 ? 400 : 502, { error: e.message }); }
     return send(res, 404, { error: 'Not found' });
   }

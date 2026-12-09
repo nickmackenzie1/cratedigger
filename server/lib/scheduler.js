@@ -104,14 +104,17 @@ function run(j) {
   const t0 = Date.now(); j.runAt = t0;
   let p; try { p = Promise.resolve(j.fn()); } catch (e) { p = Promise.reject(e); }
   p.then(r => {
-    j.runs++; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
+    j.runs++; j.streak = 0; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
     if (r && r.done) { j.stopped = true; j.finished = Date.now(); }
     j.next = Date.now() + (r && r.again != null ? ms(r.again, 0) : ms(j.every, 3600e3));
   }, e => {
     j.runs++; j.fails++; j.last = { at: t0, ms: Date.now() - t0, ok: false, error: String(e && e.message || e).slice(0, 300) }; keep(j); logRun(j);
     j.next = Date.now() + ms(j.retry ?? j.every, 60e3);
     console.error(`job ${j.label}: ${j.last.error}`);
-    if (j.fails % 5 === 1) try { require('./problems').record('error', `Background job "${j.label}" failed: ${j.last.error}`, { stack: e && e.stack }); } catch {}
+    // a network blip or a slow AI (fetch failed, a timeout, a reset connection) only counts as a problem when it keeps happening
+    j.streak = (j.streak || 0) + 1;
+    const blip = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|UND_ERR|timed? ?out|aborted/i.test(j.last.error);
+    if (blip ? j.streak === 3 : j.fails % 5 === 1) try { require('./problems').record('error', `Background job "${j.label}" failed${blip ? ' three times in a row' : ''}: ${j.last.error}`, { stack: e && e.stack }); } catch {}
   }).finally(() => {
     j.running = false; if (heavyNow === j) heavyNow = null;
     // something asked to go again sooner than the next tick (or another heavy job was waiting): look now

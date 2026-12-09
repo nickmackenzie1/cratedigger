@@ -37,12 +37,16 @@ function state() {
     if (m !== cache.mtime) {
       const st = read(), off = new Set(st.removed || []);
       cache.st = st; cache.mtime = m;
-      cache.set = new Set([...(st.artists || []), ...(st.added || []).map(a => a.k)].filter(k => !off.has(k)));
+      const fine = new Set(ALWAYS_FINE.map(n => SK.artistKey(n)).filter(k => !(st.added || []).some(a => a.k === k)));
+      cache.set = new Set([...(st.artists || []).filter(k => !fine.has(k)), ...(st.added || []).map(a => a.k)].filter(k => !off.has(k)));
     }
   } catch { cache.st = {}; cache.set = new Set(); cache.mtime = 0; }
   return cache.st;
 }
 const artists = () => { state(); return cache.set; };
+// fine whatever the data says (user, 2026-12-08: "DOLLY IS FINE"); the Left out page can still leave one out
+const ALWAYS_FINE = ['Dolly Parton'];
+// the whole credit only: a guest spot doesn't leave a band out (783afb0)
 const isCountryArtist = name => { if (!name) return false; const s = artists(); if (!s.size) return false; const k = SK.artistKey(String(name)); return !!k && s.has(k); };
 function write(st) { fs.mkdirSync(path.dirname(FILE()), { recursive: true }); fs.writeFileSync(FILE(), JSON.stringify(st)); cache.at = 0; cache.mtime = -1; }
 // found by the 'no-country' job; replace: true starts the found list again (a new version of the rule), v = that version
@@ -58,10 +62,11 @@ function leftOut() {
   const st = read(), off = new Set(st.removed || []), names = st.names || {};
   return {
     builtIn: 'country, alt-country, bluegrass, honky tonk, Nashville sound, red dirt, western swing, outlaw country',
-    found: (st.artists || []).filter(k => !off.has(k)).map(k => ({ k, who: names[k] || k })).sort((a, b) => a.who.localeCompare(b.who)),
+    found: (st.artists || []).filter(k => !off.has(k) && !ALWAYS_FINE.some(n => SK.artistKey(n) === k)).map(k => ({ k, who: names[k] || k })).sort((a, b) => a.who.localeCompare(b.who)),
+    fine: ALWAYS_FINE.filter(n => !(st.added || []).some(a => a.k === SK.artistKey(n))),
     added: (st.added || []).filter(a => !off.has(a.k)).map(a => ({ k: a.k, who: a.name })),
     removed: [...off].map(k => ({ k, who: names[k] || ((st.added || []).find(a => a.k === k) || {}).name || k })),
-    words: st.words || [], at: st.at || null,
+    words: st.words || [], notShows: st.notShows || [], notShowsBuiltIn: 'trivia, karaoke, bingo, pantomime, comedy, stand-up, improv, musical theatre, quizzes, workshops, markets, screenings, school programs', at: st.at || null,
   };
 }
 function change({ action, name, k, word } = {}) {
@@ -72,10 +77,17 @@ function change({ action, name, k, word } = {}) {
   else if (action === 'restore') st.removed = st.removed.filter(x => x !== k);
   else if (action === 'add-word') { const w = String(word || '').trim().toLowerCase().slice(0, 40); if (w.length < 3) bad('Type a word or genre (3 letters or more)'); if (!st.words.includes(w)) st.words.push(w); }
   else if (action === 'remove-word') st.words = st.words.filter(x => x !== String(word || '').toLowerCase());
+  else if (action === 'add-show-word') { st.notShows = st.notShows || []; const w = String(word || '').trim().toLowerCase().slice(0, 40); if (w.length < 3) bad('Type a word (3 letters or more)'); if (!st.notShows.includes(w)) st.notShows.push(w); }
+  else if (action === 'remove-show-word') st.notShows = (st.notShows || []).filter(x => x !== String(word || '').toLowerCase());
   else bad('unknown action');
   write(st);
   return leftOut();
 }
+
+// Shows that aren't music (user, 2026-12-09, Kingston Live's trivia nights, karaoke, pantomimes and school musicals):
+// the built-in words, plus your own from the Left out page
+const NOT_MUSIC = /\b(trivia|karaoke|bingo|pantomime|panto|comedy|comedian|stand[\s-]?up|improv|musical theatre|musical comedy|the musical|a musical|quiz|paint night|craft (fair|night|market)|workshop|market|story ?time|book launch|film screening|movie night|screening|yoga|dance class|wine tasting|auction|student[\s-]led|high school|arts program|play reading)\b/i;
+const notMusic = (...texts) => { const s = texts.filter(Boolean).join(' '); if (!s) return false; if (NOT_MUSIC.test(s)) return true; const w = state().notShows || []; return w.some(x => new RegExp('\\b' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(s)); };
 
 // an item a page would show: a song, record, artist, station, list or genre
 function isCountryItem(x) {
@@ -103,4 +115,4 @@ function scrub(v, d = 0) {
   // a map of genre → weight or count (Radar's taste): the country ones go
   const o = {}; for (const [k, x] of Object.entries(v)) { if (typeof x === 'number' && k.length < 60 && isCountryGenre(k)) continue; o[k] = scrub(x, d + 1); } return o;
 }
-module.exports = { isCountryShow, isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, listVersion, leftOut, change, FILE };
+module.exports = { notMusic, isCountryShow, isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, listVersion, leftOut, change, FILE };

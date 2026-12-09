@@ -140,7 +140,7 @@
         const log = api.cached('api/problems', v => { PR.d = v; });   // hands over the saved copy before anything waits
         const [j1, j2] = await Promise.all([jobs('api/jobs'), jobs('api/radar/jobs')]); PR.jobs = [...j1, ...j2];
         try { await log; } catch (e) { PR.d = PR.d && !PR.d.error ? PR.d : { error: e.message }; } PR.at = Date.now(); if (api.ui.currentRoute() === 'view-problems') api.ui.refresh(); };
-      api.views.add({ id: 'problems', title: 'Problems', icon: '🩺', subtitle: 'Errors, freezes and slow spots on the NAS and in this browser', render: el => {
+      api.views.add({ id: 'problems', title: 'Problems', icon: '🩺', subtitle: 'Errors, freezes and slow spots on the server and in this browser', render: el => {
         if (api.system().mode !== 'nas') { el.innerHTML = '<p class="muted">The Problems log lives on the NAS.</p>'; return; }
         if (!PR.d || Date.now() - PR.at > 15e3) { prLoad(); if (!PR.d) { el.innerHTML = api.ui.skeleton(5, 'Loading the log'); return; } }
         if (PR.d.error) { el.innerHTML = `<p class="muted">Couldn't read the log: ${api.ui.esc(PR.d.error)}</p>`; return; }

@@ -441,6 +441,19 @@ async function owned(list = []) {
   } catch {}
   return out;
 }
+// which records are in the music folder (Artist/Album folders), for many at once: one pass over what's there
+async function ownedAlbums(list = []) {
+  if (!lib.at || Date.now() - lib.at > 6 * 3600e3) await lib.scan();
+  const folders = new Map();
+  for (const r of new Set(lib.items.values())) { const p = r.split('/'); if (p.length >= 3) { const k = norm(p[0]); if (!folders.has(k)) folders.set(k, new Set()); folders.get(k).add(norm(p[1])); } }
+  const out = {};
+  for (const x of arr(list).slice(0, 1000)) {
+    const have = folders.get(norm(x.artist)); if (!have) continue;
+    const nb = norm(String(x.title || '').replace(/\s*\([^)]*\)\s*$/, '')); if (!nb) continue;
+    for (const f of have) if (f.includes(nb)) { out[key(x.artist, x.title)] = { album: true }; break; }
+  }
+  return out;
+}
 // a record's songs in the music folder (Your records → Pull a record): its tracks by name, else any file in a folder
 // named like the record under the artist's folder; in track order where the tracklist knows it
 async function filesFor(artist, album, tracks = []) {
@@ -494,4 +507,4 @@ async function updateYtdlp() { if (env('GET_YTDLP') === '0' || env('GET_YTDLP_BI
 // a restart in the middle: whatever was being looked for starts again
 function resume() { setTimeout(() => lib.scan().catch(() => {}), 5000).unref(); for (const j of st().jobs) if (j.status === 'looking' || j.status === 'getting') set(j, { status: 'waiting' }); if (st().jobs.some(j => j.status === 'waiting')) setTimeout(() => pump().catch(() => {}), 3000).unref(); }
 
-module.exports = { filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk } };
+module.exports = { ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk } };

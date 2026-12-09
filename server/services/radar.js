@@ -306,7 +306,10 @@ async function discogsIndex() { await load(); const D = await discogsLib(); cons
 async function discogsSync() { await load(); const D = await discogsLib(); const r = await D.discogsSync(); bust(); return r; }
 async function discogsWant(b = {}) { await load(); const D = await discogsLib(); const r = await D.discogsWant(b); bust(); return r; }
 if (!process.env.CI) {   // the token can arrive later (Settings → Connections): until then the job does nothing
-  sched.add('discogs', async () => { if (!process.env.DISCOGS_TOKEN) return undefined; const r = await discogsSync(); return r && r.records != null ? { note: `Discogs: ${r.records} records, ${r.wants} wanted` } : undefined; },
+  sched.add('discogs', async () => {
+    if (!process.env.DISCOGS_TOKEN) return undefined;
+    let r; try { r = await discogsSync(); } catch (e) { if (/\b401\b/.test(e.message)) return { again: 24 * 3600e3, note: "Discogs didn't accept the token (DISCOGS_TOKEN in Connections); a new one from discogs.com/settings/developers fixes it. Trying again tomorrow." }; throw e; }
+    return r && r.records != null ? { note: `Discogs: ${r.records} records, ${r.wants} wanted` } : undefined; },
     { label: 'Discogs: your collection and wantlist', quiet: true, every: 6 * 3600e3, first: 2 * 60e3, retry: 3600e3 });
 }
 async function sound(b = {}) {

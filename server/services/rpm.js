@@ -158,7 +158,8 @@ async function step() {
     sched.progress('rpm', { done: total - left + i, total, unit: 'pages', what: `${p.chart}, ${p.week}` });
     let t;
     try { t = await textOf(await member(p)); } catch (e) { set.run('failed', null, 0, 0, e.message.slice(0, 200), null, Date.now(), p.name); notes.push(`${p.week}: couldn't read (${e.message})`); continue; }
-    const r = await parse(t.text);        // an AI that stops answering throws, and the page waits for next time
+    let r;                                // an AI that stops answering or is too slow: the page waits for next time
+    try { r = await parse(t.text); } catch (e) { if (/Ollama|fetch|time|ECONN|UND_ERR/i.test(e.message)) return { again: 30 * 60e3, note: `RPM: Ollama was busy or too slow (${e.message.slice(0, 80)}); trying again in half an hour` }; throw e; }
     if (!r) return { done: true, note: 'RPM: waits for Ollama or Claude to read the pages' };
     const miss = gaps(r.list), check = r.list.length < 10 || miss > Math.max(3, r.list.length * 0.1);
     set.run(check ? 'check' : 'read', t.how, r.list.length, miss, r.dropped ? `${r.dropped} rows dropped (not on the page)` : null, t.text.slice(0, 60000), Date.now(), p.name);

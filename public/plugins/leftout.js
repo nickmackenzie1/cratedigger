@@ -22,6 +22,7 @@
           <p class="muted">Kept off the charts, KEXP, the stations, Radar, the year-end lists and Trends. Genres always left out: ${E(d.builtIn)}.</p>
           ${S.msg ? `<p class="muted">${E(S.msg)}</p>` : ''}
           <h3>Artists</h3>
+          ${(d.fine || []).length ? `<p class="muted">Always fine: ${d.fine.map(E).join(', ')}. Add one below to leave them out after all.</p>` : ''}
           <form class="lo-f" id="lo-a"><input class="inp" name="name" placeholder="An artist to leave out" aria-label="Artist to leave out" required><button class="btn">Leave out</button></form>
           ${d.found.length + d.added.length > 12 ? `<input class="inp lo-q" id="lo-q" placeholder="Find one" aria-label="Find an artist" value="${E(S.q)}">` : ''}
           ${all.length ? `<ul class="lo-l">${all.slice(0, 400).map(x => li(x, 'remove', 'Take back')).join('')}</ul>${all.length > 400 ? `<p class="muted">And ${all.length - 400} more; type to find one.</p>` : ''}` : '<p class="muted">None yet. They\'re worked out in the background from the stations and Radar.</p>'}
@@ -29,7 +30,12 @@
           <h3>Words and genres of your own</h3>
           <form class="lo-f" id="lo-w"><input class="inp" name="word" placeholder="A genre or word, e.g. americana" aria-label="Word to leave out" required><button class="btn">Leave out</button></form>
           ${d.words.length ? `<ul class="lo-l">${d.words.map(w => `<li><span>${E(w)}</span><button class="btn sm ghost" data-lo="remove-word" data-w="${E(w)}">Take back</button></li>`).join('')}</ul>` : ''}
+          <h3>Events that aren't music</h3>
+          <p class="muted">Left out of Shows and Radar's Close to home: ${E(d.notShowsBuiltIn || '')}, and your own words below.</p>
+          <form class="lo-f" id="lo-s"><input class="inp" name="word" placeholder="A word, e.g. open mic" aria-label="Event word to leave out" required><button class="btn">Leave out</button></form>
+          ${(d.notShows || []).length ? `<ul class="lo-l">${d.notShows.map(w => `<li><span>${E(w)}</span><button class="btn sm ghost" data-lo="remove-show-word" data-w="${E(w)}">Take back</button></li>`).join('')}</ul>` : ''}
         </div>`;
+        el.querySelector('#lo-s').onsubmit = e => { e.preventDefault(); post({ action: 'add-show-word', word: e.target.word.value }); };
         el.querySelector('#lo-a').onsubmit = e => { e.preventDefault(); post({ action: 'add', name: e.target.name.value }); };
         el.querySelector('#lo-w').onsubmit = e => { e.preventDefault(); post({ action: 'add-word', word: e.target.word.value }); };
         const qq = el.querySelector('#lo-q'); if (qq) qq.oninput = () => { S.q = qq.value; const p = qq.selectionStart; api.ui.refresh(); const n = document.getElementById('lo-q'); if (n) { n.focus(); n.setSelectionRange(p, p); } };

@@ -16,6 +16,8 @@ const SK = require('../lib/songkey');
 const sched = require('../lib/scheduler');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data');
 const FILE = path.join(DATA_DIR, 'yearlists.db');
+// a season or a month ("The Best Albums of Spring 2026"): not a year-end list
+const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december|winter|spring|summer)\b/i;
 const UA = 'Stereo/1 (self-hosted music app; https://github.com/nickmackenzie1/cratedigger)';
 
 // the year being gathered: this year from June on, last year before that (January still has last year's lists)
@@ -60,6 +62,11 @@ function open() {
     const upd = db.prepare('UPDATE yl_sites SET start = ? WHERE id = ? AND mine = 0');
     for (const s of BUILT_IN) { add.run(s.id, s.name, JSON.stringify(s.start)); upd.run(JSON.stringify(s.start), s.id); }
   }
+  // lists for a season or a month already read before they were left out (2026-12-09) go too
+  try {
+    const off = db.prepare("UPDATE yl_pages SET status = 'none', note = 'a season or a month, not the year' WHERE url = ?");
+    for (const r of db.prepare("SELECT url, title FROM yl_pages WHERE status = 'read'").all()) if (MONTH.test(String(r.title || '')) && !/\b(of the year|so far)\b/i.test(String(r.title))) off.run(r.url);
+  } catch {}
   return db;
 }
 
@@ -193,7 +200,6 @@ async function readList(url) {
 
 // ---- finding the lists on a site ----
 const NC = require('../lib/no-country');
-const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december|winter|spring|summer)\b/i;
 const LISTY = /\b(year\s?in\s?review|year[\s-]?end|yearinreview\w*|best|top[\s-]?\d+|favou?rites?|greatest|essential|of the year|year[\s-]in[\s-]review|might have missed|picks|great\b.*\balbums?|end[\s-]of[\s-]year)\b/i;
 function links(html, base) {
   const out = [], re = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi; let m;
@@ -210,7 +216,7 @@ function listLinks(html, base, year) {
     if (/\/(tag|author|category|feed|wp-json|comment)s?\//i.test(l.url) && !/year[\s-]in[\s-]review/i.test(l.url)) continue;
     const words = s.replace(/[-_/]/g, ' ');
     if (NC.isCountryName(words)) continue;                                        // no country lists (user, 2026-12-08)
-    if (MONTH.test(words) && !/\b(year|of the year|so far|best of \d{4})\b/i.test(words)) continue;    // "Best metal, October 2026": a month, not the year
+    if (MONTH.test(l.text + ' ' + l.url.split('/').pop().replace(/[-_]/g, ' ')) && !/\b(of the year|so far)\b/i.test(l.text)) continue;    // "Best of Spring 2026", "Best metal, October 2026": a season or month, not the year
     if (s.includes(y) && LISTY.test(words)) lists.push(l.url);
   }
   return { lists, more };
@@ -412,13 +418,13 @@ async function view(year = thisYear(), { limit = 400 } = {}) {
   return v;
 }
 // which picks are in your music folder or Navidrome (asked for by the page, so the view stays quick)
+const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 async function owned(items = []) {
   const GM = require('./getmusic'), out = {};
-  const songs = items.filter(x => x.kind === 'songs'), albums = items.filter(x => x.kind !== 'songs').slice(0, 200);
+  const songs = items.filter(x => x.kind === 'songs'), albums = items.filter(x => x.kind !== 'songs');
   // getmusic keys its answer its own way (norm(artist)|norm(title)); given back keyed with the song key the page uses
-  const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
   try { const got = await GM.owned(songs.map(x => ({ artist: x.artist, title: x.title }))); for (const x of songs) { const v = got[norm(x.artist) + '|' + norm(x.title)]; if (v) out[SK.songKey(x.artist, x.title)] = v; } } catch {}
-  for (const a of albums) { try { const f = await GM.filesFor(a.artist, a.title, []); if (f && f.length) out[SK.songKey(a.artist, a.title)] = { files: f.length }; } catch {} }
+  try { const got = await GM.ownedAlbums(albums.map(a => ({ artist: a.artist, title: a.title }))); for (const a of albums) if (got[norm(a.artist) + '|' + norm(a.title)]) out[SK.songKey(a.artist, a.title)] = { album: true }; } catch {}
   return out;
 }
 

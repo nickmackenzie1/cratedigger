@@ -46,7 +46,7 @@ test.beforeAll(async () => {
   ins.run(T('2025-03-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling'); ins.run(T('2026-02-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling');
   ins.run(T('2026-05-01'), 'Lambchop', 'Punching the Clown', 'Punching the Clown (Deluxe Edition)');
   k.close();
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, YL_TEST_ORIGIN: F, YL_BUILTIN: '0', YL_YEAR: '2026', YL_GAP_MS: '10', OLLAMA_URL: F, ANTHROPIC_API_KEY: '', CHARTS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0', RPM: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, YL_TEST_ORIGIN: F, YL_BUILTIN: '0', YL_YEAR: '2026', YL_GAP_MS: '10', YL_STEP_HERE: '1', OLLAMA_URL: F, ANTHROPIC_API_KEY: '', CHARTS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0', RPM: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
   globalThis.F = F;
 });

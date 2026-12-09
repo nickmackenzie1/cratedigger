@@ -625,3 +625,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   browser, which is getting around the site's protection. Instead Album of the Year's year-end summary page is a
   built-in year-end list, read the ordinary way (its robots.txt allows /list/ pages); if Cloudflare challenges Stereo,
   it stops and the Sites tab says so. Any site behind a bot check gets the same plain note.
+- (2026-12-09) From the user's screenshots: Shows and Radar's Close to home leave out events that aren't music (trivia,
+  karaoke, pantomimes, comedy, school musicals…; lib/no-country.js notMusic, own words on the Left out page). Dolly
+  Parton is always fine (user: "DOLLY IS FINE"). Year-end lists: seasons and months left out (Bandcamp's Spring/Winter
+  lists), "You have it" checks records in one pass (was timing out, 503), "Read a few lists now" starts the background
+  job instead of making the page wait. Background work: a network blip or a slow Ollama is only a Problem when it
+  happens three times in a row; RPM waits half an hour when Ollama is slow; a Discogs token it won't accept (401) is a
+  note in the Job log, tried again daily. Wording: "the server", not "the NAS", on Problems and KEXP through the years.
