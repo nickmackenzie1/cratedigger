@@ -10,6 +10,8 @@ import { spotifyConnected, hasSpotifyApp, playlistUrl } from "./spotify.mjs";
 import { sourcesData } from "./sources-data.mjs";
 import { isArtist, cleanGenre, norm } from "./extract.mjs";
 import { forYou, nfmCfg } from "./foryou.mjs";
+import { createRequire } from "node:module";
+const NC = createRequire(import.meta.url)("../../../lib/no-country.js");
 
 export function dashboardData(state) {
   const t = now();
@@ -20,10 +22,11 @@ export function dashboardData(state) {
   // "Not for me": those artists, and anyone tagged with a genre you said no to, are hidden like mainstream ones
   const nfm = nfmCfg();
   for (const a of nfm.artists) hide.add(norm(a));
-  if (nfm.genres.length) {
-    const no = new Set(nfm.genres.map((g) => g.toLowerCase()));
-    for (const [k, a] of Object.entries(state.artists || {})) if (Object.keys(a.genres || {}).some((g) => no.has(g.toLowerCase()))) hide.add(k);
-    try { for (const r of signals({ since: t - 60 * DAY, limit: 20000 })) if (r.genres && r.genres.split(", ").some((g) => no.has(g.toLowerCase()))) hide.add(r.artist_key || norm(r.artist)); } catch {}
+  // and always country (user, 2026-12-08: "absolutely no country music"; lib/no-country.js)
+  {
+    const no = new Set(nfm.genres.map((g) => g.toLowerCase())), out = (g) => no.has(g.toLowerCase()) || NC.isCountryGenre(g);
+    for (const [k, a] of Object.entries(state.artists || {})) if (Object.keys(a.genres || {}).some(out) || NC.isCountryArtist(a.name || k)) hide.add(k);
+    try { for (const r of signals({ since: t - 60 * DAY, limit: 20000 })) if ((r.genres && r.genres.split(", ").some(out)) || NC.isCountryArtist(r.artist)) hide.add(r.artist_key || norm(r.artist)); } catch {}
   }
   const snaps = readJsonl("snapshots", t - 15 * DAY).filter((s) => isArtist(s.artist) && keep(s.artist));
   const rise = riseData(snaps, t);

@@ -24,6 +24,14 @@ const BUILT_IN = [
   { id: 'stereogum.com', name: 'Stereogum', start: ['https://stereogum.com/category/lists/year-in-review/{year}-in-review'] },
   { id: 'arcticdrones.net', name: 'Arctic Drones', start: ['https://arcticdrones.net/{year}/', 'https://arcticdrones.net/'] },
   { id: 'kcrw.com', name: 'KCRW', start: ['https://www.kcrw.com/pages/music-best-of-{year}'] },
+  // added 2026-12-08 (user: "add those")
+  { id: 'pitchfork.com', name: 'Pitchfork', start: ['https://pitchfork.com/features/lists-and-guides/'] },
+  { id: 'npr.org', name: 'NPR Music', start: ['https://www.npr.org/sections/music/'] },
+  { id: 'thequietus.com', name: 'The Quietus', start: ['https://thequietus.com/columns/tq-charts/albums-of-the-year'] },
+  { id: 'daily.bandcamp.com', name: 'Bandcamp Daily', start: ['https://daily.bandcamp.com/best-of-{year}'] },
+  { id: 'kexp.org', name: 'KEXP', start: ['https://www.kexp.org/read/', 'https://www.kexp.org/countdowns/best-albums-of-{year}/'] },
+  { id: 'exclaim.ca', name: 'Exclaim!', start: ['https://exclaim.ca/music'] },
+  { id: 'cbc.ca', name: 'CBC Music', start: ['https://www.cbc.ca/music'] },
 ];
 
 let db = null;
@@ -73,6 +81,18 @@ function blocks(html) {
   const out = [], re = /<(h[2-5]|li|strong|b|dt)\b[^>]*>([\s\S]*?)<\/\1>/gi; let m;
   const body = noScripts(html);
   while ((m = re.exec(body))) { const t = strip(m[2]); if (t && t.length < 300) out.push(t); }
+  return out;
+}
+// tables (KEXP's lists: rank | artist | album | label), one line per row in the same shape as a heading
+function tableLines(html) {
+  const out = [], re = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi; let m;
+  while ((m = re.exec(noScripts(html)))) {
+    if (/<th\b/i.test(m[1]) && !/<td\b/i.test(m[1])) continue;
+    const cells = [...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => strip(c[1]));
+    if (cells.length < 2 || /^(rank|#|artist)$/i.test(cells[0])) continue;
+    const num = /^\d{1,3}\.?$/.test(cells[0]), [pos, artist, title, extra] = num ? [parseInt(cells[0], 10), cells[1], cells[2], cells[3]] : [null, cells[0], cells[1], cells[2]];
+    if (artist && title) out.push(`${pos != null ? pos + '. ' : ''}${artist} – ${title}${extra ? ` (${extra})` : ''}`);
+  }
   return out;
 }
 // the strings a page built by script carries for itself (JSON-LD, __NEXT_DATA__ and the like)
@@ -142,7 +162,7 @@ async function byAI(text) {
 async function readList(url) {
   const { html } = await get(url);
   const title = titleOf(html), kind = kindOf(title, url);
-  let list = fromLines(blocks(html)), how = 'page', dropped = 0;
+  let list = fromLines([...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
   if (list.length < 5) { const j = fromLines(scriptStrings(html)); if (j.length > list.length) { list = j; how = 'page data'; } }
   if (list.length < 5) {
     const text = [textOf(html), list.length ? '' : scriptStrings(html).join('\n')].join('\n').slice(0, 60000);
@@ -154,6 +174,8 @@ async function readList(url) {
 }
 
 // ---- finding the lists on a site ----
+const NC = require('../lib/no-country');
+const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december|winter|spring|summer)\b/i;
 const LISTY = /\b(best|top[\s-]?\d+|favou?rites?|greatest|essential|of the year|year[\s-]in[\s-]review|might have missed|picks|great\b.*\balbums?|end[\s-]of[\s-]year)\b/i;
 function links(html, base) {
   const out = [], re = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi; let m;
@@ -168,7 +190,10 @@ function listLinks(html, base, year) {
     const s = l.url + ' ' + l.text;
     if (/\/(page\/\d+|\?page=\d+)\/?$/.test(l.url)) { more.push(l.url); continue; }
     if (/\/(tag|author|category|feed|wp-json|comment)s?\//i.test(l.url) && !/year[\s-]in[\s-]review/i.test(l.url)) continue;
-    if (s.includes(y) && LISTY.test(s.replace(/[-_/]/g, ' '))) lists.push(l.url);
+    const words = s.replace(/[-_/]/g, ' ');
+    if (NC.isCountryName(words)) continue;                                        // no country lists (user, 2026-12-08)
+    if (MONTH.test(words) && !/\b(year|of the year|so far|best of \d{4})\b/i.test(words)) continue;    // "Best metal, October 2026": a month, not the year
+    if (s.includes(y) && LISTY.test(words)) lists.push(l.url);
   }
   return { lists, more };
 }
@@ -225,6 +250,7 @@ async function step({ year = thisYear(), per = +process.env.YL_PER_STEP || 3 } =
     sched.progress('year-lists', { done: i, total: left, unit: 'lists', what: p.url });
     let r; try { r = await readList(p.url); } catch (e) { if (/Ollama|ECONNREFUSED.*11434/i.test(e.message)) throw e; fail.run(e.message.slice(0, 200), Date.now(), p.url); notes.push(`couldn't read ${p.url} (${e.message})`); continue; }
     if (r.waiting) return { done: true, note: 'Year-end lists: some pages wait for Ollama or Claude to read them' };
+    if (NC.isCountryName(r.title)) { fail.run('left out (country)', Date.now(), p.url); d.prepare("UPDATE yl_pages SET status = 'none' WHERE url = ?").run(p.url); continue; }
     save(p.url, r); notes.push(`${r.title || p.url}: ${r.list.length} picks`);
   }
   return { again: +process.env.YL_GAP_MS || 5000, note: 'Year-end lists: ' + notes.join('; ') };
@@ -246,6 +272,17 @@ function addSite(url, name) {
   return { ok: true, id };
 }
 function setSite(id, { off } = {}) { open().prepare('UPDATE yl_sites SET off = ? WHERE id = ?').run(off ? 1 : 0, String(id || '')); for (const k of [...meta.keys()]) if (k.startsWith('view')) meta.delete(k); return { ok: true }; }
+// a site you added, gone with the lists read from it (the built-in ones can only be left out)
+function removeSite(id) {
+  const d = open(), s = d.prepare('SELECT * FROM yl_sites WHERE id = ?').get(String(id || ''));
+  if (!s) return { ok: true };
+  if (!s.mine) { const e = new Error('A built-in site can be left out, not removed'); e.code = 400; throw e; }
+  d.exec('BEGIN');
+  try { d.prepare('DELETE FROM yl_entries WHERE url IN (SELECT url FROM yl_pages WHERE site = ?)').run(s.id); d.prepare('DELETE FROM yl_pages WHERE site = ?').run(s.id); d.prepare('DELETE FROM yl_sites WHERE id = ?').run(s.id); d.exec('COMMIT'); }
+  catch (e) { try { d.exec('ROLLBACK'); } catch {} throw e; }
+  for (const k of [...meta.keys()]) if (k.startsWith('view')) meta.delete(k);
+  return { ok: true };
+}
 function lookAgain() { open().prepare('UPDATE yl_sites SET last = NULL').run(); meta.set('force', 1); return { ok: true }; }
 function readAgain(url) { open().prepare("UPDATE yl_pages SET status = 'todo' WHERE url = ?").run(String(url || '')); return { ok: true }; }
 
@@ -353,4 +390,4 @@ async function owned(items = []) {
 if (process.env.YL === '1' || (!process.env.CI && process.env.YL !== '0')) {
   sched.add('year-lists', step, { label: 'Year-end lists: looking for best-of lists on the sites and reading them', quiet: true, every: 6 * 3600e3, first: +process.env.YL_DELAY || 15 * 60e3, retry: 3600e3 });
 }
-module.exports = { step, sites, addSite, setSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+module.exports = { step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

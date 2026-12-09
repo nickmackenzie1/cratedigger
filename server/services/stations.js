@@ -5,7 +5,7 @@
    in time, a backfill that walks backwards a day at a time in quiet moments and keeps its place.
    Sources:
      ABC Australia   music.abcradio.net.au plays/search.json: Double J, triple j (back to about May 2014), Unearthed,
-                     Jazz, Country, Classic. Backfill: yes.
+                     Jazz, Classic (ABC Country no longer: no country music). Backfill: yes.
      SomaFM          api.somafm.com/songs/<channel>.json: each channel's last ~20 songs, indie and rock channels only. From now on.
      Radio Paradise  api.radioparadise.com now_playing (album and year). From now on.
      BBC 6 Music     rms.api.bbc.co.uk segments/latest. From now on.
@@ -40,7 +40,6 @@ const ABC_STATIONS = [
   { id: 'abc:triplej', name: 'triple j', place: 'Australia', since: '2014-05-01' },
   { id: 'abc:unearthed', name: 'triple j Unearthed', place: 'Australia', since: '2014-05-01' },
   { id: 'abc:jazz', name: 'ABC Jazz', place: 'Australia', since: '2014-05-01' },
-  { id: 'abc:country', name: 'ABC Country', place: 'Australia', since: '2014-05-01' },
   { id: 'abc:classic', name: 'ABC Classic', place: 'Australia', since: '2014-05-01' },
 ];
 const OTHER = [

@@ -27,6 +27,11 @@ lists the views; always the Life space). Written on screen as **CRATE DIGGER**, 
   "What people said"), only from the posts and replies themselves, labelled as a summary by the AI, checked against
   them (names, numbers and genres must be in the source; the AI's own check must agree), with the people's own words
   underneath; if a check fails, no summary.
+- **No country music (user, 2026-12-08: "absolutely no country music or references").** No country station, chart, list,
+  genre or artist on any page. `server/lib/no-country.js` filters everything sent to the music pages (`send()` in
+  lib/http.js); the 'no-country' job finds the country artists; the Left out page lets the user add or take back
+  artists and words. ABC Country is no longer collected and its history was deleted (user's request). Don't add a
+  source, chart or list without checking it against this.
 - When the user mentions an idea, add it to the bottom of `docs/HANDOFF.md`.
 
 ## Split from THING

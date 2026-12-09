@@ -1322,6 +1322,7 @@
     '🎼': 'list-music',
     '🛤': 'route',
     '⏱': 'clock',
+    '🙈': 'eye-off',
     '🎵': 'music',
     '👤': 'user',
     '🗓': 'calendar-days',

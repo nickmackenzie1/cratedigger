@@ -81,6 +81,12 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     } catch (e) { return send(res, 502, { error: e.message }); }
     return send(res, 404, { error: 'Not found' });
   }
+  // Left out (lib/no-country.js): the country artists and words kept off every page, to add to or take back
+  if (p === '/api/radio/left-out') {
+    const NC = require('../lib/no-country');
+    if (req.method === 'GET') return send(res, 200, NC.leftOut());
+    try { return send(res, 200, NC.change(await readJson(req))); } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); }
+  }
   // year-end lists (services/yearlists.js, data/yearlists.db): every best-of list on the sites, checked against the rest
   if (p.startsWith('/api/radio/year-lists')) {
     const YL = require('../services/yearlists'), q = Object.fromEntries(url.searchParams), year = +q.year || YL.thisYear();
@@ -90,7 +96,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (p === '/api/radio/year-lists/owned' && req.method === 'POST') { const b = await readJson(req); return send(res, 200, await YL.owned(Array.isArray(b.items) ? b.items.slice(0, 500) : [])); }
       if (p === '/api/radio/year-lists/sites' && req.method === 'POST') {
         const b = await readJson(req);
-        return send(res, 200, b.action === 'add' ? YL.addSite(b.url, b.name) : b.action === 'off' ? YL.setSite(b.id, { off: true }) : b.action === 'on' ? YL.setSite(b.id, { off: false }) : b.action === 'look' ? YL.lookAgain() : b.action === 'again' ? YL.readAgain(b.url) : (() => { const e = new Error('unknown action'); e.code = 400; throw e; })());
+        return send(res, 200, b.action === 'add' ? YL.addSite(b.url, b.name) : b.action === 'remove' ? YL.removeSite(b.id) : b.action === 'off' ? YL.setSite(b.id, { off: true }) : b.action === 'on' ? YL.setSite(b.id, { off: false }) : b.action === 'look' ? YL.lookAgain() : b.action === 'again' ? YL.readAgain(b.url) : (() => { const e = new Error('unknown action'); e.code = 400; throw e; })());
       }
       if (p === '/api/radio/year-lists/step' && req.method === 'POST') return send(res, 200, await YL.step({ year }));
     } catch (e) { return send(res, e.code === 400 ? 400 : 502, { error: e.message }); }

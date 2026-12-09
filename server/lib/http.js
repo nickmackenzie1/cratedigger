@@ -1,7 +1,10 @@
 'use strict';
 /* Tiny HTTP helpers: send a response, read a request body. */
 
+// the music pages' data, with country music left out (user, 2026-12-08: "absolutely no country music"; lib/no-country.js)
+const MUSIC_API = /^\/api\/(radio|radar|records|now|lookup)(\/|$|\?)/;
 function send(res, code, body, type = 'application/json') {
+  if (body && typeof body === 'object' && !Buffer.isBuffer(body) && res.req && MUSIC_API.test(res.req.url || '') && !/^\/api\/radio\/left-out/.test(res.req.url)) { try { body = require('./no-country').scrub(body); } catch (e) { console.error('no-country', e.message); } }
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }

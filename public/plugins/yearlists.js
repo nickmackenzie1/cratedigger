@@ -47,7 +47,7 @@
       const sitesHtml = d => `<form class="yl-add" id="yl-add"><input class="inp" name="url" type="url" placeholder="A site's best-of page or year-in-review index" aria-label="Site address" required><input class="inp" name="name" placeholder="Name (optional)" aria-label="Site name"><button class="btn">Add the site</button></form>
           ${S.msg ? `<p class="muted">${E(S.msg)}</p>` : ''}
           <ul class="yl-s">${(d.sitesList || []).map(s => `<li><div><b>${E(s.name)}</b> <span class="muted">· ${s.lists} list${s.lists === 1 ? '' : 's'} read${s.todo ? `, ${s.todo} waiting` : ''}${s.last ? ` · last looked ${E(new Date(s.last).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}` : ' · not looked at yet'}${s.off ? ' · left out' : ''}</span>${s.note ? `<div class="muted yl-sm">${E(s.note)}</div>` : ''}<div class="muted yl-sm">${s.start.map(u => E(u)).join('<br>')}</div></div>
-            <button class="btn sm ghost" data-yl="${s.off ? 'on' : 'off'}" data-id="${E(s.id)}">${s.off ? 'Include' : 'Leave out'}</button></li>`).join('')}</ul>
+            <span class="yl-sb"><button class="btn sm ghost" data-yl="${s.off ? 'on' : 'off'}" data-id="${E(s.id)}">${s.off ? 'Include' : 'Leave out'}</button>${s.mine ? ` <button class="btn sm ghost" data-yl="remove" data-id="${E(s.id)}">Remove</button>` : ''}</span></li>`).join('')}</ul>
           <p><button class="btn sm ghost" data-yl="look">Look for new lists now</button> <button class="btn sm ghost" data-yl="step">Read a few lists now</button></p>
           ${(d.other || []).length ? `<h3>Pages that didn't give a list</h3><ul class="yl-s">${d.other.map(o => `<li><div><a href="${E(o.url)}" target="_blank" rel="noopener">${E(o.title || o.url)}</a> <span class="muted">· ${E(o.siteName)} · ${o.status === 'todo' ? 'waiting to be read' : o.status === 'failed' ? "couldn't be read" + (o.note ? ` (${E(o.note)})` : '') : 'no list found on it'}</span></div>${o.status !== 'todo' ? `<button class="btn sm ghost" data-yl="again" data-url="${E(o.url)}">Read again</button>` : ''}</li>`).join('')}</ul>` : ''}`;
       const listsHtml = () => {
@@ -57,7 +57,7 @@
           <p class="muted yl-sm"><a href="${E(l.url)}" target="_blank" rel="noopener">The list on ${E(l.siteName)}</a>${l.how && l.how !== 'page' ? ` · read with the ${E(l.how)}` : ''}</p>
           <ol class="yl-l yl-plain">${l.picks.map((p, i) => `<li><span class="yl-n">${p.pos ?? i + 1}</span><div><b>${E(p.title)}</b> <span class="muted">· ${E(p.artist)}${p.extra ? ' · ' + E(p.extra) : ''}</span></div></li>`).join('')}</ol></details>`).join('');
       };
-      api.views.add({ id: 'yearlists', group: 'music', order: 35, title: 'Year-end lists', icon: '≡', subtitle: "Every site's best of the year", wide: true, render: el => {
+      api.views.add({ id: 'yearlists', group: 'music', order: 35, title: 'Year-end lists', icon: '🏆', subtitle: "Every site's best of the year", wide: true, render: el => {
         if (!S.data && !S.loading) load();
         const d = S.data;
         const head = d && !d.error ? `<p class="muted">${d.lists} list${d.lists === 1 ? '' : 's'} from ${d.sites} site${d.sites === 1 ? '' : 's'}, ${d.picks.toLocaleString('en-CA')} different picks.</p>` : '';
@@ -97,7 +97,7 @@
         .yl-b{min-width:0}.yl-w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.yl-on,.yl-c{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit}
         .yl-c{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}
         .yl-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.yl-add .inp[name=url]{flex:1 1 320px}.yl-s{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
-        .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
+        .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-sb{display:flex;gap:6px;flex:none}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
       document.head.appendChild(css);
     },
   });

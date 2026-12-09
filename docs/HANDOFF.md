@@ -535,3 +535,14 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   workspace can't reach them): check Sites on the box after the first runs. Ideas left: more built-in sites
   (Pitchfork, NPR, The Quietus, Bandcamp Daily, KEXP's own lists, Exclaim! and CBC for Canada), a consensus score that
   weighs rank, and lists from past years.
+- (2026-12-08) **No country music**, user's rule ("absolutely no country music or references… I see country charts and
+  that makes me sick"), now in CLAUDE.md. lib/no-country.js filters every music page's data (charts, KEXP, stations,
+  Radar, year-end lists, trends): items tagged with a country genre, stations and lists named for it, and songs by
+  country artists. The 'no-country' job works out the country artists (ABC Country plays where most of the artist's
+  plays were there; Radar genres) into data/no-country.json, then deletes ABC Country's history from stations.db (the
+  user asked: "remove those country plays and remove all together"); the weekly stations backup keeps it about two
+  weeks. ABC Country is no longer collected. Radar always hides country genres. Year-end lists skip country lists
+  and month-by-month roundups. The Left out page: add an artist, take one back, add words (e.g. americana).
+  Not done: KEXP's own plays of country artists are hidden from pages, not deleted.
+- (2026-12-08) Year-end lists: built in now also Pitchfork, NPR Music, The Quietus, Bandcamp Daily, KEXP (DJ and
+  listener lists, read from their tables), Exclaim! and CBC Music. Sites you added can be removed.

@@ -1,5 +1,5 @@
 /* Station histories (user, 2026-11-30): what other stations played, kept on the NAS in stations.db: ABC Australia
-   (Double J, triple j back to 2014, Unearthed, Jazz, Country, Classic), every SomaFM channel, Radio Paradise and BBC 6
+   (Double J, triple j back to 2014, Unearthed, Jazz, Classic), every SomaFM channel, Radio Paradise and BBC 6
    Music, plus a sample of iHeart's rock and alternative stations (Rebrowser's free dataset). A list of stations with how much is kept, and for each one its recent plays and most-played artists. */
 (() => {
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
