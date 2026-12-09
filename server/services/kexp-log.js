@@ -458,6 +458,48 @@ async function fillShows(max = 12, { ids: want = null, sinceSec = null } = {}) {
   return ids.length;
 }
 
+/* Filling in the missing shows (2026-12-09): 1,620,823 plays (55%) pointed at a show KEXP's log didn't have, so no
+   program or DJ was known for them. The history backfill named shows 6 at a time, only after it finished, as a heavy
+   job (only while the app is idle, taking turns), and one failed fetch threw the batch away ("fetch failed" on 86 of
+   209 runs), so 38,636 shows would have taken weeks. Now a job of its own: the missing ids listed once (newest first),
+   SHOWS_BATCH a run, a pause between requests, a failed fetch put back for later instead of ending the run. */
+const SHOWS_BATCH = +process.env.KEXP_SHOWS_BATCH || 40, SHOWS_GAP = process.env.KEXP_SHOWS_GAP != null ? +process.env.KEXP_SHOWS_GAP : 400;
+const showsQ = { ids: null, failed: new Map(), done: 0, total: 0 };
+function missingShowIds() {
+  return open().prepare(`SELECT p.show_id AS id FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
+    WHERE p.show_id IS NOT NULL AND s.id IS NULL GROUP BY p.show_id ORDER BY MAX(p.airdate) DESC`).all().map(r => r.id);
+}
+async function showsStep() {
+  if (!showsQ.ids || !showsQ.ids.length) {
+    // the list again: shows still missing, minus those that failed 3 times today
+    const today = Math.floor(Date.now() / 864e5);
+    showsQ.ids = missingShowIds().filter(id => { const f = showsQ.failed.get(id); return !f || f.day !== today || f.n < 3; });
+    showsQ.total = showsQ.done + showsQ.ids.length;
+    if (!showsQ.ids.length) return { done: true, note: showsQ.failed.size ? `KEXP shows: all named but ${showsQ.failed.size} that KEXP didn't answer for (tried again tomorrow)` : "KEXP shows: every play's show is known" };
+  }
+  const d = open(), ins = d.prepare('INSERT OR REPLACE INTO kexp_shows VALUES (?,?,?,?,?,?,?)'), has = d.prepare('SELECT 1 FROM kexp_shows WHERE id = ?');
+  let named = 0, failed = 0, inRow = 0;
+  for (const id of showsQ.ids.splice(0, SHOWS_BATCH)) {
+    if (has.get(id)) continue;   // named meanwhile (new plays, the backfill)
+    try {
+      const sh = await get(`${API}/v2/shows/${id}/?format=json`);
+      const t = Date.parse(sh.start_time);
+      ins.run(id, sh.program_name || null, sh.program_tags || null, (sh.host_names || []).join(', ') || null, isFinite(t) ? Math.round(t / 1000) : null,
+        sh.tagline ? String(sh.tagline).slice(0, 1000) : null, sh.program_image_uri || sh.image_uri || null);
+      showCache.delete(id); named++; inRow = 0; showsQ.done++;
+    } catch (e) {
+      if (/HTTP 404/.test(e.message)) { ins.run(id, null, null, null, null, null, null); showsQ.done++; continue; }   // KEXP has no such show
+      const today = Math.floor(Date.now() / 864e5), f = showsQ.failed.get(id);
+      showsQ.failed.set(id, { day: today, n: f && f.day === today ? f.n + 1 : 1 }); failed++;
+      if (/HTTP 429/.test(e.message)) return { again: 10 * 60e3, note: `KEXP shows: ${named} named; KEXP asked us to slow down` };
+      if (++inRow >= 5) return { again: 5 * 60e3, note: `KEXP shows: ${named} named; KEXP isn't answering (${e.message}), trying again in 5 minutes` };
+    }
+    if (SHOWS_GAP > 0) await new Promise(r => setTimeout(r, SHOWS_GAP).unref());
+  }
+  sched.progress('kexp-shows', { done: showsQ.done, total: showsQ.total, unit: 'shows', what: 'naming the shows behind old plays' });
+  return { again: 2000, note: `KEXP shows: ${named} named${failed ? `, ${failed} to try again` : ''}; ${showsQ.ids.length.toLocaleString('en-CA')} to go` };
+}
+
 // newest plays; keeps paging back (up to 10 pages) until it reaches what's already saved
 async function checkNew() {
   const d = open(), newest = (d.prepare('SELECT MAX(airdate) AS t FROM kexp_plays').get() || {}).t || 0;
@@ -532,7 +574,7 @@ async function status() {
 // every 5 minutes, and the two heavy ones (filling in the past, the artist summary) one at a time, only while nobody is
 // using Cadence. Each shows on the Problems page with its last run.
 async function backfillJob() {
-  if (state.backfill === 'done') return (await fillShows(6)) ? { again: STEP } : { done: true, note: 'all of KEXP is in' };   // then name older plays' shows
+  if (state.backfill === 'done') return { done: true, note: 'all of KEXP is in' };   // older plays' shows: the 'kexp-shows' job
   const t0 = Date.now();
   try {
     state.pageShows = null; state.backfill = await backfillStep(); if (state.pageShows) await fillShows(8, { ids: state.pageShows });
@@ -551,6 +593,7 @@ function start() {
     // the history is where it belongs: the rest can start
     sched.add('kexp-new', async () => { try { countPlaysOnce().catch(() => {}); await checkNew(); await fillShows(12, { sinceSec: Date.now() / 1000 - 14 * 86400 }); } catch (e) { state.error = 'KEXP: ' + e.message; throw e; } },
       { label: 'KEXP: new plays', every: EVERY, first: 0 });
+    sched.add('kexp-shows', showsStep, { label: 'KEXP: naming the shows (program and DJ) behind old plays', quiet: true, every: 864e5, first: +process.env.KEXP_SHOWS_DELAY || 4 * 60e3, retry: 30 * 60e3 });
     sched.add('kexp-backfill', backfillJob, { label: 'KEXP: filling in the past', heavy: true, quiet: true, every: STEP, first: STEP });
     sched.add('kexp-comments', cftsStep, { label: 'KEXP: DJ comments, searchable', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_CFTS_DELAY || 120e3, retry: 60e3 });
     sched.add('kexp-fts', ftsStep, { label: 'KEXP: search index', heavy: true, quiet: true, every: 1000, first: +process.env.KEXP_FTS_DELAY || 90e3, retry: 60e3 });
@@ -840,4 +883,4 @@ async function tableRows(name, { offset = 0, limit = 50 } = {}) {
   const rows = await rq(`SELECT * FROM ${name} ${order} LIMIT ? OFFSET ?`, [limit, offset]);
   return { name, total: t.count, offset, columns: t.columns, rows: rows.map(r => t.columns.map(c => r[c])) };
 }
-module.exports = { between, said, searchSaid, cftsStep, cftsReady, countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };
+module.exports = { showsStep, between, said, searchSaid, cftsStep, cftsReady, countPlaysOnce, songsReady, buildSongsStep, query: rq, slowQuery, commentLinks, crate, hosts, buildMonthlyStep, monthlyReady, warmLists, kept, race, ftsStep, ftsReady, FILE, tables, tableRows, moveOld, touch, inUse, djsFor, _save: save, buildArtistsStep, isOn, heavySince, heavyFirst, playCount, winners, playsSince, status, checkNew, backfillStep, fillShows, row, start, top, search, artist, song, around, recent, newArtists, onAir, open };

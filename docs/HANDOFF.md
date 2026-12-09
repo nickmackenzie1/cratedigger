@@ -591,3 +591,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   7. Cleaner data: show themes and rituals marked, notes vs announcements, one name match across sources, the
      1950-01-01 placeholder treated as no date.
   8. Insights: the station's shape by year and hour (variety, song age, local, requests).
+- (2026-12-09) KEXP: the missing shows get a job of their own ('kexp-shows', 0.13.44): 1,620,823 plays (38,636 shows)
+  had no program or DJ. The backfill named them 6 at a time as a heavy job and lost the batch on any failed fetch
+  ("fetch failed" on 86 of 209 runs). Now 40 a run, 0.4 s apart, newest first, failures put back (3 tries a day),
+  progress on the Job log; at that pace about a day for the lot.

@@ -198,3 +198,42 @@ test('DJ comment links, crate digging and the DJ list', async () => {
     expect(r.hosts).toEqual({ 'Cheryl Waters': { image: 'https://www.kexp.org/media/cheryl.jpg', active: true }, Chilly: { image: 'https://www.kexp.org/media/chilly.jpg', active: false } });
   } finally { fake.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+// The missing shows (2026-12-09): a job of its own names the shows behind old plays, newest first; a show KEXP doesn't
+// have is kept as unknown, and one that fails is put back for later instead of ending the run.
+test('the shows behind old plays are named, failures kept for later', async () => {
+  const { createServer } = await import('node:http');
+  let asked = [];
+  const fake = createServer((req, res) => {
+    const m = req.url.match(/^\/v2\/shows\/(\d+)\//); if (!m) { res.writeHead(404); return res.end(); }
+    const id = +m[1]; asked.push(id);
+    if (id === 3) { res.writeHead(404); return res.end(); }
+    if (id === 4) { res.writeHead(500); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ id, program_name: 'Variety Mix', host_names: [id === 2 ? 'Cheryl Waters' : 'Kevin Cole'], start_time: '2010-05-01T10:00:00-07:00' }));
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  const dir = mkdtempSync(join(tmpdir(), 'cadence-kexpshows-'));
+  try {
+    const out = await new Promise((ok, no) => { const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+      const K = require('./server/services/kexp-log.js'), d = K.open();
+      const ins = d.prepare('INSERT INTO kexp_plays (id, airdate, artist, song, show_id) VALUES (?,?,?,?,?)');
+      for (const [id, show] of [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 5]]) ins.run(id, 1272733200 + id * 60, 'A' + id, 'S' + id, show);
+      d.prepare('INSERT INTO kexp_shows VALUES (?,?,?,?,?,?,?)').run(1, 'The Morning Show', null, 'John Richards', 1272733200, null, null);
+      (async () => {
+        const first = await K.showsStep(), second = await K.showsStep();
+        const shows = d.prepare('SELECT id, program, hosts FROM kexp_shows ORDER BY id').all();
+        console.log(JSON.stringify({ first: first.note, second: second.note, shows }));
+        process.exit(0);
+      })();
+    `], { env: { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_SHOWS_DELAY: '99999999', KEXP_SHOWS_GAP: '0', KEXP_API: `http://127.0.0.1:${fake.address().port}` } });
+      let o = '', e = ''; c.stdout.on('data', x => o += x); c.stderr.on('data', x => e += x); c.on('exit', code => code ? no(new Error(e)) : ok(o)); });
+    const r = JSON.parse(out.trim().split('\n').pop());
+    expect(r.first).toBe('KEXP shows: 2 named, 1 to try again; 0 to go');
+    expect(r.shows).toEqual([
+      { id: 1, program: 'The Morning Show', hosts: 'John Richards' }, { id: 2, program: 'Variety Mix', hosts: 'Cheryl Waters' },
+      { id: 3, program: null, hosts: null }, { id: 5, program: 'Variety Mix', hosts: 'Kevin Cole' }]);
+    expect(asked.slice(0, 4)).toEqual([5, 4, 3, 2]);                  // newest first, the known show never asked for
+    expect(r.second).toBe('KEXP shows: 0 named, 1 to try again; 0 to go');   // the failed one tried again
+  } finally { fake.close(); rmSync(dir, { recursive: true, force: true }); }
+});
