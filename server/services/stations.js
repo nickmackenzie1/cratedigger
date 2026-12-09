@@ -46,6 +46,7 @@ const OTHER = [
   { id: 'rp:main', name: 'Radio Paradise', place: 'California' },
   { id: 'bbc:6music', name: 'BBC Radio 6 Music', place: 'London' },
   { id: 'mpr:current', name: '89.3 The Current', place: 'Minneapolis', since: '2005-12-22' },
+  { id: 'kcrw:music', name: 'KCRW', place: 'Los Angeles', since: process.env.KCRW_SINCE || '2008-01-01' },
   { id: 'iheart:rock', name: 'iHeart rock, alternative and indie (a sample)', place: 'US commercial radio' },
   { id: 'iheart:hiphop', name: 'iHeart hip hop and R&B (a sample)', place: 'US commercial radio' },
   { id: 'iheart:pop', name: 'iHeart top 40 and pop (a sample)', place: 'US commercial radio' },
@@ -154,6 +155,45 @@ function countsStep() {
     w.once('error', e => { w.terminate(); no(e); });
     w.postMessage({ id: 1, sql: 'SELECT station, COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM st_plays WHERE id <= ? GROUP BY station', params: [+base] });
   });
+}
+/* KCRW (Los Angeles), added 2026-12-09 for longer "heard it first" comparisons: its own tracklist API, one day of the
+   main stream per request (tracklist-api.kcrw.com/Music/date/YYYY/MM/DD), back to 2008 at least. Each play: datetime
+   (with its offset), artist, title, album, label, year, program_title, host; "[Break]" rows are left out. */
+const KCRW = () => (process.env.KCRW_API || 'https://tracklist-api.kcrw.com').replace(/\/$/, '');
+const kDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+function kcrwRows(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !x.artist || /^\[?break\]?$/i.test(String(x.artist).trim()) || !x.title) continue;
+    const t = Date.parse(x.datetime); if (!isFinite(t)) continue;
+    out.push({ at: t / 1000, artist: x.artist, song: x.title, album: x.album || null, year: +x.year || null, label: x.label || null,
+      show: [x.program_title, x.host].filter(Boolean).join(' · ') || null, src: x.play_id != null ? 'k:' + x.play_id : null });
+  }
+  return out;
+}
+async function kcrwDay(day) {
+  const [y, m, d] = day.split('-');
+  const text = await getText(`${KCRW()}/Music/date/${y}/${m}/${d}`, 8 * 1024 * 1024);
+  const rows = kcrwRows(JSON.parse(text));
+  return { saved: save('kcrw:music', rows), found: rows.length };
+}
+async function kcrwRecent() {
+  let n = 0;
+  for (const d of [kDay(Date.now()), kDay(Date.now() - 864e5)]) { try { n += (await kcrwDay(d)).saved; meta('kcrw:music:error', ''); } catch (e) { meta('kcrw:music:error', e.message.slice(0, 200)); } }
+  return { note: `KCRW: ${n} new plays` };
+}
+// a few days a run, newest first, from two days ago back to 2008 (or 60 empty days in a row: the start of its history)
+async function kcrwBackStep() {
+  if (meta('kcrw:music:back_done') === '1') return { done: true, note: 'KCRW: back to the start' };
+  const since = process.env.KCRW_SINCE || '2008-01-01';
+  let cur = meta('kcrw:music:backday') || kDay(Date.now() - 2 * 864e5), n = 0, empties = +(meta('kcrw:music:empties') || 0);
+  for (let i = 0; i < 4; i++) {
+    if (cur < since || empties >= 60) { meta('kcrw:music:back_done', 1); return { done: true, note: `KCRW: back to ${cur}` }; }
+    const r = await kcrwDay(cur); n += r.saved; empties = r.found ? 0 : empties + 1;
+    meta('kcrw:music:back', Math.floor(Date.parse(cur + 'T12:00:00Z') / 1000));
+    const prev = new Date(Date.parse(cur + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); cur = prev; meta('kcrw:music:backday', cur); meta('kcrw:music:empties', empties);
+  }
+  return { again: +process.env.STATIONS_BACK_MS || 20e3, note: `KCRW: ${n} plays, back to ${cur}` };
 }
 function save(station, rows) {
   const d = open(), ins = d.prepare('INSERT OR IGNORE INTO st_plays (station, at, artist, song, album, year, label, show, src_id, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -468,6 +508,8 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-abc-back', abcBackStep, { label: 'Station histories: ABC, filling in back to 2014', quiet: true, every: 6 * 3600e3, first: 3 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-soma', somaRecent, { label: 'Station histories: SomaFM channels', every: 20 * 60e3, first: 90e3, retry: 20 * 60e3 });
   sched.add('stations-rp', rpRecent, { label: 'Station histories: Radio Paradise', every: 3 * 60e3, first: 2 * 60e3, retry: 5 * 60e3 });
+  sched.add('stations-kcrw', kcrwRecent, { label: 'Station histories: KCRW, recent plays', every: 30 * 60e3, first: 5 * 60e3, retry: 30 * 60e3 });
+  sched.add('stations-kcrw-back', kcrwBackStep, { label: 'Station histories: KCRW, filling in back to 2008', quiet: true, every: 6 * 3600e3, first: 7 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-current', currentRecent, { label: 'Station histories: The Current, recent plays', every: 30 * 60e3, first: 4 * 60e3, retry: 30 * 60e3 });
   sched.add('stations-current-csv', currentCsvStep, { label: 'Station histories: The Current 2005–2023 (a year at a time)', heavy: true, quiet: true, every: 24 * 3600e3, first: 10 * 60e3, retry: 3 * 3600e3 });
   sched.add('stations-current-pages', currentPagesBackStep, { label: 'Station histories: The Current since 2024', quiet: true, every: 24 * 3600e3, first: 15 * 60e3, retry: 3 * 3600e3 });
@@ -475,4 +517,4 @@ if (process.env.STATIONS === '1' || (!process.env.CI && process.env.STATIONS !==
   sched.add('stations-bbc', bbcRecent, { label: 'Station histories: BBC 6 Music', every: 5 * 60e3, first: 2 * 60e3, retry: 10 * 60e3 });
 }
 
-module.exports = { songsStep, songsReady, countsStep, backupStep, refreshCounts, ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };
+module.exports = { kcrwRows, kcrwDay, kcrwRecent, kcrwBackStep, songsStep, songsReady, countsStep, backupStep, refreshCounts, ihGroup, iheartStep, iheartStations, chicago, csvRows, currentPagePlays, currentCsvStep, currentRecent, currentPagesBackStep, FILE, open, save, stations, plays, top, artistPlays, abcRow, abcRecent, abcBackStep, somaRecent, rpRecent, bbcRecent, ABC_STATIONS };

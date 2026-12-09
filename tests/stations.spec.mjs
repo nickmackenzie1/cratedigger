@@ -34,13 +34,17 @@ test.beforeAll(async () => {
         { _primaryKey: '4_1', playedAt: '2026-11-20T10:09:00Z', stationId: '4', title: 'Not Like Us', artist: 'Kendrick Lamar', album: 'GNX', stationName: 'Power 105.1', stationFormat: 'URBAN', stationState: 'NY', stationPrimaryGenreName: 'Hip Hop and R&B' },
         { _primaryKey: '5_1', playedAt: '2026-11-20T10:10:00Z', stationId: '5', title: 'News at ten', artist: 'WCBS', album: '', stationName: 'WCBS 880', stationFormat: 'NEWSTALK', stationState: 'NY', stationPrimaryGenreName: 'News & Talk' }];
       return json({ num_rows_total: all.length, rows: all.slice(off, off + 2).map((row, i) => ({ row_idx: off + i, row, truncated_cells: [] })) }); }
+    // KCRW: one day of the main stream per request; a "[Break]" row isn't a play
+    if (u.pathname.startsWith('/kcrw/Music/date/')) { const [y, m, d] = u.pathname.split('/').slice(-3); const day = `${y}-${m}-${d}`;
+      return json(day === '2026-12-01' ? [] : [{ play_id: 'k' + day, artist: '[Break]', title: null, datetime: day + 'T10:00:00-08:00' },
+        { play_id: 1000 + +d, artist: 'Khruangbin', title: 'Maria También', album: 'Con Todo El Mundo', label: 'Dead Oceans', year: 2018, datetime: day + 'T10:04:00-08:00', program_title: 'Morning Becomes Eclectic', host: 'Anne Litt' }]); }
     if (u.pathname === '/rp/now_playing') return json({ time: 78, ...rp, cover: 'https://img.radioparadise.com/covers/l/1.jpg' });
     if (u.pathname === '/bbc/services/bbc_6music/segments/latest') return json({ data: [{ id: 'seg2', segment_type: 'music', titles: { primary: 'Wet Leg', secondary: 'Catch These Fists' } }, { id: 'seg1', segment_type: 'music', titles: { primary: 'IDLES', secondary: 'Grace' } }, { id: 'x', segment_type: 'speech', titles: { primary: 'News' } }] });
     res.writeHead(404); res.end('{}');
   });
   await new Promise(r => fake.listen(0, '127.0.0.1', r)); F = `http://127.0.0.1:${fake.address().port}`;
   dir = mkdtempSync(join(tmpdir(), 'cadence-st-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', CURRENT_CSV: F + '/cur', CURRENT_PAGE: F + '/curpage', CURRENT_FIRST_YEAR: '2022', CURRENT_LAST_YEAR: '2023', IHEART_API: F + '/ih', IHEART_GAP_MS: '0', IHEART_PAGES_PER_STEP: '1', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ABC_API: F + '/abc', SOMAFM_SONGS: F + '/soma', SOMAFM_CHANNELS: 'indiepop', RP_API: F + '/rp', BBC_API: F + '/bbc', CURRENT_CSV: F + '/cur', CURRENT_PAGE: F + '/curpage', CURRENT_FIRST_YEAR: '2022', CURRENT_LAST_YEAR: '2023', IHEART_API: F + '/ih', KCRW_API: F + '/kcrw', KCRW_SINCE: '2026-11-28', IHEART_GAP_MS: '0', IHEART_PAGES_PER_STEP: '1', STATIONS: '0', KEXP_LOG: '0', RADIO_HISTORY: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -122,4 +126,15 @@ test("The Current's newer page format is read", () => {
   expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual([
     { at: Date.parse('2026-12-08T23:52:25-06:00') / 1000, artist: 'CHVRCHES', song: 'Roses', album: "All The King's Men", src: 'pg:53196883' },
     { at: Date.parse('2026-12-08T23:48:46-06:00') / 1000, artist: 'The Strokes', song: 'Lonely in the Future', album: 'Reality Awaits', src: 'pg:53196843' }]);
+});
+
+test('KCRW: recent plays, the history back to its start, breaks left out', async () => {
+  const r = await run('kcrw'); expect(r.note).toMatch(/^KCRW: [12] new plays$/);                 // today and yesterday
+  for (let i = 0; i < 6; i++) { const b = await run('kcrw-back'); if (b.done) break; }
+  const p = await plays('kcrw:music');
+  expect(p[0]).toMatchObject({ artist: 'Khruangbin', song: 'Maria También', album: 'Con Todo El Mundo', label: 'Dead Oceans', year: 2018, show: 'Morning Becomes Eclectic · Anne Litt' });
+  expect(p.some(x => /break/i.test(x.artist))).toBe(false);
+  expect(new Set(p.map(x => x.at)).size).toBe(p.length);                                           // each day once
+  const st = (await (await fetch(B + '/api/radio/archive')).json()).list.find(s => s.id === 'kcrw:music');
+  expect(st).toMatchObject({ name: 'KCRW', backfill: 'done' });
 });

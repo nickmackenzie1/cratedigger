@@ -660,3 +660,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   {title, artist, album, album_mbid}). currentPagePlays reads that now (checked on the real 2026-12-08 page: 359
   plays, 00:00 to 23:55); the pages-back job fills 2024-01-01 to now, 3 days a run. Also seen: "getaddrinfo
   EAI_AGAIN www.thecurrent.org" on the box (DNS, now and then).
+- (2026-12-09) Station histories: KCRW (Los Angeles) added, from its own tracklist API (tracklist-api.kcrw.com/Music/
+  date/YYYY/MM/DD, with program and host), recent plays every 30 min and the history back to 2008, 4 days a run.
+  Looked at and left: WFUV (a recent paged playlist only, no history by date), CFRC (no archive of its own; third
+  parties keep 7 days), Earshot (no archive found), WFMU (playlists back to 2002, but one page per show in freeform
+  formats: possible later).
