@@ -38,6 +38,9 @@ test.beforeAll(async () => {
   for (let h = 0; h < 10; h++) for (let j = 0; j < 6; j++) ins.run(T('2018-08-16T14:00:00Z') + h * 3600 + j * 500, j % 2 ? 'Aretha Franklin' : 'Other ' + h, j % 2 ? 'Respect' : 'x' + j, null, 0, 0, null);
   ins.run(T('2017-08-16T18:00:00Z'), 'Spoon', 'The Underdog', null, 0, 0, null);
   ins.run(T('2017-08-17T08:30:00Z'), 'Not That Day', 'After Midnight', null, 0, 0, null);   // 1:30am on the 17th in Seattle
+  // a weekly ritual: Morphine's "Thursday" on 100 Thursdays (9am Seattle), and once on a Monday
+  for (let w = 0; w < 100; w++) ins.run(T('2010-01-07T17:00:00Z') + w * 7 * 86400, 'Morphine', 'Thursday', null, 0, 0, null);
+  ins.run(T('2012-03-05T17:00:00Z'), 'Morphine', 'Thursday', null, 0, 0, null);
   k.close();
   writeFileSync(join(dir, 'no-country.json'), JSON.stringify({ artists: ['zach top'], names: { 'zach top': 'Zach Top' }, v: 2 }));
   const env = { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, KEXP_DJS_MIN: '10', NO_COUNTRY: '0' };
@@ -45,7 +48,7 @@ test.beforeAll(async () => {
     require('./server/services/kexp-log.js').open();
     require('./server/services/kexp-djs.js').build().then(r => { console.log(JSON.stringify(r)); process.exit(0); }, e => { console.error(e); process.exit(1); });`], { env, encoding: 'utf8' });
   if (b.status) throw new Error(b.stderr);
-  expect(JSON.parse(b.stdout.trim().split('\n').pop()).note).toBe('DJ pages for 1 DJs; 1 days one artist took over')   // Kevin Cole's 4 plays are too few; the country show's DJ none;
+  expect(JSON.parse(b.stdout.trim().split('\n').pop()).note).toBe('DJ pages for 1 DJs; 1 days one artist took over; 1 show themes and weekly rituals')   // Kevin Cole's 4 plays are too few; the country show's DJ none;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...env, PORT: String(PORT), KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
@@ -92,4 +95,12 @@ test('the pages', async ({ page }) => {
   await expect(page.locator('.kx-said')).toContainText('A San Diego band');
   await expect(page.locator('body')).not.toContainText('Zach Top');
   expect(errs).toEqual([]);
+});
+
+// Rituals (2026-12-09): a song played mostly on one weekday is a weekly ritual, labelled on the Top songs list
+test('weekly rituals are found and labelled', async ({ page }) => {
+  expect(await J('view=rituals')).toEqual([expect.objectContaining({ artist: 'Morphine', song: 'Thursday', kind: 'weekly', weekday: 4, plays: 101 })]);
+  await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('tab', { name: 'Top' }).click(); await page.getByRole('tab', { name: 'Songs' }).click(); await page.getByRole('tab', { name: 'All time' }).click();
+  await expect(page.locator('.kx-row', { hasText: 'Thursday' }).first()).toContainText('Thursday ritual');
 });

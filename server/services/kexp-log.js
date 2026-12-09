@@ -669,7 +669,7 @@ async function topNow({ by = 'artist', period = 'month', limit = 50 } = {}) {
   if (by === 'artist' && period === 'year' && monthlyReady())
     return (await rq(`SELECT MAX(artist) AS artist, SUM(plays) AS plays FROM kexp_monthly WHERE month >= ? GROUP BY key ORDER BY plays DESC LIMIT ?`, [monthOf(t), n]));
   if (by === 'song') return (await rq(`SELECT MIN(artist) AS artist, MIN(song) AS song, COUNT(*) AS plays, MAX(airdate) AS last, MAX(image) AS image FROM kexp_plays
-    WHERE airdate >= ? AND song IS NOT NULL GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE ORDER BY plays DESC, last DESC LIMIT ?`, [t, n])).map(r => ({ ...r, last: iso(r.last) }));
+    WHERE airdate >= ? AND song IS NOT NULL AND ${NOT_VA} AND artist != 'KEXP' COLLATE NOCASE GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE ORDER BY plays DESC, last DESC LIMIT ?`, [t, n])).map(r => ({ ...r, last: iso(r.last) }));
   if (by === 'show') return (await rq(`SELECT s.program AS program, COUNT(*) AS plays, COUNT(DISTINCT p.show_id) AS shows, MAX(p.airdate) AS last, MAX(s.image) AS image FROM kexp_plays p JOIN kexp_shows s ON s.id = p.show_id
     WHERE p.airdate >= ? AND s.program IS NOT NULL GROUP BY s.program ORDER BY plays DESC LIMIT ?`, [t, n])).map(r => ({ ...r, last: iso(r.last) }));
   if (by === 'dj') return (await rq(`SELECT s.hosts AS hosts, COUNT(*) AS plays, COUNT(DISTINCT p.show_id) AS shows, MAX(p.airdate) AS last, GROUP_CONCAT(DISTINCT s.program) AS programs FROM kexp_plays p JOIN kexp_shows s ON s.id = p.show_id
@@ -777,11 +777,12 @@ function commentLinks(name) {
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).slice(0, 8);
 }
 // ---- crate digging (2026-11-17): old records KEXP's DJs played lately (released 20+ years before the play) ----
+// 1950-01-01 is a placeholder in KEXP's log (about 56,000 plays in 2017-2019), not a release date (2026-12-09)
 function crate({ period = 'month' } = {}) {
   const per = PERIODS[period] !== undefined && period !== 'all' ? period : 'month';
   return kept('crate|' + per, 30 * 60e3, async () => {
     const t = since(per), cut = new Date().getFullYear() - 20;
-    const rows = await rq(`SELECT * FROM kexp_plays WHERE airdate >= ? AND release_date IS NOT NULL AND CAST(substr(release_date, 1, 4) AS INTEGER) BETWEEN 1900 AND ? ORDER BY airdate DESC LIMIT 300`, [t, cut]);
+    const rows = await rq(`SELECT * FROM kexp_plays WHERE airdate >= ? AND release_date IS NOT NULL AND release_date != '1950-01-01' AND CAST(substr(release_date, 1, 4) AS INTEGER) BETWEEN 1900 AND ? ORDER BY airdate DESC LIMIT 300`, [t, cut]);
     const decades = {};
     for (const r of rows) { const d = Math.floor(+String(r.release_date).slice(0, 4) / 10) * 10; decades[d] = (decades[d] || 0) + 1; }
     return { period: per, decades: Object.entries(decades).map(([d, n]) => ({ decade: +d, plays: n })).sort((a, b) => a.decade - b.decade), plays: rows.map(play) };

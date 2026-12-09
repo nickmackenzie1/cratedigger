@@ -35,7 +35,8 @@ const keep = (artist, program) => artist && !NC.isCountryArtist(artist) && !NC.i
 const ANNOUNCE = /https?:\/\/|www\.|tickets?\b|giveaway|give away|\bwin\b|pledge|donat|countdown|\bvote\b|presale|on sale/i;
 
 function tables(d) {
-  d.exec(`CREATE TABLE IF NOT EXISTS kexp_djs (host TEXT PRIMARY KEY, json TEXT, at INTEGER);
+  d.exec(`CREATE TABLE IF NOT EXISTS kexp_rituals (k TEXT PRIMARY KEY, artist TEXT, song TEXT, kind TEXT, weekday INTEGER, program TEXT, plays INTEGER);
+    CREATE TABLE IF NOT EXISTS kexp_djs (host TEXT PRIMARY KEY, json TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS kexp_days (day TEXT, akey TEXT, artist TEXT, plays INTEGER, total INTEGER, hours INTEGER, PRIMARY KEY (day, akey));`);
 }
 
@@ -131,10 +132,50 @@ async function buildDays(d) {
   return found.length;
 }
 
+/* Rituals (2026-12-09): songs that lead the most-played lists because they're a show's theme or a weekly habit, not
+   because they're everyone's favourite, so the lists can say so. A show theme: 30+ plays where the show is known, at
+   least half of them in the show's first 10 minutes. A weekly ritual: 100+ plays, at least 60% on one weekday
+   (Seattle time), e.g. Mint Royale's "Show Me", The Morning Show's Friday song. */
+async function buildRituals(d) {
+  const rq = K().query, found = [];
+  const songs = await rq(`SELECT MIN(artist) AS a, MIN(song) AS s, COUNT(*) AS n FROM kexp_plays WHERE song IS NOT NULL AND artist IS NOT NULL
+    GROUP BY artist COLLATE NOCASE, song COLLATE NOCASE HAVING n >= 30 ORDER BY n DESC LIMIT 3000`);
+  const merged = new Map();   // every spelling of a song together
+  for (const r of songs) { const k = SK.songKey(r.a, r.s); const x = merged.get(k) || { k, artist: r.a, song: r.s, names: [] }; x.names.push([r.a, r.s]); merged.set(k, x); }
+  for (const x of merged.values()) {
+    const rows = [];
+    for (const [a, s] of x.names) rows.push(...await rq(`SELECT p.airdate AS t, s.start AS st, s.program AS pr FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
+      WHERE p.artist = ? COLLATE NOCASE AND p.song = ? COLLATE NOCASE`, [a, s]));
+    if (!keep(x.artist) || /various/i.test(x.artist) || /\b(news|various)\b/i.test(x.song)) continue;   // talk segments aren't rituals
+    const known = rows.filter(r => r.st), first10 = known.filter(r => r.t - r.st >= 0 && r.t - r.st < 600), progs = new Map();
+    for (const r of first10) progs.set(r.pr, (progs.get(r.pr) || 0) + 1);
+    if (known.length >= 30 && first10.length >= known.length / 2) {
+      const pr = [...progs].sort((a, b) => b[1] - a[1])[0];
+      found.push({ ...x, kind: 'theme', weekday: null, program: pr ? pr[0] : null, plays: rows.length }); continue;
+    }
+    if (rows.length >= 100) {
+      const wd = new Array(7).fill(0);
+      for (const r of rows) wd[new Date(Date.parse(local(r.t).day + 'T12:00:00Z')).getUTCDay()]++;
+      const top = Math.max(...wd);
+      if (top >= rows.length * 0.6) {
+        const pr = new Map(); for (const r of rows) if (r.pr) pr.set(r.pr, (pr.get(r.pr) || 0) + 1);
+        const p = [...pr].sort((a, b) => b[1] - a[1])[0];
+        found.push({ ...x, kind: 'weekly', weekday: wd.indexOf(top), program: p ? p[0] : null, plays: rows.length });
+      }
+    }
+  }
+  const ins = d.prepare('INSERT OR REPLACE INTO kexp_rituals (k, artist, song, kind, weekday, program, plays) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  d.exec('BEGIN');
+  try { d.prepare('DELETE FROM kexp_rituals').run(); for (const x of found) ins.run(x.k, x.artist, x.song, x.kind, x.weekday, x.program, x.plays); d.exec('COMMIT'); }
+  catch (e) { d.exec('ROLLBACK'); throw e; }
+  return found.length;
+}
+function rituals() { const d = K().open(); tables(d); return d.prepare('SELECT k, artist, song, kind, weekday, program, plays FROM kexp_rituals ORDER BY plays DESC').all(); }
+
 async function build() {
   const d = K().open(); tables(d);
-  const djs = await buildDjs(d), days = await buildDays(d);
-  return { done: true, note: `DJ pages for ${djs} DJs; ${days} days one artist took over` };
+  const djs = await buildDjs(d), days = await buildDays(d), rit = await buildRituals(d);
+  return { done: true, note: `DJ pages for ${djs} DJs; ${days} days one artist took over; ${rit} show themes and weekly rituals` };
 }
 
 // ---- read by the pages ----
@@ -177,4 +218,4 @@ function bigDays(limit = 40) {
 if (K().isOn()) {
   sched.add('kexp-djs', build, { label: 'KEXP: DJ pages and the days one artist took over (weekly)', heavy: true, quiet: true, hours: [2, 7], every: 7 * 864e5, first: +process.env.KEXP_DJS_DELAY || 30 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { build, dj, onThisDay, bigDays, local, midnight };
+module.exports = { build, dj, onThisDay, bigDays, rituals, local, midnight };

@@ -610,3 +610,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   paywall and Bon Appétit boxes on all 9 Pitchfork lists). Now left out when read: on 80%+ of one site's lists, a
   site's own words (menu, sign in, AI can make mistakes, no results, recipes…), or an artist with no letters. Station
   names instead of ids ("89.3 The Current", not "mpr:current").
+- (2026-12-09) Cleaner KEXP data (0.13.48): show themes and weekly rituals worked out weekly (kexp_rituals, with the DJ
+  pages) and labelled on Top songs ("Friday ritual on The Morning Show", "Best Ambiance's theme"); on the real history
+  31, e.g. Mint Royale "Show Me" (Fridays), Flight of the Conchords "Business Time" (Wednesdays, The Midday Show),
+  Morphine "Thursday" (Thursdays), FIDLAR "West Coast" (Fridays); talk segments left out. DJ notes search: "Only notes
+  about the music" (on by default) hides the ones marked as notices (tickets, giveaways…). Top songs leave out
+  Various Artists and KEXP's own items. KEXP's 1950-01-01 placeholder (2017-2019) is no release date: not in Crate
+  digging, no "from 1950". Not changed: SK.artistKey treats "M.I.A." and "MIA" as two artists (fixing it changes
+  every stored key, so all summaries would be rebuilt): ask the user. Segues were already playable (Segues tab).

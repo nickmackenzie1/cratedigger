@@ -225,14 +225,19 @@
       // the 500px cover where the address has one (Cover Art Archive, Internet Archive), for the big picture at the top
       const bigArt = u => String(u || '').replace(/-250\.jpg$/, '-500.jpg').replace(/_thumb250\.jpg$/, '_thumb500.jpg') || null;
       // "from 1972" when a record is much older than the play (crate digging); nothing for new music
-      const yearOf = p => { const y = +String(p.release || '').slice(0, 4), at = new Date(p.at).getFullYear(); return y > 1900 && at - y >= 3 ? y : null; };
+      const yearOf = p => { if (String(p.release || '').startsWith('1950-01-01')) return null; const y = +String(p.release || '').slice(0, 4), at = new Date(p.at).getFullYear(); return y > 1900 && at - y >= 3 ? y : null; };
       // KEXP's DJs: photo, and whether they're still on air (loaded once a visit; kept a week on the NAS)
       const hostOf = name => { if (!K.hosts) { K.hosts = {}; getJson('api/radio/kexp?view=hosts').then(h => { K.hosts = h || {}; if (api.ui.currentRoute() === 'view-kexp-history') api.ui.refresh(); }, () => {}); } return K.hosts[name] || null; };
       const djFace = (name, big) => { const h = hostOf(name); return h && h.image ? `<img class="kx-dj${big ? ' big' : ''}" src="${E(h.image)}" alt="" loading="lazy" onerror="this.remove()">` : ''; };
       const art = (img, head) => img ? `<img src="${E(img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : head ? `<i class="rd-noart">${api.ui.icon('list-music')}</i>` : '';
       const aBtn = a => `<button class="kx-link" data-k="artist" data-a="${E(a)}">${E(a)}</button>`;
       const rowArtist = r => `<li class="kx-row" data-k="artist" data-a="${E(r.artist)}">${art(r.image)}<div class="rd-t"><b>${E(r.artist)}</b><span class="muted">${n(r.plays, 'play', 'plays')}${r.songs ? ' · ' + n(r.songs, 'song', 'songs') : ''} · last ${ago(r.last)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
-      const rowSong = r => `<li class="kx-row" data-k="song" data-a="${E(r.artist)}" data-s="${E(r.song)}">${art(r.image)}<div class="rd-t"><b>${E(r.song)}</b><span class="muted">${E(r.artist)} · ${n(r.plays, 'play', 'plays')} · last ${ago(r.last)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
+      // show themes and weekly rituals (services/kexp-djs.js, 2026-12-09): labelled, so a list led by them says why
+      const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const ritualOf = (a, s) => { if (!K.rituals) { K.rituals = new Map(); getJson('api/radio/kexp?view=rituals').then(l => { K.rituals = new Map((l || []).map(x => [x.k, x])); if (api.ui.currentRoute() === 'view-kexp-history' && l && l.length) api.ui.refresh(); }, () => {}); }
+        const x = window.CadenceSongKey && K.rituals.get(window.CadenceSongKey.songKey(a, s)); if (!x) return '';
+        return ` · <span class="kx-rit">${x.kind === 'theme' ? `${E(x.program || 'a show')}'s theme` : `${DAYS[x.weekday] || 'weekly'} ritual${x.program ? ' on ' + E(x.program) : ''}`}</span>`; };
+      const rowSong = r => `<li class="kx-row" data-k="song" data-a="${E(r.artist)}" data-s="${E(r.song)}">${art(r.image)}<div class="rd-t"><b>${E(r.song)}</b><span class="muted">${E(r.artist)} · ${n(r.plays, 'play', 'plays')} · last ${ago(r.last)}${ritualOf(r.artist, r.song)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
       const rowAlbum = r => `<li class="kx-row" data-k="artist" data-a="${E(r.artist)}">${art(r.image)}<div class="rd-t"><b>${E(r.album)}</b><span class="muted">${E(r.artist)}${r.label ? ' · ' + E(r.label) : ''} · last ${ago(r.last)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
       const rowShow = r => `<li class="kx-row" data-k="program" data-v="${E(r.program)}">${art(r.image)}<div class="rd-t"><b>${E(r.program)}</b><span class="muted">${n(r.shows, 'show', 'shows')} · last ${ago(r.last)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
       const rowDj = r => `<li class="kx-row" data-k="dj" data-v="${E(String(r.hosts).split(', ')[0])}">${djFace(String(r.hosts).split(', ')[0])}<div class="rd-t"><b>${E(r.hosts)}</b><span class="muted">${(hostOf(String(r.hosts).split(', ')[0]) || {}).active === false ? 'former KEXP DJ · ' : ''}${E(r.programs || '')} · ${n(r.shows, 'show', 'shows')} · last ${ago(r.last)}</span></div><span class="kx-n">${(+r.plays).toLocaleString()}</span></li>`;
@@ -462,11 +467,12 @@
           } else if (K.tab === 'said') {
             // every comment KEXP DJs have written about what they played, searchable (2026-12-05)
             const q = K.sq || '', r = q.length > 1 ? kget(`view=said-search&q=${enc(q)}&limit=80`) : null;
+            const music = api.storage.get('kxMusicOnly') !== false;   // announcements (tickets, giveaways, birthdays…) left out unless asked for
             const one = c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted kx-sm"><button class="kx-link" data-song="${E(c.song || '')}" data-song-artist="${E(c.artist)}"><b>${E(c.song || '')}</b></button> · <a href="#" data-k="artist" data-a="${E(c.artist)}">${E(c.artist)}</a> · ${E(c.hosts || 'a KEXP DJ')} · ${E(new Date(c.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</div></li>`;
-            inner = `<form class="rd-find" id="kx-sf"><input class="inp" id="kx-sq" type="search" placeholder="A word, a band, a place" aria-label="Search what KEXP DJs have said" value="${E(q)}"><button class="btn" type="submit">Search</button></form>
+            inner = `<label class="kx-tog"><input type="checkbox" id="kx-music" ${music ? 'checked' : ''}> Only notes about the music (no tickets, giveaways or announcements)</label><form class="rd-find" id="kx-sf"><input class="inp" id="kx-sq" type="search" placeholder="A word, a band, a place" aria-label="Search what KEXP DJs have said" value="${E(q)}"><button class="btn" type="submit">Search</button></form>
               <p class="muted">What KEXP DJs wrote about the songs they played: stories behind a record, where a band is from, who's coming to town.</p>
               ${!r ? '' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? '<p class="muted">The DJs\' comments are still being made searchable. This takes a while the first time; check back later.</p>'
-              : !r.list.length ? '<p class="muted">Nothing found.</p>' : `<ol class="kx-said">${r.list.map(one).join('')}</ol>`}`;
+              : !r.list.filter(c => !music || !c.notice).length ? `<p class="muted">Nothing found${music && r.list.length ? ' about the music; the rest are announcements' : ''}.</p>` : `<ol class="kx-said">${r.list.filter(c => !music || !c.notice).map(one).join('')}</ol>`}`;
           } else if (K.tab === 'day') {
             // On this day (2026-12-09): every year's plays on a date, the days one artist took over the station, and the
             // biggest of those days (services/kexp-djs.js; worked out weekly, the years read when asked)
@@ -546,6 +552,7 @@
         const sm = root.querySelector('#kx-segmany'); if (sm) sm.onchange = () => { K.segMany = sm.checked; api.ui.refresh(); };
         const ss = root.querySelector('#kx-segst'); if (ss) ss.onchange = () => { K.segSt = ss.checked; api.storage.set('segSt', ss.checked); api.ui.refresh(); };
         const cd = root.querySelector('#kx-cdj'); if (cd) cd.onchange = () => { K.cdj = cd.checked; api.ui.refresh(); };
+        const mo = root.querySelector('#kx-music'); if (mo) mo.onchange = () => { api.storage.set('kxMusicOnly', mo.checked); api.ui.refresh(); };
         const cb = root.querySelector('#kx-com'); if (cb) cb.onchange = () => { api.storage.set('kComments', cb.checked); api.ui.refresh(); };
       } });
       // fresh numbers each time you open it or come back to the tab (the NAS saves new plays every 5 minutes)
@@ -624,6 +631,7 @@
     .kx-link{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left} .kx-link:hover{text-decoration:underline}
     .kx-c summary{cursor:pointer;font-size:12px;color:var(--muted)} .kx-c p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
     .kx-back{align-self:flex-start;display:inline-flex;gap:6px;align-items:center}
+    .kx-rit{font-style:italic}
     .kx-fill{margin:4px 0 12px;font-size:13px}.kx-fbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 4px;max-width:520px}.kx-fbar span{display:block;height:100%;background:var(--accent);opacity:.7}
     .kx-hrs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 0 0}.kx-hrs span{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
     .kx-hl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px}.kx-habits{margin:6px 0 2px}
