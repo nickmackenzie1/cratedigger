@@ -632,3 +632,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   job instead of making the page wait. Background work: a network blip or a slow Ollama is only a Problem when it
   happens three times in a row; RPM waits half an hour when Ollama is slow; a Discogs token it won't accept (401) is a
   note in the Job log, tried again daily. Wording: "the server", not "the NAS", on Problems and KEXP through the years.
+- (2026-12-09) Year-end lists: Album of the Year's combined ranking is no longer counted as one more list (it's made
+  from everyone's lists, so it double-counted). It shows beside each pick ("Album of the Year #4") and has its own tab,
+  By Album of the Year. Most listed counts publications, each once: a list that comes through an aggregator (an AOTY
+  copy of Pitchfork's) is credited to the publication, and the publication's own copy wins when both are read.
+  Still open: an "Add a list" box (paste a list or upload a saved page) for sites that block automated reading.

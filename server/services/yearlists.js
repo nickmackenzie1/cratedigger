@@ -79,8 +79,8 @@ async function get(url) {
   catch (e) { if (/\b(403|503)\b/.test(e.message) && !/browser check/.test(e.message)) throw new Error(`${e.message}: ${BLOCKED}`); throw e; }
 }
 async function get1(url) {
-  const test = process.env.YL_TEST_ORIGIN;
-  if (test && url.startsWith(test)) { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return { url: r.url || url, html: await r.text() }; }
+  const test = (process.env.YL_TEST_ORIGIN || '').split(',').filter(Boolean).find(o => url.startsWith(o));
+  if (test) { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return { url: r.url || url, html: await r.text() }; }
   const r = await require('../lib/net').safeFetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' }, timeout: 20000 }, 4 * 1024 * 1024);
   return { url: r.url, html: r.buf.toString('utf8') };
 }
@@ -382,28 +382,61 @@ function radarFirst(ak) {
   }
   const t = radarSeen.m.get(ak); return t ? new Date(t).toISOString().slice(0, 10) : null;
 }
+// Rankings, not lists (user, 2026-12-09): Album of the Year's combined ranking is made from everyone else's lists, so
+// it isn't counted as one more list; it shows beside each pick ("Album of the Year #4") and has its own ordering.
+const RANKINGS = () => new Set((process.env.YL_RANKING_SITES || 'albumoftheyear.org').split(',').map(s => s.trim()).filter(Boolean));
+// Each publication counts once: a list that came through a site that collects other people's lists (an AOTY copy of
+// Pitchfork's) is credited to the publication, and the same publication's list with the same name is read once.
+const AGGREGATORS = new Set(['albumoftheyear.org']);
+function publication(l) {
+  if (!AGGREGATORS.has(l.site)) return l.siteName;
+  const m = /\/list\/\d+-([a-z0-9-]+?)-(?:the-)?(?:\d+-)?(?:best|top|favou?rite)/i.exec(l.url);
+  return m ? m[1].replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : (String(l.title || '').split(/[:'’|–—-]/)[0].trim() || l.siteName);
+}
+const pubKey = s => String(s || '').toLowerCase().replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '');
+const listKey = l => pubKey(l.pub) + '|' + String(l.title || '').toLowerCase().replace(/\b(the|of|best|top|\d+)\b/g, '').replace(/[^a-z]+/g, '');
+async function enrich(g) {
+  if (g.kexp !== undefined) return g;
+  g.kexp = await kexpFor(g.artist, g.title, g.kind);
+  g.stations = stationsFor(g.artist, g.title, g.kind);
+  g.chart = chartFor(g.artist, g.title, g.kind);
+  g.radar = radarFirst(SK.artistKey(g.artist));
+  return g;
+}
 async function view(year = thisYear(), { limit = 400 } = {}) {
   const key = 'view' + year, had = meta.get(key); if (had && Date.now() - had.at < 10 * 60e3) return had.v;
-  const L = lists(year), groups = new Map();
-  for (const l of L.lists) for (const p of l.picks) {
+  const L = lists(year), groups = new Map(), R = RANKINGS();
+  // the rankings: each record's place
+  const ranking = new Map(), rankLists = L.lists.filter(l => R.has(l.site));
+  for (const l of rankLists) l.picks.forEach((p, i) => { const k = SK.songKey(p.artist, p.title); if (k && !ranking.has(k)) ranking.set(k, { pos: p.pos ?? i + 1, url: l.url, name: l.siteName, artist: p.artist, title: p.title, kind: p.kind || l.kind, extra: p.extra }); });
+  // the lists: one per publication and name
+  const seenList = new Map(), counted = [];
+  for (const l of L.lists.filter(l => !R.has(l.site))) {
+    l.pub = publication(l); const lk = listKey(l);
+    if (seenList.has(lk)) { const keep = seenList.get(lk); if (!AGGREGATORS.has(keep.site) || AGGREGATORS.has(l.site)) continue; counted.splice(counted.indexOf(keep), 1); }   // the publication's own copy wins
+    seenList.set(lk, l); counted.push(l);
+  }
+  for (const l of counted) for (const p of l.picks) {
     const k = SK.songKey(p.artist, p.title); if (!k) continue;
     const g = groups.get(k) || { artist: p.artist, title: p.title, kind: p.kind || l.kind, extra: p.extra, on: [] }; groups.set(k, g);
-    if (!g.on.some(o => o.url === l.url)) g.on.push({ site: l.site, siteName: l.siteName, list: l.title, url: l.url, pos: p.pos });
+    if (!g.on.some(o => o.url === l.url)) g.on.push({ site: l.site, siteName: l.pub, list: l.title, url: l.url, pos: p.pos });
     if (g.kind === 'mixed' && p.kind && p.kind !== 'mixed') g.kind = p.kind;
   }
-  const all = [...groups.values()].map(g => ({ ...g, sites: new Set(g.on.map(o => o.site)).size, best: Math.min(...g.on.map(o => o.pos ?? 999)) }))
-    .sort((a, b) => b.sites - a.sites || b.on.length - a.on.length || a.best - b.best || a.artist.localeCompare(b.artist));
+  const rankOf = k => { const r = ranking.get(k); return r ? { pos: r.pos, url: r.url, name: r.name } : null; };
+  const all = [...groups.entries()].map(([k, g]) => ({ ...g, k, sites: new Set(g.on.map(o => pubKey(o.siteName))).size, best: Math.min(...g.on.map(o => o.pos ?? 999)), rank: rankOf(k) }))
+    .sort((a, b) => b.sites - a.sites || b.on.length - a.on.length || (a.rank ? a.rank.pos : 999) - (b.rank ? b.rank.pos : 999) || a.best - b.best || a.artist.localeCompare(b.artist));
   const top = all.slice(0, +limit || 400);
-  for (const [i, g] of top.entries()) {
-    g.kexp = await kexpFor(g.artist, g.title, g.kind);
-    g.stations = stationsFor(g.artist, g.title, g.kind);
-    g.chart = chartFor(g.artist, g.title, g.kind);
-    g.radar = radarFirst(SK.artistKey(g.artist));
-    if (i % 20 === 19) await tick();
+  for (const [i, g] of top.entries()) { await enrich(g); if (i % 20 === 19) await tick(); }
+  // the ranking's own order, with the lists each record is on
+  const byGroup = new Map(all.map(g => [g.k, g])), byRank = [];
+  for (const [k, r] of [...ranking.entries()].sort((a, b) => a[1].pos - b[1].pos).slice(0, 100)) {
+    const g = byGroup.get(k) || { k, artist: r.artist, title: r.title, kind: r.kind, extra: r.extra, on: [], sites: 0, rank: rankOf(k) };
+    await enrich(g); byRank.push(g); if (byRank.length % 20 === 0) await tick();
   }
   const ys = String(year), earlier = (a, b) => a && (!b || a < b);
   const v = {
-    year: +year, lists: L.lists.length, sites: new Set(L.lists.map(l => l.site)).size, picks: all.length,
+    year: +year, lists: counted.length, sites: new Set(counted.map(l => pubKey(l.pub))).size, picks: all.length,
+    rankings: rankLists.map(l => ({ name: l.siteName, url: l.url, n: l.picks.length })), byRank,
     consensus: top.filter(g => g.on.length >= 2).slice(0, 100),        // on more than one list (most sites first)
     // KEXP before the year the lists are about (or before any other station we track)
     calledIt: top.filter(g => g.kexp && (g.kexp.first || g.kexp.artistFirst) && (earlier(g.kexp.first || g.kexp.artistFirst, ys) || (g.stations && earlier(g.kexp.first || g.kexp.artistFirst, g.stations.first))))

@@ -22,6 +22,7 @@ const PAGES = {
   // built by script: the list only in the page's data
   '/2026/top-picks-2026/': page('Our top picks of 2026', `<div id="app"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { picks: [{ name: 'Searows – Death in the Business of Whaling' }, { name: 'Lambchop – Punching the Clown' }, { name: 'Tomberlin – Projected Self' }, { name: 'Squirrel Flower – Tomorrow’s Fire' }, { name: 'Waxahatchee – Tigers Blood' }] } })}</script>`),
   // prose only: for the AI
+  '/rank/best-of-2026': page('Best Albums of 2026: the ranking', ['1. Searows – Death in the Business of Whaling', '2. Tomberlin – Projected Self', '3. Mk.gee – Two Star & the Dream Police', '4. Wet Leg – Moisturizer', '5. Lambchop – Punching the Clown'].map(x => `<h3>${x}</h3>`).join('')),
   '/2026/staff-favourites-2026/': page('Staff favourites 2026', '<p>Nothing beat Searows and their record Death in the Business of Whaling this year. We also loved Lambchop, whose Punching the Clown we played all winter, and Tomberlin for Projected Self.</p>'),
 };
 let fake, B, server, dir;
@@ -46,7 +47,7 @@ test.beforeAll(async () => {
   ins.run(T('2025-03-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling'); ins.run(T('2026-02-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling');
   ins.run(T('2026-05-01'), 'Lambchop', 'Punching the Clown', 'Punching the Clown (Deluxe Edition)');
   k.close();
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, YL_TEST_ORIGIN: F, YL_BUILTIN: '0', YL_YEAR: '2026', YL_GAP_MS: '10', YL_STEP_HERE: '1', OLLAMA_URL: F, ANTHROPIC_API_KEY: '', CHARTS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0', RPM: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, YL_TEST_ORIGIN: F + ',' + F.replace('127.0.0.1', 'localhost'), YL_RANKING_SITES: 'localhost', YL_BUILTIN: '0', YL_YEAR: '2026', YL_GAP_MS: '10', YL_STEP_HERE: '1', OLLAMA_URL: F, ANTHROPIC_API_KEY: '', CHARTS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0', RPM: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
   globalThis.F = F;
 });
@@ -78,13 +79,26 @@ test('the lists found and read, then checked against KEXP', async () => {
   expect(v.unplayed.map(g => g.artist)).not.toContain('Searows');
 });
 
+test('a ranking shows beside the picks, not as one more list', async () => {
+  expect((await api('/sites', { action: 'add', url: globalThis.F.replace('127.0.0.1', 'localhost') + '/rank/best-of-2026', name: 'The Ranking' })).ok).toBe(true);
+  for (let i = 0; i < 4; i++) await api('/step', {});
+  const v = await api('');
+  expect(v).toMatchObject({ lists: 4, sites: 1, rankings: [{ name: 'The Ranking', n: 5 }] });
+  expect(v.consensus.find(g => g.title === 'Death in the Business of Whaling')).toMatchObject({ sites: 1, rank: { pos: 1 } });
+  expect(v.byRank.map(g => g.title).slice(0, 3)).toEqual(['Death in the Business of Whaling', 'Projected Self', 'Two Star & the Dream Police']);
+  expect(v.byRank[2]).toMatchObject({ on: [], kexp: { plays: 0 } });          // only on the ranking: still shown there, checked like the rest
+});
+
 test('the page', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(B + '/#view-yearlists'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText('4 lists from 1 site')).toBeVisible();
+  await expect(page.getByText('4 lists from 1 publication')).toBeVisible();
   const r = page.locator('.yl-r', { hasText: 'Death in the Business of Whaling' }).first();
   await expect(r).toContainText('Test Weekly: The 10 Best Albums Of 2026 #3');
   await expect(r).toContainText('KEXP first played it March 1, 2025 (2 plays)');
+  await expect(r).toContainText('Album of the Year #1');
+  await page.getByRole('tab', { name: 'By Album of the Year' }).click();
+  await expect(page.locator('.yl-r').nth(1)).toContainText('Projected Self');
   await page.getByRole('tab', { name: 'KEXP had it first' }).click();
   await expect(page.locator('.yl-r', { hasText: 'Searows' }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'No station played' }).click();

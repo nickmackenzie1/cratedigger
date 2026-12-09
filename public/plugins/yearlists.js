@@ -5,7 +5,7 @@
 (() => {
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const longDay = d => d ? new Date(String(d).slice(0, 10) + (String(d).length === 7 ? '-15' : '') + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'long', ...(String(d).length > 7 ? { day: 'numeric' } : {}), timeZone: 'UTC' }) : '';
-  const TABS = [['most', 'Most listed'], ['first', 'KEXP had it first'], ['unplayed', 'No station played'], ['charted', 'Charted too'], ['lists', 'Every list'], ['sites', 'Sites']];
+  const TABS = [['most', 'Most listed'], ['rank', 'By Album of the Year'], ['first', 'KEXP had it first'], ['unplayed', 'No station played'], ['charted', 'Charted too'], ['lists', 'Every list'], ['sites', 'Sites']];
   Cadence.registerPlugin({
     id: 'yearlists', name: 'Year-end lists', version: '1.0.0', category: 'Music', color: '#6a7a5a',
     icon: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -27,7 +27,8 @@
       const have = g => !!(S.owned && window.CadenceSongKey && S.owned[window.CadenceSongKey.songKey(g.artist, g.title)]);
       // each list it's on: the site, the list's own name (shortened), its number there
       const short = t => { t = String(t || '').replace(/\s*[|–—-]\s*[^|–—-]*$/, '').trim(); return t.length > 44 ? t.slice(0, 42) + '…' : t; };
-      const where = g => g.on.map(o => `<a href="${E(o.url)}" target="_blank" rel="noopener" class="yl-on" title="${E(o.list || '')}">${E(o.siteName)}${o.list ? ': ' + E(short(o.list)) : ''}${o.pos != null ? ' #' + o.pos : ''}</a>`).join('');
+      const rankChip = g => g.rank ? `<a href="${E(g.rank.url)}" target="_blank" rel="noopener" class="yl-on yl-rk" title="Album of the Year's ranking of every publication's list">Album of the Year #${g.rank.pos}</a>` : '';
+      const where = g => rankChip(g) + g.on.map(o => `<a href="${E(o.url)}" target="_blank" rel="noopener" class="yl-on" title="${E(o.list || '')}">${E(o.siteName)}${o.list ? ': ' + E(short(o.list)) : ''}${o.pos != null ? ' #' + o.pos : ''}</a>`).join('');
       const facts = g => {
         const f = [];
         if (g.kexp && g.kexp.first) f.push(`KEXP first played it ${E(longDay(g.kexp.first))} (${g.kexp.n.toLocaleString('en-CA')} play${g.kexp.n === 1 ? '' : 's'})`);
@@ -40,10 +41,10 @@
       };
       const row = (g, i) => `<li class="yl-r"><span class="yl-n">${i + 1}</span><div class="yl-b">
           <div>${g.kind === 'songs' ? `<a href="#view-song" data-song="${E(g.title)}" data-song-artist="${E(g.artist)}"><b>${E(g.title)}</b></a>` : `<b>${E(g.title)}</b>`} <span class="muted">· <a href="#" data-artist="${E(g.artist)}">${E(g.artist)}</a>${g.extra ? ' · ' + E(g.extra) : ''}${g.kind === 'albums' ? ' · album' : g.kind === 'songs' ? ' · song' : ''}</span></div>
-          <div class="yl-w">${g.sites > 1 ? `<span class="yl-c">${g.sites} sites</span>` : ''}${where(g)}</div>${facts(g)}</div></li>`;
+          <div class="yl-w">${g.sites > 1 ? `<span class="yl-c">${g.sites} publications</span>` : ''}${where(g)}</div>${facts(g)}</div></li>`;
       const listOf = (rows, empty, note = '') => rows && rows.length ? `${note ? `<p class="muted yl-note">${note}</p>` : ''}<ol class="yl-l">${rows.map(row).join('')}</ol>${rows.some(g => g.kind === 'songs') ? `<p><button class="btn sm" data-yl="play">${api.ui.icon('play')}Play the songs</button>${window.CadenceND && window.CadenceND.on ? ' <button class="btn sm ghost" data-yl="nd">Save the songs to Navidrome</button>' : ''}</p>` : ''}` : `<p class="muted">${empty}</p>`;
       const years = () => { const n = new Date(), y = n.getMonth() >= 5 ? n.getFullYear() : n.getFullYear() - 1; return [y, y - 1, y - 2]; };
-      const shown = () => { const d = S.data || {}; return S.tab === 'most' ? d.consensus : S.tab === 'first' ? d.calledIt : S.tab === 'unplayed' ? d.unplayed : S.tab === 'charted' ? d.charted : null; };
+      const shown = () => { const d = S.data || {}; return S.tab === 'most' ? d.consensus : S.tab === 'rank' ? d.byRank : S.tab === 'first' ? d.calledIt : S.tab === 'unplayed' ? d.unplayed : S.tab === 'charted' ? d.charted : null; };
       const sitesHtml = d => `<form class="yl-add" id="yl-add"><input class="inp" name="url" type="url" placeholder="A site's best-of page or year-in-review index" aria-label="Site address" required><input class="inp" name="name" placeholder="Name (optional)" aria-label="Site name"><button class="btn">Add the site</button></form>
           ${S.msg ? `<p class="muted">${E(S.msg)}</p>` : ''}
           <ul class="yl-s">${(d.sitesList || []).map(s => `<li><div><b>${E(s.name)}</b> <span class="muted">· ${s.lists} list${s.lists === 1 ? '' : 's'} read${s.todo ? `, ${s.todo} waiting` : ''}${s.last ? ` · last looked ${E(new Date(s.last).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}` : ' · not looked at yet'}${s.off ? ' · left out' : ''}</span>${s.note ? `<div class="muted yl-sm">${E(s.note)}</div>` : ''}<div class="muted yl-sm">${s.start.map(u => E(u.replace(/^list:/, ''))).join('<br>')}</div></div>
@@ -60,14 +61,15 @@
       api.views.add({ id: 'yearlists', group: 'music', order: 35, title: 'Year-end lists', icon: '🏆', subtitle: "Every site's best of the year", wide: true, render: el => {
         if (!S.data && !S.loading) load();
         const d = S.data;
-        const head = d && !d.error ? `<p class="muted">${d.lists} list${d.lists === 1 ? '' : 's'} from ${d.sites} site${d.sites === 1 ? '' : 's'}, ${d.picks.toLocaleString('en-CA')} different picks.</p>` : '';
+        const head = d && !d.error ? `<p class="muted">${d.lists} list${d.lists === 1 ? '' : 's'} from ${d.sites} publication${d.sites === 1 ? '' : 's'}, ${d.picks.toLocaleString('en-CA')} different picks${(d.rankings || []).length ? `, and Album of the Year's ranking beside them` : ''}.</p>` : '';
         let body;
         if (!d) body = '<p class="muted">Looking…</p>';
         else if (d.error) body = '<p class="muted">The lists aren\'t available right now.</p>';
         else if (S.tab === 'sites') body = sitesHtml(d);
         else if (S.tab === 'lists') body = listsHtml();
         else if (!d.lists) body = `<p class="muted">No lists read yet. They're gathered in the background through the day; <a href="#" data-yl-tab="sites">Sites</a> shows how it's going.</p>`;
-        else body = S.tab === 'most' ? listOf(d.consensus, 'Nothing is on more than one list yet.', 'On more than one list, the most sites first.')
+        else if (S.tab === 'rank') body = listOf(d.byRank, "Album of the Year's ranking hasn't been read for this year. If the site asked for a browser check, Sites says so.", "Album of the Year's ranking, made from every publication's list, in its order. Shown beside the picks, not counted as one more list.");
+        else body = S.tab === 'most' ? listOf(d.consensus, 'Nothing is on more than one list yet.', 'On more than one list, the most publications first. Each publication counts once.')
           : S.tab === 'first' ? listOf(d.calledIt, 'Nothing here yet.', `Picks KEXP played before ${d.year}, or before any other station Stereo follows. Oldest first.`)
           : S.tab === 'unplayed' ? listOf(d.unplayed, 'Every pick was played somewhere.', 'Picks that neither KEXP nor the other stations Stereo follows have played.')
           : listOf(d.charted, 'None of the picks reached the Billboard charts.', 'Picks that also made the Billboard charts.');
@@ -95,7 +97,7 @@
         .yl-t{margin:12px 0 16px}.yl-note{margin:0 0 10px;font-size:13px}.yl-l{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:12px}
         .yl-r,.yl-plain li{display:flex;gap:12px;align-items:baseline}.yl-plain{gap:5px;font-size:14px}.yl-n{min-width:2em;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;flex:none}
         .yl-b{min-width:0}.yl-w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.yl-on,.yl-c{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit}
-        .yl-c{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}
+        .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}
         .yl-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.yl-add .inp[name=url]{flex:1 1 320px}.yl-s{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
         .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-sb{display:flex;gap:6px;flex:none}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
       document.head.appendChild(css);
