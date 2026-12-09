@@ -80,6 +80,9 @@ async function buildDjs(d) {
       local: lo / n, request: rqs / n, notes: since12 ? noted / since12 : null, artistsPer1000: Math.round(artists.size / n * 1000),
       programs: [...programs].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p, c]) => ({ program: p, plays: c })),
       top: [...artists.values()].sort((a, b) => b.plays - a.plays).slice(0, 5),
+      // for "Your DJ" (matched with your Navidrome library when asked): their 300 most-played artists, 100 songs
+      artists: [...artists].sort((a, b) => b[1].plays - a[1].plays).slice(0, 300).map(([k, a]) => [k, a.artist, a.plays]),
+      songs: [...songs.values()].sort((a, b) => b.plays - a.plays).slice(0, 100).map(x => [x.artist, x.song, x.plays]),
       mine,   // turned into signatures below, once every DJ's plays of these songs are counted
       segues: [...pairs.values()].filter(x => x.n >= 3).sort((a, b) => b.n - a.n).slice(0, 6),
       said: notes.slice(-6).reverse() });
@@ -179,6 +182,26 @@ async function build() {
 }
 
 // ---- read by the pages ----
+/* Your DJ (user, 2026-12-09: "your own listening and library"): each DJ matched with your Navidrome library: the share
+   of their plays (their 300 most-played artists) that are artists you have, the artists you share most, and their
+   most-played songs you don't have yet. Nothing is sent anywhere: the library is read from your own Navidrome. */
+async function yourDjs({ dj: only } = {}) {
+  const ND = require('./navidrome');
+  if (!(await ND.ready())) return { off: true };
+  const mine = ND._lib.artists, d = K().open(); tables(d);
+  const out = [];
+  for (const r of d.prepare('SELECT host, json FROM kexp_djs').all()) {
+    if (only && r.host.toLowerCase() !== String(only).toLowerCase()) continue;
+    const j = JSON.parse(r.json); if (!j.artists) continue;
+    const total = j.artists.reduce((s, a) => s + a[2], 0); if (!total) continue;
+    const shared = j.artists.filter(a => mine.has(a[0]));
+    const covered = shared.reduce((s, a) => s + a[2], 0);
+    const missing = (j.songs || []).filter(([a, s]) => !ND.find(a, s) && keep(a)).slice(0, 10).map(([artist, song, plays]) => ({ artist, song, plays }));
+    out.push({ host: r.host, share: covered / total, shared: shared.slice(0, 6).map(a => ({ artist: a[1], plays: a[2] })), missing });
+  }
+  out.sort((a, b) => b.share - a.share);
+  return { list: only ? out : out.slice(0, 10), library: ND._lib.count };
+}
 function dj(name) {
   const d = K().open(); tables(d);
   const r = d.prepare('SELECT json, at FROM kexp_djs WHERE host = ? COLLATE NOCASE').get(String(name || ''));
@@ -223,4 +246,4 @@ function bigDays(limit = 40) {
 if (K().isOn()) {
   sched.add('kexp-djs', build, { label: 'KEXP: DJ pages and the days one artist took over (weekly)', heavy: true, quiet: true, hours: [2, 7], every: 7 * 864e5, first: +process.env.KEXP_DJS_DELAY || 30 * 60e3, retry: 6 * 3600e3 });
 }
-module.exports = { build, dj, onThisDay, bigDays, rituals, local, midnight };
+module.exports = { yourDjs, build, dj, onThisDay, bigDays, rituals, local, midnight };

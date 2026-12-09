@@ -268,6 +268,17 @@
       const mdOf = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       const takeover = x => `<li><span class="kx-wp">${E(new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span><div>${aBtn(x.artist)} <span class="muted">${x.plays} of ${x.total} songs (${Math.round(x.plays / x.total * 100)}%), across ${x.hours} hours</span>${x.died ? `<div class="muted kx-sm">${x.died.after ? 'The day after' : 'The day'} ${E(x.died.name)} died (<a href="${E(x.died.url)}" target="_blank" rel="noopener">MusicBrainz</a>)</div>` : ''}</div>
         ${window.CadenceTimeMachine ? `<button class="btn sm ghost" data-k="tmopen" data-d="${E(x.day)}">Hear that day</button>` : ''}</li>`;
+      // Your DJ (2026-12-09): the DJs whose plays are most the artists in your Navidrome library, and their songs you don't have
+      const yourDjs = () => {
+        const r = kget('view=yourdj'); if (!r || r.error || r.off || !r.list || !r.list.length) return '';
+        return `<div class="kx-you"><h4 class="rd-h">Closest to your library</h4><p class="muted kx-sm">Of each DJ's plays, the share that are artists in your music (${r.library.toLocaleString()} songs in Navidrome).</p>
+          <ol class="kx-list">${r.list.slice(0, 5).map(x => `<li class="kx-row" data-k="dj" data-v="${E(x.host)}"><div class="rd-t"><b>${E(x.host)}</b><span class="muted">${Math.round(x.share * 100)}% · you share ${x.shared.slice(0, 3).map(a => E(a.artist)).join(', ')}</span></div></li>`).join('')}</ol></div>`;
+      };
+      const youAndDj = name => {
+        const r = kget('view=yourdj&dj=' + enc(name)); const x = r && r.list && r.list[0]; if (!x) return '';
+        return `<h4 class="rd-h">You and ${E(name)}</h4><p class="muted kx-sm">${Math.round(x.share * 100)}% of their plays are artists in your music${x.shared.length ? `: ${x.shared.slice(0, 4).map(a => aBtn(a.artist)).join(', ')}` : ''}.</p>
+          ${x.missing.length ? `<p class="muted kx-sm">Their most-played songs you don't have yet:</p><ul class="kx-list">${x.missing.slice(0, 6).map(m => `<li class="kx-row" data-k="song" data-a="${E(m.artist)}" data-s="${E(m.song)}"><div class="rd-t"><b>${E(m.song)}</b><span class="muted">${E(m.artist)}</span></div><span class="kx-n">${m.plays}</span></li>`).join('')}</ul>` : ''}`;
+      };
       // a DJ's page, the weekly part (services/kexp-djs.js): hours, habits, signature songs, segues, their own words
       const djMore = name => {
         const r = kget('view=djstats&dj=' + enc(name));
@@ -284,6 +295,7 @@
             <ul class="kx-list">${r.signatures.map(x => `<li class="kx-row" data-k="song" data-a="${E(x.artist)}" data-s="${E(x.song)}"><div class="rd-t"><b>${E(x.song)}</b><span class="muted">${E(x.artist)} · ${pct(x.share)} of the DJ plays</span></div><span class="kx-n">${x.plays.toLocaleString()}</span></li>`).join('')}</ul>` : ''}
           ${r.segues.length ? `<h4 class="rd-h">Segues they keep doing</h4><ol class="kx-seg">${r.segues.map((x, i) => `<li><div class="kx-sg"><b>${E(x.s1)}</b> <span class="muted">· ${E(x.a1)}</span> <span class="kx-arrow" aria-label="then">→</span> <b>${E(x.s2)}</b> <span class="muted">· ${E(x.a2)}</span></div>
             <div class="muted kx-sm">${x.n} times <button class="btn sm ghost" data-k="djseg" data-i="${i}">Play</button></div></li>`).join('')}</ol>` : ''}
+          ${youAndDj(name)}
           ${r.said.length ? `<h4 class="rd-h">In their words</h4><ol class="kx-said">${r.said.map(c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted kx-sm"><b>${E(c.song)}</b> · ${E(c.artist)} · ${E(name)}, ${E(new Date(c.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</div></li>`).join('')}</ol>` : ''}`;
       };
       const list = (rows, fn, empty) => !rows ? api.ui.skeleton(3, 'Loading') : rows.error ? `<p class="pc-note">${api.ui.icon('refresh-cw')}${E(rows.error)}</p>` : rows.length ? `<ul class="kx-list">${rows.map(fn).join('')}</ul>` : `<p class="muted">${empty}</p>`;
@@ -427,6 +439,7 @@
           if (K.tab === 'top') {
             const rows = kget(`view=top&by=${K.by}&period=${K.period}&limit=100`);
             inner = `<div class="kx-bar">${chips('by', K.by, [['artist', 'Artists'], ['song', 'Songs'], ['album', 'Albums'], ['show', 'Shows'], ['dj', 'DJs']])}${chips('period', K.period, [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['all', 'All time']])}</div>
+              ${K.by === 'dj' ? yourDjs() : ''}
               ${list(rows, K.by === 'song' ? rowSong : K.by === 'album' ? rowAlbum : K.by === 'show' ? rowShow : K.by === 'dj' ? rowDj : rowArtist, K.by === 'show' || K.by === 'dj' ? 'Show names are still being filled in. Check back in a few minutes.' : 'Nothing played in this period yet.')}`;
           } else if (K.tab === 'winners') {
             inner = `<div class="kx-bar">${chips('wby', K.wby, [['artist', 'Artist'], ['song', 'Song'], ['album', 'Album']])}${chips('wper', K.wper, [['month', 'Each month'], ['year', 'Each year']])}</div>

@@ -670,3 +670,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   entries split on data-item="item-" because number 1's block is "primis chart-item"; names can hold <wbr>). The
   newest week of each once a week, then one page every 20 s back to 2001, summarised every 100 pages. Checked on the
   real pages (2003, 2012, 2025): all 100 entries. Charts page: UK singles and UK albums tabs.
+
+- 2026-12-09, Your DJ: the weekly DJ build now keeps each DJ's 300 most-played artists and 100 most-played songs.
+  When Navidrome is set up, Top → DJs starts with "Closest to your library" (the share of each DJ's plays that are
+  artists in your music), and each DJ's page has "You and <DJ>" (artists you share, their most-played songs you don't
+  have yet). Worked out on the box when the page opens, from your own Navidrome; nothing leaves the house. Shows
+  nothing until the next weekly DJ build (or Job log → run kexp-djs) and nothing if Navidrome isn't set up.

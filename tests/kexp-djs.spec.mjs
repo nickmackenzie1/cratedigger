@@ -12,7 +12,12 @@ const freePort = () => new Promise(r => { const s = netServer().listen(0, () => 
 let fake, B, server, dir;
 const T = d => Math.floor(Date.parse(d) / 1000);
 test.beforeAll(async () => {
-  fake = createServer((req, res) => { res.writeHead(404); res.end('{}'); });
+  // a fake KEXP (nothing) and a fake Navidrome holding one song: Pinback's "AFK"
+  fake = createServer((req, res) => {
+    if (req.url.startsWith('/rest/search3')) { res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ 'subsonic-response': { status: 'ok', searchResult3: { song: new URL(req.url, 'http://x').searchParams.get('songOffset') === '0' ? [{ id: 'nd1', title: 'AFK', artist: 'Pinback', album: 'Summer in Abaddon', duration: 240 }] : [] } } })); }
+    res.writeHead(404); res.end('{}');
+  });
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   dir = mkdtempSync(join(tmpdir(), 'cadence-djs-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
   const k = new DatabaseSync(join(dir, 'kexp.db'));
@@ -49,7 +54,7 @@ test.beforeAll(async () => {
     require('./server/services/kexp-djs.js').build().then(r => { console.log(JSON.stringify(r)); process.exit(0); }, e => { console.error(e); process.exit(1); });`], { env, encoding: 'utf8' });
   if (b.status) throw new Error(b.stderr);
   expect(JSON.parse(b.stdout.trim().split('\n').pop()).note).toBe('DJ pages for 1 DJs; 1 days one artist took over; 1 show themes and weekly rituals')   // Kevin Cole's 4 plays are too few; the country show's DJ none;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...env, PORT: String(PORT), KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0' }, stdio: 'ignore' });
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...env, PORT: String(PORT), KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', NAVIDROME_URL: `http://127.0.0.1:${fake.address().port}`, NAVIDROME_USER: 'stereo', NAVIDROME_PASSWORD: 'x' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
 test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -89,10 +94,11 @@ test('the pages', async ({ page }) => {
   await page.getByRole('tab', { name: 'Top' }).click();
   await page.getByRole('tab', { name: 'DJs' }).click();
   await page.getByRole('tab', { name: 'All time' }).click();
-  await page.locator('.kx-row', { hasText: 'Cheryl Waters' }).click();
+  await page.locator('.kx-row', { hasText: 'Cheryl Waters' }).first().click();   // she's also in "Closest to your library"
   await expect(page.locator('.kx-habits')).toContainText('Plays most at 11 AM Seattle time');
   await expect(page.getByRole('heading', { name: 'Their signature songs' })).toBeVisible();
   await expect(page.locator('.kx-said')).toContainText('A San Diego band');
+  await expect(page.getByRole('heading', { name: 'You and Cheryl Waters' })).toBeVisible();   // matched with the fake Navidrome
   await expect(page.locator('body')).not.toContainText('Zach Top');
   expect(errs).toEqual([]);
 });
@@ -103,4 +109,16 @@ test('weekly rituals are found and labelled', async ({ page }) => {
   await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
   await page.getByRole('tab', { name: 'Top' }).click(); await page.getByRole('tab', { name: 'Songs' }).click(); await page.getByRole('tab', { name: 'All time' }).click();
   await expect(page.locator('.kx-row', { hasText: 'Thursday' }).first()).toContainText('Thursday ritual');
+});
+
+// Your DJ (2026-12-09): each DJ matched with your Navidrome library
+test('your DJ: the share of their plays that are artists you have, and their songs you don\'t', async ({ page }) => {
+  const r = await J('view=yourdj');
+  expect(r.list[0]).toMatchObject({ host: 'Cheryl Waters', share: 0.25, shared: [{ artist: 'Pinback', plays: 20 }] });   // 20 of her 80 plays
+  expect(r.list[0].missing.map(m => m.song)).not.toContain('AFK');
+  expect(r.list[0].missing.map(m => m.song)).toEqual(expect.arrayContaining(['Good Morning, Captain', 'Bridge to Hawaii']));
+  await page.goto(B + '/#view-kexp-history'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('tab', { name: 'Top' }).click(); await page.getByRole('tab', { name: 'DJs' }).click(); await page.getByRole('tab', { name: 'All time' }).click();
+  await expect(page.locator('.kx-you')).toContainText('Cheryl Waters');
+  await expect(page.locator('.kx-you')).toContainText('25% · you share Pinback');
 });
