@@ -1,0 +1,96 @@
+// Year-end lists (2026-12-08): a site's index read for its best-of lists, each list read from its headings, from the
+// data a script-built page carries, or by the AI (kept only where the names are on the page), then checked against
+// KEXP's playlist: the picks on more than one site, the ones KEXP played first and the ones no station played.
+import { test, expect } from '@playwright/test';
+import { createServer } from 'node:http';
+import { createServer as netServer } from 'node:net';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+const freePort = () => new Promise(r => { const s = netServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+const T = d => Math.floor(Date.parse(d + 'T18:00:00Z') / 1000);
+
+const page = (title, body) => `<!doctype html><html><head><title>${title}</title></head><body><nav><a href="/">Home</a></nav><h1>${title}</h1>${body}<h3>Related Stories</h3></body></html>`;
+const PAGES = {
+  '/lists/2026/': page('Year in review 2026', `<a href="/2026/best-albums-of-2026/">The 10 Best Albums Of 2026</a> <a href="/2026/best-songs-2026/">Best songs of 2026</a>
+    <a href="/2026/news-tour/">Band announces tour</a> <a href="/2025/best-albums-of-2025/">Best Albums Of 2025</a> <a href="/2026/top-picks-2026/">Our top picks of 2026</a>
+    <a href="/2026/staff-favourites-2026/">Staff favourites 2026</a> <a href="https://elsewhere.example/best-2026/">Best of 2026 elsewhere</a>`),
+  '/2026/best-albums-of-2026/': page('The 10 Best Albums Of 2026', ['3. Searows – Death in the Business of Whaling (Last Recordings)', '2. Built to Spill – Carry the Zero (Warner)', '1. Lambchop – Punching the Clown (Merge)', '4. Hiss Golden Messenger – Jump for Joy', '5. Glob Deejay – Rave Notes'].map(x => `<h2>${x}</h2><p>Words about it.</p>`).join('')),
+  '/2026/best-songs-2026/': page('Best songs of 2026', '<ul>' + ['Built to Spill - “Carry the Zero”', 'Wet Leg – “Catch These Fists”', 'Searows – “Dearly Missed”', 'Mk.gee – “Alesis”', 'Nilüfer Yanya – “Method Actor”'].map(x => `<li>${x}</li>`).join('') + '</ul>'),
+  // built by script: the list only in the page's data
+  '/2026/top-picks-2026/': page('Our top picks of 2026', `<div id="app"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { picks: [{ name: 'Searows – Death in the Business of Whaling' }, { name: 'Lambchop – Punching the Clown' }, { name: 'Tomberlin – Projected Self' }, { name: 'Squirrel Flower – Tomorrow’s Fire' }, { name: 'Waxahatchee – Tigers Blood' }] } })}</script>`),
+  // prose only: for the AI
+  '/2026/staff-favourites-2026/': page('Staff favourites 2026', '<p>Nothing beat Searows and their record Death in the Business of Whaling this year. We also loved Lambchop, whose Punching the Clown we played all winter, and Tomberlin for Projected Self.</p>'),
+};
+let fake, B, server, dir;
+test.beforeAll(async () => {
+  fake = createServer(async (req, res) => {
+    if (PAGES[req.url]) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(PAGES[req.url]); }
+    if (req.url === '/api/tags') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ models: [{ name: 'qwen3:8b' }] })); }
+    if (req.url === '/api/chat') {
+      let body = ''; for await (const c of req) body += c; const p = JSON.parse(body).messages.at(-1).content;
+      const rows = p.includes('Staff favourites') ? [{ pos: null, artist: 'Searows', title: 'Death in the Business of Whaling', kind: 'album' }, { artist: 'Lambchop', title: 'Punching the Clown', kind: 'album' }, { artist: 'Tomberlin', title: 'Projected Self', kind: 'album' }, { artist: 'Phoebe Bridgers', title: 'Punisher', kind: 'album' }] : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ message: { content: JSON.stringify(rows) }, prompt_eval_count: 100, eval_count: 40 }));
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r)); const F = `http://127.0.0.1:${fake.address().port}`;
+  dir = mkdtempSync(join(tmpdir(), 'cadence-yl-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;
+  const k = new DatabaseSync(join(dir, 'kexp.db'));
+  k.exec(`CREATE TABLE kexp_plays (id INTEGER PRIMARY KEY, airdate INTEGER NOT NULL, artist TEXT, song TEXT, album TEXT, label TEXT, release_date TEXT, rotation TEXT, comment TEXT, live INTEGER, local INTEGER, request INTEGER, image TEXT, show_id INTEGER);
+    CREATE TABLE kexp_meta (k TEXT PRIMARY KEY, v TEXT); INSERT INTO kexp_meta VALUES ('fix_airbreak', '1'), ('fix_inclusive', '1');`);
+  const ins = k.prepare('INSERT INTO kexp_plays (airdate, artist, song, album) VALUES (?, ?, ?, ?)');
+  ins.run(T('2025-03-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling'); ins.run(T('2026-02-01'), 'Searows', 'Dearly Missed', 'Death in the Business of Whaling');
+  ins.run(T('2026-05-01'), 'Lambchop', 'Punching the Clown', 'Punching the Clown (Deluxe Edition)');
+  k.close();
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, YL_TEST_ORIGIN: F, YL_BUILTIN: '0', YL_YEAR: '2026', YL_GAP_MS: '10', OLLAMA_URL: F, ANTHROPIC_API_KEY: '', CHARTS: '0', KEXP_LOG: '1', KEXP_API: F, KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', PITCHFORK: '0', RPM: '0' }, stdio: 'ignore' });
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+  globalThis.F = F;
+});
+test.afterAll(() => { server && server.kill(); fake && fake.close(); rmSync(dir, { recursive: true, force: true }); });
+const api = async (p, body) => (await fetch(B + '/api/radio/year-lists' + p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})).json();
+
+test('the lists found and read, then checked against KEXP', async () => {
+  test.setTimeout(60000);
+  expect(await api('/sites', { action: 'add', url: globalThis.F + '/lists/2026/', name: 'Test Weekly' })).toMatchObject({ ok: true });
+  expect((await api('/step', {})).note).toBe('Year-end lists: Test Weekly: 4 new lists');     // not the 2025 one, the news, or another site
+  let n; for (let i = 0; i < 6 && !/lists read/.test(n = (await api('/step', {})).note); i++);
+  expect(n).toBe('Year-end lists: 4 lists read for 2026');
+  const L = await api('/lists');
+  const by = Object.fromEntries(L.lists.map(l => [l.title, l]));
+  expect(by['The 10 Best Albums Of 2026']).toMatchObject({ ranked: true, kind: 'albums', how: 'page' });
+  expect(by['The 10 Best Albums Of 2026'].picks[0]).toEqual({ pos: 3, artist: 'Searows', title: 'Death in the Business of Whaling', extra: 'Last Recordings', kind: 'albums' });
+  expect(by['Best songs of 2026'].picks.map(p => p.title)).toContain('Carry the Zero');
+  expect(by['Our top picks of 2026']).toMatchObject({ how: 'page data' });
+  expect(by['Staff favourites 2026']).toMatchObject({ how: 'AI, checked against the page', dropped: 1 });   // Phoebe Bridgers isn't on the page
+  expect(by['Staff favourites 2026'].picks.map(p => p.artist)).toEqual(['Searows', 'Lambchop', 'Tomberlin']);
+  const v = await api('');
+  expect(v).toMatchObject({ year: 2026, lists: 4, sites: 1 });
+  const most = v.consensus.find(g => g.title === 'Death in the Business of Whaling');
+  expect(most.on.length).toBe(3);
+  expect(most.kexp).toMatchObject({ first: '2025-03-01', n: 2 });                       // KEXP had it the year before
+  expect(v.calledIt.map(g => g.title)).toContain('Death in the Business of Whaling');
+  expect(v.all.find(g => g.title === 'Punching the Clown' && g.kind === 'albums').kexp).toMatchObject({ first: '2026-05-01' });   // the deluxe edition counts
+  expect(v.unplayed.map(g => g.artist)).toContain('Tomberlin');
+  expect(v.unplayed.map(g => g.artist)).not.toContain('Searows');
+});
+
+test('the page', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(B + '/#view-yearlists'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText('4 lists from 1 site')).toBeVisible();
+  const r = page.locator('.yl-r', { hasText: 'Death in the Business of Whaling' }).first();
+  await expect(r).toContainText('Test Weekly: The 10 Best Albums Of 2026 #3');
+  await expect(r).toContainText('KEXP first played it March 1, 2025 (2 plays)');
+  await page.getByRole('tab', { name: 'KEXP had it first' }).click();
+  await expect(page.locator('.yl-r', { hasText: 'Searows' }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'No station played' }).click();
+  await expect(page.locator('.yl-r', { hasText: 'Tomberlin' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Every list' }).click();
+  await expect(page.locator('details', { hasText: 'Staff favourites 2026' })).toContainText('read with the AI, checked against the page');
+  await page.getByRole('tab', { name: 'Sites' }).click();
+  await expect(page.locator('.yl-s li', { hasText: 'Test Weekly' })).toContainText('4 lists read');
+  expect(errs).toEqual([]);
+});

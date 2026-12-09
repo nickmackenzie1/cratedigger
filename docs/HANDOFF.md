@@ -522,3 +522,16 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
     estimated; part 2 the other stations' plays, separately. Never keys, tokens or the user's own listening.
     Show the size before download; split into parts if large.
   The other stations make "heard it first" stronger: "KEXP played it N months before any other station we track".
+- (2026-12-08) Year-end lists, user's idea ("all these websites are releasing top 10s for end of year… I would like it
+  all", e.g. KCRW's best of 2026, Stereogum's year in review, Arctic Drones' "15 albums you might have missed" series).
+  Built: services/yearlists.js (data/yearlists.db) and the Year-end lists page. Each site's index pages are read for
+  links to best-of lists with the year, every list read once: headings and list items first, then the data a
+  script-built page carries (JSON-LD, Next.js), then the AI, keeping only names that are on the page. Checked against
+  KEXP (first play of the artist and of the record or song, deluxe editions count), the other stations, Billboard,
+  Radar's first sighting and your music folder / Navidrome. Tabs: Most listed, KEXP had it first, No station played,
+  Charted too, Every list (as printed, linked), Sites (add any site's best-of or index page; leave one out).
+  Built in: Stereogum, Arctic Drones, KCRW. KCRW's page is built by script; if it carries no data, it falls to the AI
+  or shows as "no list found" on Sites, then needs its own reader. Not tried on the real sites from here (the
+  workspace can't reach them): check Sites on the box after the first runs. Ideas left: more built-in sites
+  (Pitchfork, NPR, The Quietus, Bandcamp Daily, KEXP's own lists, Exclaim! and CBC for Canada), a consensus score that
+  weighs rank, and lists from past years.
