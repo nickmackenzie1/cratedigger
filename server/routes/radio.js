@@ -7,6 +7,7 @@ const radio = require('../services/radio');
 module.exports = async function radioRoutes(req, res, { url, p }) {
   if (!p.startsWith('/api/radio')) return NEXT;
   // AI corrections: the radio names the AI tidied, to check and undo
+  if (p === '/api/radio/health' && req.method === 'GET') return send(res, 200, require('../services/health').check());   // data health (2026-12-09)
   if (p === '/api/radio/names' && req.method === 'GET') return send(res, 200, radio.names({ kind: url.searchParams.get('kind') || 'all', q: url.searchParams.get('q') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
   if (p === '/api/radio/names' && req.method === 'POST') {
     const b = await readJson(req);

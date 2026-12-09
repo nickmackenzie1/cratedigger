@@ -62,6 +62,14 @@
       const nextStat = j => j.state === 'running' ? stat('Now', 'Running', '', 'jb-live') : j.state === 'paused' ? stat('Next run', 'Paused', '') : j.state === 'finished' ? stat('Next run', 'Done', 'nothing left')
         : j.state === 'waiting' ? stat('Next run', 'Waiting', E(j.waiting ? j.waiting.replace(/^waits /, '') : 'its turn')) : j.next ? stat('Next run', E(until(j.next).replace('in about ', '')), j.every ? E(every(j.every)) : '') : stat('Next run', '–', '');
 
+      // data health (2026-12-09): each source's newest data, and the ones that have gone quiet, in plain words
+      const healthHtml = () => {
+        if (!G.health) { G.health = 'loading'; fetch('api/radio/health').then(r => r.ok ? r.json() : []).then(l => { G.health = l; draw(); }).catch(() => { G.health = []; }); return ''; }
+        if (!Array.isArray(G.health) || !G.health.length) return '';
+        const quiet = G.health.filter(x => x.quiet), every = ms => ms >= 6 * 864e5 ? 'every week' : ms >= 864e5 ? 'every day' : 'every few hours';
+        return `<details class="jb-health"${quiet.length ? ' open' : ''}><summary><b>Sources</b> <span class="muted">${quiet.length ? `${quiet.length} of ${G.health.length} have gone quiet` : `all ${G.health.length} bringing in new data`}</span></summary>
+          <ul>${G.health.map(x => `<li class="${x.quiet ? 'jb-hq' : ''}"><span>${E(x.name)}</span> <span class="muted">${x.last ? 'newest ' + E(ago(Date.parse(x.last))) : 'nothing yet'}${x.quiet ? ` · usually ${every(x.every)}` : ''}</span>${x.quiet && x.note ? `<div class="muted jb-hn">${E(x.note)}</div>` : ''}</li>`).join('')}</ul></details>`;
+      };
       let root = null;
       // stepping aside while you use the app: a setting since 2026-12-05 (off unless you turn it on)
       if (!G.set) fetch('api/radar/jobs-settings').then(r => r.json()).then(v => { G.set = v; draw(); }).catch(() => {});
@@ -82,6 +90,7 @@
           </div>
           <p class="muted jb-intro">Heavy jobs take turns, one at a time.${G.set && G.set.stepAside ? ` Most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.` : ` They keep going while you use ${E(window.CadenceAppName)}.`}</p>
           <label class="muted jb-aside"><input type="checkbox" id="jb-aside" ${G.set && G.set.stepAside ? 'checked' : ''}> Pause the quieter jobs while I'm using ${E(window.CadenceAppName)} (for a slower machine)</label>
+          ${healthHtml()}
           <div id="jb-q">${queueHtml()}</div>
           ${usageHtml()}
           ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
@@ -284,6 +293,7 @@
         .jb-note{font-size:12.5px;margin-top:2px}
         .jb-err{font-size:12.5px;margin-top:4px;padding:6px 8px;border-radius:6px;background:var(--hover)}
         .jb-stats{display:flex;gap:8px}
+        .jb-health{margin:6px 0 14px}.jb-health ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px}.jb-hq>span:first-child{font-weight:600}.jb-hn{font-size:12px;margin-left:12px}
         .jb-stat{width:112px;border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:center;background:var(--bg)}
         .jb-sh{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:600;padding:4px 0;background:var(--hover);color:var(--muted)}
         .jb-sv{font-size:16px;font-weight:650;padding:7px 4px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

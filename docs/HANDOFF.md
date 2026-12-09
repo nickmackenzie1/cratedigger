@@ -646,3 +646,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (main MusicBrainz genre plainly country; alt-country, country rock, Americana don't count: the user keeps Neko
   Case, Drive-By Truckers, Wilco). Wikidata: the link is kept from MusicBrainz; birth and death dates come from
   MusicBrainz (CC0), so no second lookup.
+- (2026-12-09) Data health (services/health.js, GET /api/radio/health): Background work has a Sources section, each
+  source's newest data against how often it usually brings something new (KEXP every 2 h, live stations 12 h, charts
+  weekly; quiet = three times that), open when any has gone quiet, with what to check. On the box: the Billboard
+  charts (utdata's rwd-billboard-data archive, newest week 2026-09-26) and iHeart (2026-11-24) show as quiet; The
+  Current's page collector reported "getaddrinfo EAI_AGAIN www.thecurrent.org" (the box's DNS, now and then).
