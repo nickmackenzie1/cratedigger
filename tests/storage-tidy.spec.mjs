@@ -7,6 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'cadence-tidy-'));
 const require = createRequire(import.meta.url);
+// another spec in the same worker may already have loaded the server's config with its own DATA_DIR (since removed):
+// forget the server's modules so config and storage are read again with this spec's folder
+const SERVER = join(import.meta.dirname, '..', 'server');
+for (const k of Object.keys(require.cache)) if (k.startsWith(SERVER)) delete require.cache[k];
 const S = require('../server/lib/storage.js');
 
 test('plugin history is capped, task history is kept, tidy removes old deletes', async () => {

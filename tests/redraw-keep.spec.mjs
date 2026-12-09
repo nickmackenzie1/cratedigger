@@ -16,7 +16,11 @@ test.beforeAll(async () => {
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, TLS_DIR: join(dir, 'x'), KEXP_LOG: '0', RADIO_WARM: '0' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) return; } catch {} await new Promise(r => setTimeout(r, 100)); }
 });
-test.afterAll(() => { server && server.kill(); rmSync(dir, { recursive: true, force: true }); });
+// wait for the server to exit before removing its folder (it can still be writing, and rmdir then fails with ENOTEMPTY)
+test.afterAll(async () => {
+  if (server && server.exitCode === null) { const gone = new Promise(r => server.once('exit', r)); server.kill(); await gone; }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
 const redraw = page => page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
 
 test('a redraw keeps focus, typing, cursor, loaded pictures and station logos', async ({ page }) => {

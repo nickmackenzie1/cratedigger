@@ -546,3 +546,23 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Not done: KEXP's own plays of country artists are hidden from pages, not deleted.
 - (2026-12-08) Year-end lists: built in now also Pitchfork, NPR Music, The Quietus, Bandcamp Daily, KEXP (DJ and
   listener lists, read from their tables), Exclaim! and CBC Music. Sites you added can be removed.
+- (2026-12-09) **CI was red from 2026-12-06 01:10 UTC to 0.13.40** (17 pushes): none reached `stable`, so the box kept
+  the 2026-12-06 build (ABC Country still collected, 1,809,862 plays in stations.db; no-country job never ran; no
+  yearlists.db; RPM, venues, Navidrome not running). Causes, all in shard 3: CI had no pdftotext/tesseract (rpm.spec;
+  now installed in the workflow like the image); specs that set DATA_DIR in the test process left later specs in the
+  same worker on a removed folder (storage-tidy now reloads the server modules; venues runs its in-process steps in
+  their own process, tests/helpers/venues-steps.mjs); redraw-keep removed its folder while the server was still
+  writing (now waits for exit). Check after deploy: ABC Country gone from Station histories, the no-country job in
+  the Job log, Year-end lists filling.
+- (2026-12-09) Claude dug through copies of the box's databases (made with the sqlite backup API into ~/stereo-copy,
+  slimmed without indexes and gzipped to get them across). Data fixes the user asked about ("can we correct some
+  data too? or make it more useful"), not built yet:
+  1. kexp_shows is missing 1,620,823 plays' shows (of 2,947,346): fetch the missing show ids from KEXP so DJs and
+     programs cover the whole history.
+  2. Mark show themes and running bits (Best Ambiance's opener, Shake the Shack's, Mint Royale "Show Me", the Friday
+     song on The Morning Show, ~50 a year since 2006) so most-played lists aren't led by them.
+  3. DJ comments: tell announcements (links, "get your votes in") from notes about the music.
+  4. One artist-name match across KEXP, charts and stations ("&"/"and", accents: Björk/Bjork).
+  5. 96 duplicate KEXP plays (same time, artist, song); The Current's history stops 2024-01-01 and iHeart's
+     2026-11-24 (check those collectors); charts end 2026-09-26.
+  DJ comments only exist from 2012.
