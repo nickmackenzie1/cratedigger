@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { createServer as netServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -93,4 +93,27 @@ test('the page', async ({ page }) => {
   await page.getByRole('tab', { name: 'Sites' }).click();
   await expect(page.locator('.yl-s li', { hasText: 'Test Weekly' })).toContainText('4 lists read');
   expect(errs).toEqual([]);
+});
+
+// Page furniture (2026-12-09): menus, prices and paywall boxes on every list page of a site were read as picks. An
+// entry on 80% or more of a site's lists, a site's own words, or an "artist" with no letters is left out; a real pick
+// on two of three lists stays.
+test('page furniture is not a pick', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cadence-ylchrome-'));
+  try {
+    const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+      const Y = require('./server/services/yearlists.js'), d = Y.open();
+      d.prepare("INSERT OR REPLACE INTO yl_sites (id, name, start) VALUES ('pf', 'Pitchfork', 'https://pitchfork.com/')").run();
+      const page = d.prepare("INSERT INTO yl_pages (url, site, year, title, kind, status) VALUES (?, 'pf', 2026, ?, 'albums', 'read')");
+      const SK = require('./server/lib/songkey'), e = d.prepare('INSERT INTO yl_entries (url, n, pos, artist, title, kind, ak, k) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      const add = (url, n, a, t) => e.run(url, n, n, a, t, 'albums', SK.artistKey(a), SK.songKey(a, t));
+      for (const [i, url] of ['u1', 'u2', 'u3'].entries()) {
+        page.run(url, 'List ' + i);
+        add(url, 1, 'Menu 1', 'Main Menu'); add(url, 2, '$25', '$50'); add(url, 3, 'Everywhere Inc', 'Same Footer Text');
+        add(url, 4, 'Band ' + i, 'Record ' + i);
+        if (i < 2) add(url, 5, 'Wet Leg', 'Moisturizer');
+      }
+      console.log(JSON.stringify(Y.lists(2026).lists.map(l => l.picks.map(p => p.artist))));`], { env: { ...process.env, DATA_DIR: dir, YL: '0' }, encoding: 'utf8' });
+    expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual([['Band 0', 'Wet Leg'], ['Band 1', 'Wet Leg'], ['Band 2']]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

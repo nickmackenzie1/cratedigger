@@ -466,31 +466,41 @@ async function fillShows(max = 12, { ids: want = null, sinceSec = null } = {}) {
 const SHOWS_BATCH = +process.env.KEXP_SHOWS_BATCH || 40, SHOWS_GAP = process.env.KEXP_SHOWS_GAP != null ? +process.env.KEXP_SHOWS_GAP : 400;
 const showsQ = { ids: null, failed: new Map(), done: 0, total: 0 };
 function missingShowIds() {
-  return open().prepare(`SELECT p.show_id AS id FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
-    WHERE p.show_id IS NOT NULL AND s.id IS NULL GROUP BY p.show_id ORDER BY MAX(p.airdate) DESC`).all().map(r => r.id);
+  return open().prepare(`SELECT p.show_id AS id, MAX(p.airdate) AS t FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id
+    WHERE p.show_id IS NOT NULL AND s.id IS NULL GROUP BY p.show_id ORDER BY t DESC`).all();
+}
+// how far along, for the Job log and the KEXP history page (2026-12-09: "show progress of that, what it's currently
+// searching"): kept in kexp_meta so the music side, a process of its own, can read it
+const showDay = t => new Date(t * 1000).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
+function showsProgress(now) {
+  const p = { done: showsQ.done, total: showsQ.total, left: showsQ.ids ? showsQ.ids.length : 0, failed: showsQ.failed.size, now: now || null, at: Date.now() };
+  sched.progress('kexp-shows', { done: p.done, total: p.total, unit: 'shows', what: now || 'naming the shows behind old plays' });
+  try { meta('shows_fill', JSON.stringify(p)); } catch {}
 }
 async function showsStep() {
   if (!showsQ.ids || !showsQ.ids.length) {
     // the list again: shows still missing, minus those that failed 3 times today
     const today = Math.floor(Date.now() / 864e5);
-    showsQ.ids = missingShowIds().filter(id => { const f = showsQ.failed.get(id); return !f || f.day !== today || f.n < 3; });
+    showsQ.ids = missingShowIds().filter(x => { const f = showsQ.failed.get(x.id); return !f || f.day !== today || f.n < 3; });
     showsQ.total = showsQ.done + showsQ.ids.length;
     if (!showsQ.ids.length) {
       if (showsQ.done) sched.soon('kexp-djs', 60e3);   // the shows just named: DJ pages and takeover days again (services/kexp-djs.js)
-      showsQ.done = 0;
+      showsQ.done = 0; showsQ.total = 0; showsProgress(null);
       return { done: true, note: showsQ.failed.size ? `KEXP shows: all named but ${showsQ.failed.size} that KEXP didn't answer for (tried again tomorrow)` : "KEXP shows: every play's show is known" };
     }
   }
   const d = open(), ins = d.prepare('INSERT OR REPLACE INTO kexp_shows VALUES (?,?,?,?,?,?,?)'), has = d.prepare('SELECT 1 FROM kexp_shows WHERE id = ?');
   let named = 0, failed = 0, inRow = 0;
-  for (const id of showsQ.ids.splice(0, SHOWS_BATCH)) {
-    if (has.get(id)) continue;   // named meanwhile (new plays, the backfill)
+  for (const { id, t: playedAt } of showsQ.ids.splice(0, SHOWS_BATCH)) {
+    if (has.get(id)) { showsQ.done++; continue; }   // named meanwhile (new plays, the backfill)
+    showsProgress(`Asking KEXP about the show from ${showDay(playedAt)}`);
     try {
       const sh = await get(`${API}/v2/shows/${id}/?format=json`);
       const t = Date.parse(sh.start_time);
       ins.run(id, sh.program_name || null, sh.program_tags || null, (sh.host_names || []).join(', ') || null, isFinite(t) ? Math.round(t / 1000) : null,
         sh.tagline ? String(sh.tagline).slice(0, 1000) : null, sh.program_image_uri || sh.image_uri || null);
       showCache.delete(id); named++; inRow = 0; showsQ.done++;
+      showsProgress(`Named: ${sh.program_name || 'a show'}${(sh.host_names || []).length ? ' with ' + sh.host_names.join(', ') : ''}, ${showDay(playedAt)}`);
     } catch (e) {
       if (/HTTP 404/.test(e.message)) { ins.run(id, null, null, null, null, null, null); showsQ.done++; continue; }   // KEXP has no such show
       const today = Math.floor(Date.now() / 864e5), f = showsQ.failed.get(id);
@@ -500,7 +510,6 @@ async function showsStep() {
     }
     if (SHOWS_GAP > 0) await new Promise(r => setTimeout(r, SHOWS_GAP).unref());
   }
-  sched.progress('kexp-shows', { done: showsQ.done, total: showsQ.total, unit: 'shows', what: 'naming the shows behind old plays' });
   return { again: 2000, note: `KEXP shows: ${named} named${failed ? `, ${failed} to try again` : ''}; ${showsQ.ids.length.toLocaleString('en-CA')} to go` };
 }
 
@@ -570,7 +579,7 @@ async function status() {
     bytesCache = { at: Date.now(), b: fileBytes() };
     const r = { since: (d.prepare('SELECT MIN(airdate) AS t FROM kexp_plays').get() || {}).t, latest: (d.prepare('SELECT MAX(airdate) AS t FROM kexp_plays').get() || {}).t };
     return { on: true, plays: countCache.n, since: r.since ? iso(r.since) : null, latest: r.latest ? iso(r.latest) : null, backfill: state.backfill, paused: state.backfill === 'running' && inUse(), mode: meta('backfill_mode') || 'date', error: state.error, moving: state.moving ? { moved: MOVE.moved, total: MOVE.total } : null, file: 'kexp.db', backDays: BACK_DAYS === Infinity ? 'all' : BACK_DAYS,
-      shows: (d.prepare('SELECT COUNT(*) AS n FROM kexp_shows').get() || {}).n || 0, bytes: bytesCache.b };
+      shows: (d.prepare('SELECT COUNT(*) AS n FROM kexp_shows').get() || {}).n || 0, bytes: bytesCache.b, showsFill: (() => { try { const p = JSON.parse(meta('shows_fill') || 'null'); return p && p.total > p.done ? p : null; } catch { return null; } })() };
   } catch (e) { return { on: true, error: e.message }; }
 }
 

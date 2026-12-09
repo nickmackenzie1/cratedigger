@@ -603,3 +603,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   the days one artist took over (5%+ of the day, 20+ plays, 6+ hours), and Biggest days. Country artists and
   Swingin' Doors (NC.isCountryShow) left out. On the real history the build takes about 30 s (87 DJs, 102 days).
   DJ pages fill out as the 'kexp-shows' job names the old shows.
+- (2026-12-09) 0.13.47: the shows job shows its progress (user: "can we show progress of that, what it's currently
+  searching"): every show on the Job log (count, speed, time left, "Named: Variety Mix with Kevin Cole, Mar 14, 2009"),
+  and a progress line at the top of KEXP history while it runs (kept in kexp_meta 'shows_fill', refreshed every 15 s).
+  Year-end lists (user's screenshots): page furniture read as picks ("$50 – $25", "Menu 1 – Main Menu", Condé Nast's
+  paywall and Bon Appétit boxes on all 9 Pitchfork lists). Now left out when read: on 80%+ of one site's lists, a
+  site's own words (menu, sign in, AI can make mistakes, no results, recipes…), or an artist with no letters. Station
+  names instead of ids ("89.3 The Current", not "mpr:current").

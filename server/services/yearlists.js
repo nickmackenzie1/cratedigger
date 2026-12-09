@@ -121,6 +121,7 @@ function lineEntry(line) {
   if (!artist || !title || artist.length > 100 || title.length > 140) return null;
   if (NAV.test(artist) || NAV.test(title) || /^\d+$/.test(artist) || /^(by|via|from|and)$/i.test(artist)) return null;
   if (/https?:|www\.|@/.test(artist + title)) return null;
+  if (!/\p{L}/u.test(artist)) return null;   // prices and counts ("$50 – $25") are page furniture, not an artist (2026-12-09)
   return { pos, artist, title, extra };
 }
 function fromLines(lines) {
@@ -287,11 +288,19 @@ function lookAgain() { open().prepare('UPDATE yl_sites SET last = NULL').run(); 
 function readAgain(url) { open().prepare("UPDATE yl_pages SET status = 'todo' WHERE url = ?").run(String(url || '')); return { ok: true }; }
 
 // ---- the lists, as printed ----
+const CHROME = /\b(main menu|menu \d|sign(ing)? in|log ?in|subscribe|newsletter|ai can make mistakes|try another location|no results|save stories|recipes?|cookie (policy|settings)|privacy policy|terms of (use|service)|all rights reserved)\b/i;
 function lists(year = thisYear()) {
   const d = open(), on = new Set(d.prepare('SELECT id FROM yl_sites WHERE off = 0').all().map(s => s.id)), names = Object.fromEntries(d.prepare('SELECT id, name FROM yl_sites').all().map(s => [s.id, s.name]));
   const pages = d.prepare("SELECT * FROM yl_pages WHERE year = ? AND status = 'read' ORDER BY site, title").all(+year).filter(p => on.has(p.site));
   const rows = d.prepare('SELECT e.* FROM yl_entries e JOIN yl_pages p ON p.url = e.url WHERE p.year = ? AND p.status = \'read\' ORDER BY e.url, e.n').all(+year);
-  const by = new Map(); for (const r of rows) { if (!by.has(r.url)) by.set(r.url, []); by.get(r.url).push({ pos: r.pos, artist: r.artist, title: r.title, extra: r.extra, kind: r.kind }); }
+  // page furniture (2026-12-09: menus, prices and paywall boxes read as picks: "Menu 1 – Main Menu" on Stereogum,
+  // "$50 – $25" and "check ingredients meet dietary needs – AI can make mistakes" on all 9 Pitchfork lists): not a pick
+  // when it's on 80% or more of one site's lists (3 or more lists), or its words are a site's own
+  const siteOf = new Map(pages.map(p => [p.url, p.site])), perSite = new Map(), seenOn = new Map();
+  for (const p of pages) perSite.set(p.site, (perSite.get(p.site) || 0) + 1);
+  for (const r of rows) { const site = siteOf.get(r.url); if (!site) continue; const k = site + '\u0000' + r.k; if (!seenOn.has(k)) seenOn.set(k, new Set()); seenOn.get(k).add(r.url); }
+  const furniture = r => { const site = siteOf.get(r.url), n = perSite.get(site) || 0, on = (seenOn.get(site + '\u0000' + r.k) || new Set()).size; return (n >= 3 && on >= Math.max(3, n * 0.8)) || CHROME.test(r.artist) || CHROME.test(r.title); };
+  const by = new Map(); for (const r of rows) { if (furniture(r) || !/\p{L}/u.test(r.artist)) continue; if (!by.has(r.url)) by.set(r.url, []); by.get(r.url).push({ pos: r.pos, artist: r.artist, title: r.title, extra: r.extra, kind: r.kind }); }
   const other = d.prepare("SELECT url, site, status, note, title FROM yl_pages WHERE year = ? AND status IN ('none', 'failed', 'todo') ORDER BY site").all(+year).filter(p => on.has(p.site));
   return { year: +year, lists: pages.map(p => ({ url: p.url, site: p.site, siteName: names[p.site] || p.site, title: p.title, kind: p.kind, how: p.how, ranked: !!p.ranked, dropped: p.dropped || 0, picks: by.get(p.url) || [] })), other: other.map(p => ({ ...p, siteName: names[p.site] || p.site })) };
 }
@@ -313,17 +322,23 @@ async function kexpFor(artist, title, kind) {
   }
   return { artistFirst: day(artistFirst), plays, first: first === Infinity ? null : day(first), n };
 }
+// a station's name as people know it ("89.3 The Current", not "mpr:current")
+let stNames = null;
+function stationName(id) {
+  if (!stNames) { stNames = new Map(); try { for (const x of require('./stations').stations().list) stNames.set(x.id, x.name); } catch {} }
+  return stNames.get(id) || id;
+}
 function stationsFor(artist, title, kind) {
   try {
     const ST = require('./stations');
     if (kind === 'songs') {
       const k = SK.songKey(artist, title);
       const r = ST.open().prepare('SELECT station, MIN(month) AS month, SUM(plays) AS plays FROM st_songs WHERE k = ? GROUP BY station ORDER BY month LIMIT 12').all(k);
-      return r.length ? { first: r[0].month, station: r[0].station, stations: r.length, plays: r.reduce((a, b) => a + b.plays, 0), song: true } : null;
+      return r.length ? { first: r[0].month, station: stationName(r[0].station), stations: r.length, plays: r.reduce((a, b) => a + b.plays, 0), song: true } : null;
     }
     const r = ST.artistPlays(artist); if (!r.length) return null;
     const f = r.reduce((a, b) => (b.first < a.first ? b : a));
-    return { first: f.first.slice(0, 10), station: f.station, stations: r.length, plays: r.reduce((a, b) => a + b.plays, 0), song: false };
+    return { first: f.first.slice(0, 10), station: stationName(f.station), stations: r.length, plays: r.reduce((a, b) => a + b.plays, 0), song: false };
   } catch { return null; }
 }
 function chartFor(artist, title, kind) {

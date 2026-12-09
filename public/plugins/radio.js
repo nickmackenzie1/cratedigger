@@ -501,8 +501,16 @@
           body = tabs + inner;
         }
         const mb = b => b == null ? '' : ' · ' + (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB') + ' on your NAS';
-        el.innerHTML = `<div class="rd kx"><p class="muted kx-sum">${hist.moving ? `Moving KEXP history to its own file (${Math.min(100, Math.round(hist.moving.moved / Math.max(1, hist.moving.total) * 100))}%). Lists fill in as it goes. ` : ''}${hist.plays ?`${n(hist.plays, 'song', 'songs')} saved since ${E(day(hist.since))}${mb(hist.bytes)}${hist.backfill === 'running' ? ` · still filling in ${hist.backDays === 'all' ? 'everything back to 2001' : 'the past ' + (hist.backDays >= 365 ? Math.round(hist.backDays / 365) + (hist.backDays >= 730 ? ' years' : ' year') : hist.backDays + ' days')}${hist.paused ? ' (resting while you browse the music pages)' : ', in the background'}` : ''}` : ''}</p>${body}</div>`;
+        // the 'kexp-shows' job naming the shows behind older plays (2026-12-09): how far along, and what it's on now
+        const fp = hist.showsFill, sfLine = fp && fp.total ? (() => { const pc = Math.floor(fp.done / fp.total * 100), stale = Date.now() - fp.at > 30 * 60e3;
+          return `<div class="kx-fill"><div class="muted">Naming the shows and DJs behind older plays: ${fp.done.toLocaleString()} of ${fp.total.toLocaleString()} (${pc}%)${fp.failed ? ` · ${fp.failed.toLocaleString()} to try again later` : ''}</div>
+            <div class="kx-fbar" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Shows named"><span style="width:${pc}%"></span></div>
+            <div class="muted kx-sm">${stale ? 'Paused for now; it carries on by itself.' : E(fp.now || '')}</div></div>`; })() : '';
+        el.innerHTML = `<div class="rd kx"><p class="muted kx-sum">${hist.moving ? `Moving KEXP history to its own file (${Math.min(100, Math.round(hist.moving.moved / Math.max(1, hist.moving.total) * 100))}%). Lists fill in as it goes. ` : ''}${hist.plays ?`${n(hist.plays, 'song', 'songs')} saved since ${E(day(hist.since))}${mb(hist.bytes)}${hist.backfill === 'running' ? ` · still filling in ${hist.backDays === 'all' ? 'everything back to 2001' : 'the past ' + (hist.backDays >= 365 ? Math.round(hist.backDays / 365) + (hist.backDays >= 730 ? ' years' : ' year') : hist.backDays + ' days')}${hist.paused ? ' (resting while you browse the music pages)' : ', in the background'}` : ''}` : ''}</p>${sfLine}${body}</div>`;
         const root = el.querySelector('.kx');
+        // while the shows are being named, the line above moves on its own (every 15 seconds, only on this page)
+        if (sfLine && !K.fillTimer) K.fillTimer = setTimeout(() => { K.fillTimer = null; if (api.ui.currentRoute() !== 'view-kexp-history') return;
+          getJson('api/radio/kexp-history').then(h => { hist = h; if (api.ui.currentRoute() === 'view-kexp-history') api.ui.refresh(); }, () => {}); }, 15000);
         root.onclick = e => {
           const b = e.target.closest('[data-k]'); if (!b || b.tagName === 'SUMMARY') return;
           const k = b.dataset.k;
@@ -616,6 +624,7 @@
     .kx-link{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left} .kx-link:hover{text-decoration:underline}
     .kx-c summary{cursor:pointer;font-size:12px;color:var(--muted)} .kx-c p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
     .kx-back{align-self:flex-start;display:inline-flex;gap:6px;align-items:center}
+    .kx-fill{margin:4px 0 12px;font-size:13px}.kx-fbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 4px;max-width:520px}.kx-fbar span{display:block;height:100%;background:var(--accent);opacity:.7}
     .kx-hrs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 0 0}.kx-hrs span{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
     .kx-hl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px}.kx-habits{margin:6px 0 2px}
     .kx-days,.kx-yrs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.kx-days li,.kx-yrs li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
