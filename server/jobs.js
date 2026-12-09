@@ -20,6 +20,7 @@ require('./services/kexp-mb');                        // MusicBrainz ids for KEX
 require('./services/station-segues');                  // the other stations' segues, worked out weekly
 require('./services/song-info');                       // song pages: credits, stories and samples
 require('./services/rpm');                             // RPM Canada, read from the scans
+require('./services/uk-charts');                      // the UK Official Singles and Albums Charts, back to 2001
 require('./services/yearlists');
 require('./services/no-country');                      // the country artists to leave out of the pages                       // year-end best-of lists from music sites
 require('./services/stations');

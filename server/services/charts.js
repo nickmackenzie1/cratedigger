@@ -22,7 +22,9 @@ const FILE = path.join(DATA_DIR, 'charts.db');
 const BASE = () => (process.env.CHARTS_BASE || 'https://utdata.github.io/rwd-billboard-data/data-out').replace(/\/$/, '');
 const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv', kind: 'song' }, bb200: { name: 'Billboard 200', file: 'billboard-200-current.csv', kind: 'album' },
   // read from RPM's scanned pages by services/rpm.js, not from a file
-  rpm: { name: 'RPM Top Singles (Canada)', file: null, kind: 'song' } };
+  rpm: { name: 'RPM Top Singles (Canada)', file: null, kind: 'song' },
+  // read from officialcharts.com's weekly pages by services/uk-charts.js (2026-12-09)
+  uk_singles: { name: 'UK Official Singles Chart', file: null, kind: 'song' }, uk_albums: { name: 'UK Official Albums Chart', file: null, kind: 'album' } };
 
 let db = null;
 function open() {

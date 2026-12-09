@@ -665,3 +665,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Looked at and left: WFUV (a recent paged playlist only, no history by date), CFRC (no archive of its own; third
   parties keep 7 days), Earshot (no archive found), WFMU (playlists back to 2002, but one page per show in freeform
   formats: possible later).
+- (2026-12-09) UK Official Singles and Albums Charts (services/uk-charts.js, charts 'uk_singles' / 'uk_albums' in
+  charts.db): officialcharts.com's weekly pages (any date opens the week holding it; the week from the page title;
+  entries split on data-item="item-" because number 1's block is "primis chart-item"; names can hold <wbr>). The
+  newest week of each once a week, then one page every 20 s back to 2001, summarised every 100 pages. Checked on the
+  real pages (2003, 2012, 2025): all 100 entries. Charts page: UK singles and UK albums tabs.
