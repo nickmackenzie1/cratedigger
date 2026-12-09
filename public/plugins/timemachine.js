@@ -26,6 +26,8 @@
           <ol class="tm-l">${w.list.slice(0, n).map(r => `<li><span class="tm-n">${r.pos}</span><div><a href="#view-song" data-song="${E(r.title)}" data-song-artist="${E(firstArtist(r.artist))}"><b>${E(r.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(firstArtist(r.artist))}">${E(r.artist)}</a></span></div></li>`).join('')}</ol>
           <button class="btn sm" data-tm="play" data-k="${E(id + S.day)}">${api.ui.icon('play')}Play ${w.list.length > n && id !== 'bb200' ? `all ${w.list.length}` : 'these'}</button>${window.CadenceND && window.CadenceND.on ? ` <button class="btn sm ghost" data-tm="nd" data-k="${E(id + S.day)}" data-n="${E(title + ', week of ' + w.week)}">Save to Navidrome</button>` : ''}</section>`;
       };
+      // other pages open a day here (KEXP history's On this day, 2026-12-09)
+      window.CadenceTimeMachine = { open(day, hour = 6) { S.day = String(day).slice(0, 10); S.hour = +hour; api.storage.set('tmDay', S.day); api.storage.set('tmHour', S.hour); api.ui.navigate('view-timemachine'); } };
       api.views.add({ id: 'timemachine', group: 'music', order: 34, title: 'Time machine', icon: '⏱', subtitle: 'Pick a day and hear it', wide: true, render: el => {
         const k = get(`k${S.day}|${S.hour}`, `api/radio/kexp?view=between&day=${S.day}&hour=${S.hour}&hours=3`);
         const kexp = !k ? '<p class="muted">Looking…</p>' : k.error ? '<p class="muted">KEXP history isn\'t on this machine.</p>' : !k.plays.length

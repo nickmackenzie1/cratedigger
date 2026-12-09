@@ -595,3 +595,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   had no program or DJ. The backfill named them 6 at a time as a heavy job and lost the batch on any failed fetch
   ("fetch failed" on 86 of 209 runs). Now 40 a run, 0.4 s apart, newest first, failures put back (3 tries a day),
   progress on the Job log; at that pace about a day for the lot.
+- (2026-12-09) DJ pages and On this day (0.13.45, services/kexp-djs.js, worked out weekly into kexp_djs and kexp_days):
+  a DJ's page (KEXP history → Top → DJs) now has their hours (Seattle time), habits (local, requests, notes since
+  2012, artists per 1,000 plays), signature songs (15+ plays, at least half of the song's known-DJ plays), the
+  segues they repeat (playable) and their latest notes about the music, quoted with the date (links, tickets,
+  giveaways left out). New tab On this day: every year's plays on a date (Hear that morning opens the Time machine),
+  the days one artist took over (5%+ of the day, 20+ plays, 6+ hours), and Biggest days. Country artists and
+  Swingin' Doors (NC.isCountryShow) left out. On the real history the build takes about 30 s (87 DJs, 102 days).
+  DJ pages fill out as the 'kexp-shows' job names the old shows.

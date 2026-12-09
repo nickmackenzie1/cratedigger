@@ -22,6 +22,9 @@ const extraWords = () => { const w = state().words || []; return w.length ? new 
 const isCountryGenre = g => { const s = String(g || ''); if (!s) return false; if (GENRE.test(s) && !NOT_GENRE.test(s)) return true; const x = extraWords(); return !!(x && x.test(s)); };
 // a station's or a list's name
 const isCountryName = s => isCountryGenre(s);
+// KEXP's own country show (user, 2026-12-09: left out of the findings and the KEXP pages built from them)
+const COUNTRY_SHOWS = new Set(["swingin' doors", 'swingin doors']);
+const isCountryShow = p => !!p && (COUNTRY_SHOWS.has(String(p).trim().toLowerCase()) || isCountryName(p));
 
 // data/no-country.json: found (by the job), added and removed (by you on the Left out page), words, names
 let cache = { at: 0, mtime: 0, st: {}, set: new Set() };
@@ -100,4 +103,4 @@ function scrub(v, d = 0) {
   // a map of genre → weight or count (Radar's taste): the country ones go
   const o = {}; for (const [k, x] of Object.entries(v)) { if (typeof x === 'number' && k.length < 60 && isCountryGenre(k)) continue; o[k] = scrub(x, d + 1); } return o;
 }
-module.exports = { isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, listVersion, leftOut, change, FILE };
+module.exports = { isCountryShow, isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, listVersion, leftOut, change, FILE };

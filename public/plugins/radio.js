@@ -244,6 +244,28 @@
           ${p.comment ? `<details class="kx-c"><summary>DJ comment</summary><p>${E(p.comment)}</p></details>` : ''}</div>
         ${inArchive(p.at) ? `<button class="pc-ib" data-kx-arch="${E(p.at)}" data-title="${E((p.artist ? p.artist + ' – ' : '') + (p.song || ''))}" data-show="${E(p.show ? p.show.program : 'KEXP')}" aria-label="Listen from here, in KEXP's archive" title="Listen from here (KEXP keeps two weeks)">${api.ui.icon('headphones')}</button>` : ''}
         ${hl ? '' : `<button class="pc-ib" data-k="around" data-id="${p.id}" aria-label="Songs around this play" title="Songs around this play">${api.ui.icon('list-music')}</button>`}</li>`;
+      // On this day: a date as MM-DD; a day one artist took over
+      const mdOf = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const takeover = x => `<li><span class="kx-wp">${E(new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span><div>${aBtn(x.artist)} <span class="muted">${x.plays} of ${x.total} songs (${Math.round(x.plays / x.total * 100)}%), across ${x.hours} hours</span></div>
+        ${window.CadenceTimeMachine ? `<button class="btn sm ghost" data-k="tmopen" data-d="${E(x.day)}">Hear that day</button>` : ''}</li>`;
+      // a DJ's page, the weekly part (services/kexp-djs.js): hours, habits, signature songs, segues, their own words
+      const djMore = name => {
+        const r = kget('view=djstats&dj=' + enc(name));
+        if (!r) return '';
+        if (r.error || r.none) return r.none && !r.built ? '<p class="muted kx-sm">Signature songs, hours and habits are worked out once a week, early in the morning.</p>' : '';
+        const pct = x => x == null ? null : x < 0.1 && x > 0 ? (x * 100).toFixed(1) + '%' : Math.round(x * 100) + '%';
+        const peak = r.hours.indexOf(Math.max(...r.hours)), max = Math.max(1, ...r.hours);
+        const hr = h => new Date(Date.UTC(2000, 0, 1, h)).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'UTC' });
+        K.djSegs = r.segues;
+        return `<p class="muted kx-habits">Plays most at ${hr(peak)} Seattle time · ${pct(r.local)} local music · ${pct(r.request)} requests${r.notes != null ? ` · a note on ${pct(r.notes)} of plays since 2012` : ''} · ${r.artistsPer1000} different artists per 1,000 plays</p>
+          <div class="kx-hrs" aria-label="Plays by hour of the day, Seattle time">${r.hours.map((v, h) => `<span title="${hr(h)}: ${v.toLocaleString()} plays" style="height:${Math.max(2, Math.round(v / max * 100))}%"></span>`).join('')}</div>
+          <div class="kx-hl muted"><span>midnight</span><span>6am</span><span>noon</span><span>6pm</span><span>midnight</span></div>
+          ${r.signatures.length ? `<h4 class="rd-h">Their signature songs</h4><p class="muted kx-sm">Songs they played at least 15 times that are mostly theirs: of every play by a known DJ, the share that was ${E(name)}.</p>
+            <ul class="kx-list">${r.signatures.map(x => `<li class="kx-row" data-k="song" data-a="${E(x.artist)}" data-s="${E(x.song)}"><div class="rd-t"><b>${E(x.song)}</b><span class="muted">${E(x.artist)} · ${pct(x.share)} of the DJ plays</span></div><span class="kx-n">${x.plays.toLocaleString()}</span></li>`).join('')}</ul>` : ''}
+          ${r.segues.length ? `<h4 class="rd-h">Segues they keep doing</h4><ol class="kx-seg">${r.segues.map((x, i) => `<li><div class="kx-sg"><b>${E(x.s1)}</b> <span class="muted">· ${E(x.a1)}</span> <span class="kx-arrow" aria-label="then">→</span> <b>${E(x.s2)}</b> <span class="muted">· ${E(x.a2)}</span></div>
+            <div class="muted kx-sm">${x.n} times <button class="btn sm ghost" data-k="djseg" data-i="${i}">Play</button></div></li>`).join('')}</ol>` : ''}
+          ${r.said.length ? `<h4 class="rd-h">In their words</h4><ol class="kx-said">${r.said.map(c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted kx-sm"><b>${E(c.song)}</b> · ${E(c.artist)} · ${E(name)}, ${E(new Date(c.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</div></li>`).join('')}</ol>` : ''}`;
+      };
       const list = (rows, fn, empty) => !rows ? api.ui.skeleton(3, 'Loading') : rows.error ? `<p class="pc-note">${api.ui.icon('refresh-cw')}${E(rows.error)}</p>` : rows.length ? `<ul class="kx-list">${rows.map(fn).join('')}</ul>` : `<p class="muted">${empty}</p>`;
       const chips = (name, cur, opts) => `<div class="kx-chips" role="tablist">${opts.map(([v, l]) => `<button class="kx-chip${cur === v ? ' on' : ''}" data-k="${name}" data-v="${v}" role="tab" aria-selected="${cur === v}">${l}</button>`).join('')}</div>`;
       const bars = months => { const max = Math.max(1, ...months.map(m => m.plays)); return `<div class="kx-bars" aria-label="Plays per month">${months.map(m => `<span title="${E(m.month)}: ${m.plays}" style="height:${Math.max(4, Math.round(m.plays / max * 100))}%"></span>`).join('')}</div>`; };
@@ -286,6 +308,7 @@
             : 'on ' + String(r.programs || '').split(',').slice(0, 6).map(x => `<button class="kx-link" data-k="program" data-v="${E(x)}">${E(x)}</button>`).join(', ');
           const face = d.type === 'dj' && hostOf(d.name) && hostOf(d.name).image ? `<img src="${E(hostOf(d.name).image)}" alt="" onerror="this.style.visibility='hidden'">` : art(r.image, true);
           return `${back}<div class="kx-head">${face}<div><h3>${E(d.name)}</h3><p class="muted">${d.type === 'dj' && (hostOf(d.name) || {}).active === false ? 'A former KEXP DJ · ' : ''}${who}</p><p class="muted">${n(r.plays, 'play', 'plays')} across ${n(r.shows, 'show', 'shows')} · last ${E(when(r.last))}${r.tags ? ' · ' + E(r.tags) : ''}</p></div></div>
+            ${d.type === 'dj' ? djMore(d.name) : ''}
             <div class="kx-two"><div><h4 class="rd-h">Artists they play most</h4>${list(r.artists, rowArtist, '')}</div><div><h4 class="rd-h">Songs they play most</h4>${list(r.songs, rowSong, '')}</div></div>
             <h4 class="rd-h">Their favourite artist each month</h4>${winnersHtml(kget(`view=winners&by=artist&per=month&${d.type}=${enc(d.name)}`), 12)}
             <h4 class="rd-h">Recent plays</h4>${list(r.recent, p => rowPlay(p), '')}`;
@@ -378,7 +401,7 @@
         else if (!hist.plays) body = `<p class="muted">Your NAS starts saving KEXP's playlist a few seconds after it starts. Check back in a few minutes.</p>`;
         else if (K.detail) body = detailHtml();
         else {
-          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['segues', 'Segues'], ['said', 'DJ notes'], ['search', 'Search']]);
+          const tabs = chips('tab', K.tab, [['top', 'Top'], ['winners', 'Winners'], ['recent', 'Recent'], ['new', 'New to KEXP'], ['crate', 'Crate digging'], ['segues', 'Segues'], ['said', 'DJ notes'], ['day', 'On this day'], ['search', 'Search']]);
           let inner = '';
           if (K.tab === 'top') {
             const rows = kget(`view=top&by=${K.by}&period=${K.period}&limit=100`);
@@ -444,6 +467,27 @@
               <p class="muted">What KEXP DJs wrote about the songs they played: stories behind a record, where a band is from, who's coming to town.</p>
               ${!r ? '' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? '<p class="muted">The DJs\' comments are still being made searchable. This takes a while the first time; check back later.</p>'
               : !r.list.length ? '<p class="muted">Nothing found.</p>' : `<ol class="kx-said">${r.list.map(one).join('')}</ol>`}`;
+          } else if (K.tab === 'day') {
+            // On this day (2026-12-09): every year's plays on a date, the days one artist took over the station, and the
+            // biggest of those days (services/kexp-djs.js; worked out weekly, the years read when asked)
+            const dv = K.dayv || 'day', md = K.md || mdOf(new Date());
+            if (dv === 'big') {
+              const r = kget('view=bigdays&limit=60');
+              inner = `<div class="kx-bar">${chips('dayv', dv, [['day', 'On this day'], ['big', 'Biggest days']])}</div>
+                <p class="muted">Days one artist took over: at least 5% of the day's music, spread over six hours or more. Most are the day KEXP heard of a death; some are birthdays and anniversaries.</p>
+                ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.length ? '<p class="muted">These are worked out once a week, early in the morning. Check back tomorrow.</p>'
+                  : `<ol class="kx-days">${r.map(takeover).join('')}</ol>`}`;
+            } else {
+              const r = kget('view=day&md=' + md);
+              inner = `<div class="kx-bar">${chips('dayv', dv, [['day', 'On this day'], ['big', 'Biggest days']])}
+                <form class="kx-df" id="kx-df"><label class="muted">Date <input class="inp sm" type="date" id="kx-md" value="${E(new Date().getFullYear() + '-' + md)}" aria-label="Date"></label></form></div>
+                <h3 class="kx-dh">${E(new Date('2000-' + md + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' }))} on KEXP</h3>
+                ${!r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : `
+                  ${r.days.length ? `<h4 class="rd-h">One artist took over</h4><ol class="kx-days">${r.days.map(takeover).join('')}</ol>` : ''}
+                  <h4 class="rd-h">Every year</h4>
+                  ${!r.years.length ? '<p class="muted">Nothing saved for this date yet.</p>' : `<ul class="kx-yrs">${r.years.map(y => `<li><b>${y.year}</b><div><span class="muted">${n(y.plays, 'song', 'songs')}${y.top.length && y.top[0].plays > 1 ? ' · most played ' : ''}</span>${y.top.filter(t => t.plays > 1).slice(0, 3).map(t => `${aBtn(t.artist)} <span class="muted">${t.plays}×</span>`).join(', ')}</div>
+                    ${window.CadenceTimeMachine ? `<button class="btn sm ghost" data-k="tmopen" data-d="${E(y.day)}">Hear that morning</button>` : ''}</li>`).join('')}</ul>`}`}`;
+            }
           } else if (K.tab === 'new') {
             const r = kget('view=new&days=14');
             inner = !r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? `<p class="muted">This needs a month of history to compare with. It will fill in as your NAS saves more.</p>`
@@ -470,6 +514,9 @@
           else if (k === 'around') go({ type: 'around', id: b.dataset.id });
           else if (k === 'program' || k === 'dj') { if (b.dataset.v) go({ type: k, name: b.dataset.v }); }
           else if (k === 'back') go((K.stack || []).pop() || null, true);
+          else if (k === 'dayv') { K.dayv = b.dataset.v; api.ui.refresh(); }
+          else if (k === 'tmopen') { if (window.CadenceTimeMachine) window.CadenceTimeMachine.open(b.dataset.d, 6); }
+          else if (k === 'djseg') { const x = (K.djSegs || [])[+b.dataset.i]; if (x && window.CadencePreview) window.CadencePreview.playAll([{ artist: x.a1, title: x.s1 }, { artist: x.a2, title: x.s2 }]); }
           else if (k === 'segv') { K.segv = b.dataset.v; K.segLim = 150; api.ui.refresh(); }
           else if (k === 'segmore') { K.segLim = (K.segLim || 150) + 150; api.ui.refresh(); }
           else if (k === 'segfull') { K.segForce = true; api.ui.refresh(); fetch('api/radio/kexp-segues/full', { method: 'POST' }).then(() => api.ui.toast('Going through all of KEXP\'s history for segues and sets. It takes a while.')).catch(() => {}); }
@@ -484,6 +531,8 @@
             K.segWho = { key, list: null }; api.ui.refresh();
             const [a1, a2] = x.songs; getJson(`api/radio/kexp-segues/who?a1=${enc(a1.artist)}&s1=${enc(a1.song)}&a2=${enc(a2.artist)}&s2=${enc(a2.song)}`).then(l => { if (K.segWho && K.segWho.key === key) K.segWho.list = l; }, () => { if (K.segWho && K.segWho.key === key) K.segWho.list = []; }).then(() => api.ui.refresh()); }
         };
+        const df = root.querySelector('#kx-md'); if (df) df.onchange = () => { const v = df.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { K.md = v.slice(5); api.ui.refresh(); } };
+        const dform = root.querySelector('#kx-df'); if (dform) dform.onsubmit = e => e.preventDefault();
         const sf = root.querySelector('#kx-sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); K.sq = root.querySelector('#kx-sq').value.trim(); api.ui.refresh(); };
         const f = root.querySelector('#kx-f'); if (f) f.onsubmit = e => { e.preventDefault(); K.q = root.querySelector('#kx-q').value.trim(); api.ui.refresh(); };
         const sm = root.querySelector('#kx-segmany'); if (sm) sm.onchange = () => { K.segMany = sm.checked; api.ui.refresh(); };
@@ -567,6 +616,10 @@
     .kx-link{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left} .kx-link:hover{text-decoration:underline}
     .kx-c summary{cursor:pointer;font-size:12px;color:var(--muted)} .kx-c p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
     .kx-back{align-self:flex-start;display:inline-flex;gap:6px;align-items:center}
+    .kx-hrs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 0 0}.kx-hrs span{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
+    .kx-hl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px}.kx-habits{margin:6px 0 2px}
+    .kx-days,.kx-yrs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.kx-days li,.kx-yrs li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .kx-days li>div,.kx-yrs li>div{flex:1;min-width:200px}.kx-yrs li>b{min-width:42px;font-variant-numeric:tabular-nums}.kx-dh{margin:10px 0 0}.kx-df{display:inline-flex}
     .kx-bars{display:flex;align-items:flex-end;gap:2px;height:48px;padding:4px 0} .kx-bars span{flex:1;max-width:18px;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
     .kx-tog{font-size:13px;display:flex;gap:6px;align-items:center}
     .kx-full{display:inline-flex;gap:6px;align-items:center;margin-top:6px;font-size:13px}

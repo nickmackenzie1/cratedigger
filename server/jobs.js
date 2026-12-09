@@ -15,6 +15,7 @@ require('./services/db-tidy');                         // the write-ahead logs f
 require('./services/kexp-log');
 require('./services/kexp-archive');
 require('./services/kexp-segues');
+require('./services/kexp-djs');                       // DJ pages and On this day, worked out weekly
 require('./services/station-segues');                  // the other stations' segues, worked out weekly
 require('./services/song-info');                       // song pages: credits, stories and samples
 require('./services/rpm');                             // RPM Canada, read from the scans

@@ -156,6 +156,9 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (v === 'race') return K.race();
       if (v === 'crate') return K.crate(q);
       if (v === 'hosts') return K.hosts();
+      if (v === 'djstats') return require('../services/kexp-djs').dj(q.dj);
+      if (v === 'day') return require('../services/kexp-djs').onThisDay(q.md);
+      if (v === 'bigdays') return require('../services/kexp-djs').bigDays(q.limit);
       if (v === 'archive') return require('../services/kexp-archive').archiveAt(q.at);
       throw Object.assign(new Error('unknown view'), { code: 400 });
     });
