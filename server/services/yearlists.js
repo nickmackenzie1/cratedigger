@@ -35,6 +35,9 @@ const BUILT_IN = [
   // added 2026-12-09 (user). "list:" marks a start page that is itself a list (read even when it links to others)
   { id: 'thediscovertab.substack.com', name: 'The Discover Tab', start: ['list:https://thediscovertab.substack.com/p/year-end-list-{year}', 'https://thediscovertab.substack.com/archive'] },
   { id: 'post-trash.com', name: 'Post-Trash', start: ['list:https://post-trash.com/news/{year}/11/3/post-trashs-year-in-review-the-best-of-{year}', 'https://post-trash.com/news'] },
+  // Album of the Year's own ranking of every publication's list (its summary page only, read the ordinary way; if
+  // Cloudflare asks for a browser check, Stereo stops there: it doesn't get around a site's protection)
+  { id: 'albumoftheyear.org', name: 'Album of the Year (all the lists combined)', start: ['list:https://www.albumoftheyear.org/list/summary/{year}/'] },
   { id: 'toosweetreviews.com', name: 'Too Sweet Reviews', start: ['list:https://www.toosweetreviews.com/yearinreview/songs{year}', 'list:https://www.toosweetreviews.com/yearinreview/albums{year}', 'https://www.toosweetreviews.com/yearinreview'] },
 ];
 
@@ -61,7 +64,14 @@ function open() {
 }
 
 // ---- fetching (public sites through safeFetch; a test site on this machine only when the tests set it) ----
+// a bot check (Cloudflare's "Just a moment…") is a no, not something to get around
+const BLOCKED = 'the site asks for a browser check (Cloudflare) before showing the page; Stereo doesn\'t get around that';
+const challenged = html => /<title>\s*Just a moment|cf-chl-|challenges\.cloudflare\.com|cf_chl_opt/i.test(String(html).slice(0, 20000));
 async function get(url) {
+  try { const r = await get1(url); if (challenged(r.html)) throw new Error(BLOCKED); return r; }
+  catch (e) { if (/\b(403|503)\b/.test(e.message) && !/browser check/.test(e.message)) throw new Error(`${e.message}: ${BLOCKED}`); throw e; }
+}
+async function get1(url) {
   const test = process.env.YL_TEST_ORIGIN;
   if (test && url.startsWith(test)) { const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return { url: r.url || url, html: await r.text() }; }
   const r = await require('../lib/net').safeFetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' }, timeout: 20000 }, 4 * 1024 * 1024);

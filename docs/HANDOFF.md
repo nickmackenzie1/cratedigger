@@ -620,3 +620,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   every stored key, so all summaries would be rebuilt): ask the user. Segues were already playable (Segues tab).
 - (2026-12-09) Year-end lists: built in also The Discover Tab (Substack), Post-Trash and Too Sweet Reviews (user's
   picks). A start page written "list:…" is read as a list itself as well as the site's index being searched.
+- (2026-12-09) The user pointed at github.com/JahsiasWhite/AlbumOfTheYearAPI (an unofficial Python scraper for
+  albumoftheyear.org). Not used: it gets past Cloudflare's bot check with the browser's cf_clearance cookie and a faked
+  browser, which is getting around the site's protection. Instead Album of the Year's year-end summary page is a
+  built-in year-end list, read the ordinary way (its robots.txt allows /list/ pages); if Cloudflare challenges Stereo,
+  it stops and the Sites tab says so. Any site behind a bot check gets the same plain note.

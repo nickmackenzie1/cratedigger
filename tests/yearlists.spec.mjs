@@ -27,6 +27,7 @@ const PAGES = {
 let fake, B, server, dir;
 test.beforeAll(async () => {
   fake = createServer(async (req, res) => {
+    if (req.url.startsWith('/checked/')) { res.writeHead(403, { 'Content-Type': 'text/html' }); return res.end('<html><head><title>Just a moment...</title></head><body><script src="https://challenges.cloudflare.com/x.js"></script></body></html>'); }
     if (PAGES[req.url]) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(PAGES[req.url]); }
     if (req.url === '/api/tags') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ models: [{ name: 'qwen3:8b' }] })); }
     if (req.url === '/api/chat') {
@@ -116,4 +117,13 @@ test('page furniture is not a pick', async () => {
       console.log(JSON.stringify(Y.lists(2026).lists.map(l => l.picks.map(p => p.artist))));`], { env: { ...process.env, DATA_DIR: dir, YL: '0' }, encoding: 'utf8' });
     expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual([['Band 0', 'Wet Leg'], ['Band 1', 'Wet Leg'], ['Band 2']]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a site behind a bot check is left alone, with a plain note', async () => {
+  const r = await fetch(B + '/api/radio/year-lists/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'add', url: globalThis.F + '/checked/best-of-2026', name: 'Checked' }) });
+  expect((await r.json()).ok).toBe(true);
+  await fetch(B + '/api/radio/year-lists/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  for (let i = 0; i < 4; i++) await fetch(B + '/api/radio/year-lists/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const v = await (await fetch(B + '/api/radio/year-lists')).json();
+  expect(v.sitesList.find(x => x.name === 'Test Weekly')).toMatchObject({ note: expect.stringContaining("browser check (Cloudflare) before showing the page; Stereo doesn't get around that") });
 });
