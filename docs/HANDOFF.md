@@ -578,3 +578,16 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   artists/songs; "Test Program" as a show. The no-country rule misses artists played everywhere (Johnny Cash, John
   Prine): add them on the Left out page; Pitchfork's genre can't be used for it (one "Folk/Country" genre for both).
   KEXP's own country show, Swingin' Doors, is left out of the findings.
+- (2026-12-09) User: the KEXP experiment is "less about the site but more about Stereo and what can we do with all
+  that data". The site (export job, the Wall) is on hold. Ideas from the findings (scripts/kexp-findings), for Stereo:
+  1. Fill in the missing shows (1,620,823 plays with no show or DJ), so DJ features cover the whole history.
+  2. "Heard it first" on artist and song pages: KEXP's lead over the charts (artist, with the 3-year-gap rule) and over
+     The Current / ABC (song by song), and the DJ who played it first.
+  3. Early ears, live: songs KEXP plays this week that The Current, ABC and the charts haven't had yet.
+  4. DJ pages: signature songs, habits (hours, local, requests), their repeat segues, their notes.
+  5. On this day: this date in past years, days one artist took over (deaths, birthdays), rituals (Clash Day, the
+     Friday song).
+  6. Repeat segues as playable pairs (song into its sample, one riddim, wordplay), in chains and to Navidrome.
+  7. Cleaner data: show themes and rituals marked, notes vs announcements, one name match across sources, the
+     1950-01-01 placeholder treated as no date.
+  8. Insights: the station's shape by year and hour (variety, song age, local, requests).
