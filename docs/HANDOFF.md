@@ -637,3 +637,12 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   By Album of the Year. Most listed counts publications, each once: a list that comes through an aggregator (an AOTY
   copy of Pitchfork's) is credited to the publication, and the publication's own copy wins when both are read.
   Still open: an "Add a list" box (paste a list or upload a saved page) for sites that block automated reading.
+- (2026-12-09) MusicBrainz ids for KEXP (services/kexp-mb.js): KEXP's API gives each play artist_ids, recording_id and
+  release_group_id. New plays keep them (kexp_play_ids); 'kexp-ids' pages back through the history for the rest
+  (1,000 a request, every 3 s, newest first); 'kexp-mb' looks each artist up on MusicBrainz, most-played first, one a
+  1.1 s (kexp_mb_artists: type, where from, life span, genres, member of / members, Wikidata link). Used by: the KEXP
+  artist page (who this is, credited and linked; "KEXP has played 2 different artists by this name", each with
+  plays and years); takeover days ("The day / the day after X died", MusicBrainz's life span); the no-country rule
+  (main MusicBrainz genre plainly country; alt-country, country rock, Americana don't count: the user keeps Neko
+  Case, Drive-By Truckers, Wilco). Wikidata: the link is kept from MusicBrainz; birth and death dates come from
+  MusicBrainz (CC0), so no second lookup.

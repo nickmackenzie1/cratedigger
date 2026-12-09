@@ -398,6 +398,7 @@ function save(plays) {
     d.exec('COMMIT');
   } catch (e) { d.exec('ROLLBACK'); throw e; }
   if (countCache.at) countCache.n += n;   // keep the kept count right without recounting
+  try { require('./kexp-mb').saveIds(plays); } catch {}   // MusicBrainz ids, kept beside the play (services/kexp-mb.js)
   return n;
 }
 // How many plays are kept, as a running total in kexp_meta (2026-12-01): counted once (in the background work process,

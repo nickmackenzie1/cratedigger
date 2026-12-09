@@ -149,6 +149,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (v === 'top') return K.top(q);
       if (v === 'search') return K.search(q);
       if (v === 'artist') return K.artist(q.artist);
+      if (v === 'mb') return require('../services/kexp-mb').forName(q.artist);   // MusicBrainz, by KEXP's own ids
       if (v === 'song') return K.song(q.artist, q.song);
       if (v === 'said') return K.said(q.artist, q.song);
       if (v === 'between') return K.between({ day: q.day, hour: q.hour, hours: q.hours });

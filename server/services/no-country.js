@@ -51,6 +51,8 @@ function abcSource(d) {
   return null;
 }
 // Radar's genres, where the artist's main genre is a country one
+// KEXP artists whose main genre on MusicBrainz is a country one (services/kexp-mb.js, 2026-12-09)
+function mbCountry() { try { return require('./kexp-mb').countryArtists(); } catch { return []; } }
 function radarCountry() {
   const found = [];
   try {
@@ -73,7 +75,7 @@ async function step() {
     let found = [];
     if (src) { try { found = countryFrom(src.db); } finally { src.close(); } }
     await tick();
-    const n = NC.saveArtists([...found, ...radarCountry()], src && src.from ? `ABC Country plays (from ${src.from}) and Radar genres` : 'ABC Country plays and Radar genres', { replace: !!src, v: V });
+    const n = NC.saveArtists([...found, ...radarCountry(), ...mbCountry()], src && src.from ? `ABC Country plays (from ${src.from}) and Radar genres` : 'ABC Country plays and Radar genres', { replace: !!src, v: V });
     if (live()) return { again: 2000, note: `No country: ${n} country artists found; now deleting ABC Country's history` };
     return { done: true, note: `No country: ${n} country artists left out of the pages` };
   }
@@ -86,7 +88,7 @@ async function step() {
   // 3. then its song summary and counts; Radar's genres are looked at again every week
   d.prepare('DELETE FROM st_songs WHERE station = ?').run(ID); d.prepare('DELETE FROM st_counts WHERE station = ?').run(ID);
   d.prepare("DELETE FROM st_meta WHERE k LIKE 'abc:country%'").run();
-  const n = NC.saveArtists(radarCountry(), null, { v: V });
+  const n = NC.saveArtists([...radarCountry(), ...mbCountry()], null, { v: V });
   return { done: true, note: `No country: ${n} country artists left out of the pages` };
 }
 if (process.env.NO_COUNTRY === '1' || (process.env.NO_COUNTRY !== '0' && process.env.STATIONS !== '0')) {

@@ -72,7 +72,7 @@ test('a DJ: hours, habits, signature songs, segues, own words', async () => {
 test('on this day, and the days one artist took over', async () => {
   const r = await J('view=day&md=08-16');
   expect(r.years.map(y => [y.year, y.plays])).toEqual([[2018, 60], [2017, 1]]);   // the 1:30am play belongs to the 17th
-  expect(r.days).toEqual([{ day: '2018-08-16', artist: 'Aretha Franklin', plays: 30, total: 60, hours: 10 }]);
+  expect(r.days).toEqual([{ day: '2018-08-16', artist: 'Aretha Franklin', plays: 30, total: 60, hours: 10, died: null }]);
   expect((await J('view=bigdays')).map(x => x.artist)).toEqual(['Aretha Franklin']);
 });
 

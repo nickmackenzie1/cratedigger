@@ -207,12 +207,17 @@ async function onThisDay(md) {
     if (plays) years.push({ year: y, day: `${y}-${m[1]}-${m[2]}`, plays, top: [...by.values()].sort((p, q) => q.plays - p.plays).slice(0, 4) });
   }
   const days = d.prepare('SELECT day, artist, plays, total, hours FROM kexp_days WHERE substr(day, 6) = ? ORDER BY day DESC').all(`${m[1]}-${m[2]}`).filter(x => keep(x.artist));
+  for (const x of days) x.died = diedNote(x);
   return { md: `${m[1]}-${m[2]}`, years, days, built: !!d.prepare('SELECT 1 FROM kexp_djs LIMIT 1').get() };
+}
+// a takeover day on, or the day after, the artist's death (MusicBrainz's life span; 2026-12-09)
+function diedNote(x) {
+  try { const m = require('./kexp-mb').diedAround(x.day, [x.artist])[x.artist]; return m ? { died: m.died, name: m.name, url: m.url, after: m.died !== x.day } : null; } catch { return null; }
 }
 // the biggest days one artist took over, by their share of the day
 function bigDays(limit = 40) {
   const d = K().open(); tables(d);
-  return d.prepare('SELECT day, artist, plays, total, hours FROM kexp_days ORDER BY 1.0 * plays / total DESC LIMIT ?').all(Math.min(200, +limit || 40)).filter(x => keep(x.artist));
+  return d.prepare('SELECT day, artist, plays, total, hours FROM kexp_days ORDER BY 1.0 * plays / total DESC LIMIT ?').all(Math.min(200, +limit || 40)).filter(x => keep(x.artist)).map(x => ({ ...x, died: diedNote(x) }));
 }
 
 if (K().isOn()) {

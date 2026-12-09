@@ -249,9 +249,24 @@
           ${p.comment ? `<details class="kx-c"><summary>DJ comment</summary><p>${E(p.comment)}</p></details>` : ''}</div>
         ${inArchive(p.at) ? `<button class="pc-ib" data-kx-arch="${E(p.at)}" data-title="${E((p.artist ? p.artist + ' – ' : '') + (p.song || ''))}" data-show="${E(p.show ? p.show.program : 'KEXP')}" aria-label="Listen from here, in KEXP's archive" title="Listen from here (KEXP keeps two weeks)">${api.ui.icon('headphones')}</button>` : ''}
         ${hl ? '' : `<button class="pc-ib" data-k="around" data-id="${p.id}" aria-label="Songs around this play" title="Songs around this play">${api.ui.icon('list-music')}</button>`}</li>`;
+      // MusicBrainz, by the ids KEXP gives each play (services/kexp-mb.js, 2026-12-09): who this is, and when KEXP has
+      // played two different acts under one name, both, each with their own plays
+      const mbLine = name => {
+        const l = kget('view=mb&artist=' + enc(name));
+        if (!l || l.error || !l.length) return '';
+        const yr = s => String(s || '').slice(0, 4);
+        const who = x => { const m = x.artist; if (!m || m.missing) return `<span class="muted">not yet looked up</span>`;
+          const bits = [m.type === 'Group' ? 'Group' : m.type === 'Person' ? 'Person' : m.type, m.disambiguation, m.begin_area || m.area ? 'from ' + (m.begin_area || m.area) : null,
+            m.born ? (m.type === 'Person' ? 'born ' : 'formed ') + yr(m.born) : null, m.died ? (m.type === 'Person' ? 'died ' : 'until ') + (m.type === 'Person' ? m.died : yr(m.died)) : null].filter(Boolean);
+          const g = m.genres.slice(0, 4).map(x => x.name), mo = m.member_of.slice(0, 3), me = m.members.slice(0, 6);
+          return `${E(bits.join(' · '))}${g.length ? ` · ${E(g.join(', '))}` : ''}${mo.length ? ` · in ${mo.map(b => aBtn(b.name)).join(', ')}` : ''}${me.length ? ` · ${me.map(b => E(b.name)).join(', ')}` : ''}
+            · <a href="${E(m.url)}" target="_blank" rel="noopener">MusicBrainz</a>`; };
+        if (l.length === 1) return `<p class="muted kx-mb">${who(l[0])}</p>`;
+        return `<div class="kx-mb"><p class="muted">KEXP has played ${l.length} different artists by this name:</p><ul>${l.map(x => `<li>${who(x)} <span class="muted">· ${n(x.plays, 'play', 'plays')}, ${yr(x.first)}–${yr(x.last)}</span></li>`).join('')}</ul></div>`;
+      };
       // On this day: a date as MM-DD; a day one artist took over
       const mdOf = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-      const takeover = x => `<li><span class="kx-wp">${E(new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span><div>${aBtn(x.artist)} <span class="muted">${x.plays} of ${x.total} songs (${Math.round(x.plays / x.total * 100)}%), across ${x.hours} hours</span></div>
+      const takeover = x => `<li><span class="kx-wp">${E(new Date(x.day + 'T12:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span><div>${aBtn(x.artist)} <span class="muted">${x.plays} of ${x.total} songs (${Math.round(x.plays / x.total * 100)}%), across ${x.hours} hours</span>${x.died ? `<div class="muted kx-sm">${x.died.after ? 'The day after' : 'The day'} ${E(x.died.name)} died (<a href="${E(x.died.url)}" target="_blank" rel="noopener">MusicBrainz</a>)</div>` : ''}</div>
         ${window.CadenceTimeMachine ? `<button class="btn sm ghost" data-k="tmopen" data-d="${E(x.day)}">Hear that day</button>` : ''}</li>`;
       // a DJ's page, the weekly part (services/kexp-djs.js): hours, habits, signature songs, segues, their own words
       const djMore = name => {
@@ -293,6 +308,7 @@
           if (a.error || a === null) return back + `<p class="muted">Nothing saved for ${E(d.artist)} yet.</p>`;
           return `${back}<div class="kx-head">${art(bigArt(a.image), true)}<div><h3>${E(a.artist)}</h3><p class="muted">${n(a.plays, 'play', 'plays')} · first ${E(when(a.first))} · last ${E(when(a.last))}</p>
             <a class="btn kx-full" href="#view-artist" data-artist="${E(a.artist)}">${api.ui.icon('mic-vocal')}Everything about ${E(a.artist)}</a></div></div>
+            ${mbLine(d.artist)}
             ${a.months.length > 1 ? bars(a.months) : ''}
             <h4 class="rd-h">Songs</h4>${list(a.songs.map(s => ({ ...s, artist: a.artist, image: null })), rowSong, '')}
             <h4 class="rd-h">Recent plays</h4>${list(a.recent, p => rowPlay(p), '')}`;
@@ -631,7 +647,7 @@
     .kx-link{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left} .kx-link:hover{text-decoration:underline}
     .kx-c summary{cursor:pointer;font-size:12px;color:var(--muted)} .kx-c p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
     .kx-back{align-self:flex-start;display:inline-flex;gap:6px;align-items:center}
-    .kx-rit{font-style:italic}
+    .kx-rit{font-style:italic}.kx-mb{margin:4px 0 8px;font-size:13px}.kx-mb ul{margin:4px 0 0;padding-left:18px}
     .kx-fill{margin:4px 0 12px;font-size:13px}.kx-fbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 4px;max-width:520px}.kx-fbar span{display:block;height:100%;background:var(--accent);opacity:.7}
     .kx-hrs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 0 0}.kx-hrs span{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
     .kx-hl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px}.kx-habits{margin:6px 0 2px}
