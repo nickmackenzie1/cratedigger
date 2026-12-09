@@ -310,6 +310,21 @@ async function currentCsvStep() {
 function currentPagePlays(html) {
   const blobs = [];
   for (const m of html.matchAll(/<script[^>]*(?:id="__NEXT_DATA__"|type="application\/(?:ld\+)?json")[^>]*>([\s\S]*?)<\/script>/g)) { try { blobs.push(JSON.parse(m[1])); } catch {} }
+  // the site since 2024 (Next.js app router, found 2026-12-09): the data arrives as self.__next_f.push([1, "…"]) strings;
+  // each play is an object with play_id, played_at and a song {title, artist, album}. Unescape the strings, then take
+  // every object that holds a "play_id" (by matching its braces, strings respected)
+  const flight = [];
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) { try { flight.push(JSON.parse(m[1])); } catch {} }
+  const text = flight.join('');
+  for (let i = text.indexOf('"play_id"'); i !== -1; i = text.indexOf('"play_id"', i + 9)) {
+    let a = text.lastIndexOf('{', i), depth = 0, inStr = false, end = -1;
+    for (let j = a; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) { if (c === '\\') j++; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) { end = j; break; }
+    }
+    if (end > a) { try { const o = JSON.parse(text.slice(a, end + 1)); if (o && o.song && typeof o.song === 'object') blobs.push({ artist: o.song.artist, title: o.song.title, album: o.song.album, played_at: o.played_at, id: o.play_id }); } catch {} }
+  }
   const out = [], seen = new Set();
   const pick = (o, ks) => { for (const k of ks) if (o[k] != null && o[k] !== '') return o[k]; return null; };
   const walk = (o, depth) => {

@@ -654,3 +654,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - (2026-12-09) ListenBrainz: 'kexp-lb' asks ListenBrainz's popularity API (POST /1/popularity/artist, 50 artist ids
   a request, every 2 s, again after 30 days) for the artists looked up on MusicBrainz; kept in kexp_lb (listens,
   listeners); the KEXP artist page shows "N listeners on ListenBrainz" (their users, not everyone), linked.
+- (2026-12-09) The Current, why it stopped at 2024-01-01: the 2005-2023 history is a Hugging Face dataset that never
+  got 2024+, and the page collector found nothing on thecurrent.org since the site moved to Next.js's app router (no
+  __NEXT_DATA__; the plays come in self.__next_f.push([1, "…"]) strings: play_id, played_at with its offset, song
+  {title, artist, album, album_mbid}). currentPagePlays reads that now (checked on the real 2026-12-08 page: 359
+  plays, 00:00 to 23:55); the pages-back job fills 2024-01-01 to now, 3 days a run. Also seen: "getaddrinfo
+  EAI_AGAIN www.thecurrent.org" on the box (DNS, now and then).

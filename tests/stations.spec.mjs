@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { createServer as netServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -110,4 +110,16 @@ test('the Station histories page', async ({ page }) => {
   await expect(page.locator('.st-top')).toContainText('Courtney Barnett');
   await expect(page.locator('.st-d .rd-pl li').first()).toContainText('Song 0');
   expect(errs).toEqual([]);
+});
+
+// The Current's playlist pages since 2024 (found 2026-12-09): no __NEXT_DATA__, the plays come inside
+// self.__next_f.push([1, "…"]) strings, each with play_id, played_at and a song {title, artist, album}
+test("The Current's newer page format is read", () => {
+  const play = (id, t, title, artist, album) => ({ service_id: 1, play_id: id, played_at: t, additional_text: null, song: { song_id: 1, title, duration: '3:07', album_mbid: null, artist, artist_ulid: 'x', album, songs_by_artist: null } });
+  const inner = '0:["$","div",null,{"plays":' + JSON.stringify([play(53196883, '2026-12-08T23:52:25.000-06:00', 'Roses', 'CHVRCHES', "All The King's Men"), play(53196843, '2026-12-08T23:48:46.000-06:00', 'Lonely in the Future', 'The Strokes', 'Reality Awaits')]) + '}]';
+  const html = `<html><script>self.__next_f.push([1,${JSON.stringify(inner)}])</script></html>`;
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `const S = require('./server/services/stations.js'); console.log(JSON.stringify(S.currentPagePlays(${JSON.stringify(html)})))`], { encoding: 'utf8', env: { ...process.env, STATIONS: '0' } });
+  expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual([
+    { at: Date.parse('2026-12-08T23:52:25-06:00') / 1000, artist: 'CHVRCHES', song: 'Roses', album: "All The King's Men", src: 'pg:53196883' },
+    { at: Date.parse('2026-12-08T23:48:46-06:00') / 1000, artist: 'The Strokes', song: 'Lonely in the Future', album: 'Reality Awaits', src: 'pg:53196843' }]);
 });
