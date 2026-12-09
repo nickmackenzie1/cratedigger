@@ -475,7 +475,11 @@ async function showsStep() {
     const today = Math.floor(Date.now() / 864e5);
     showsQ.ids = missingShowIds().filter(id => { const f = showsQ.failed.get(id); return !f || f.day !== today || f.n < 3; });
     showsQ.total = showsQ.done + showsQ.ids.length;
-    if (!showsQ.ids.length) return { done: true, note: showsQ.failed.size ? `KEXP shows: all named but ${showsQ.failed.size} that KEXP didn't answer for (tried again tomorrow)` : "KEXP shows: every play's show is known" };
+    if (!showsQ.ids.length) {
+      if (showsQ.done) sched.soon('kexp-djs', 60e3);   // the shows just named: DJ pages and takeover days again (services/kexp-djs.js)
+      showsQ.done = 0;
+      return { done: true, note: showsQ.failed.size ? `KEXP shows: all named but ${showsQ.failed.size} that KEXP didn't answer for (tried again tomorrow)` : "KEXP shows: every play's show is known" };
+    }
   }
   const d = open(), ins = d.prepare('INSERT OR REPLACE INTO kexp_shows VALUES (?,?,?,?,?,?,?)'), has = d.prepare('SELECT 1 FROM kexp_shows WHERE id = ?');
   let named = 0, failed = 0, inRow = 0;
