@@ -566,3 +566,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   5. 96 duplicate KEXP plays (same time, artist, song); The Current's history stops 2024-01-01 and iHeart's
      2026-11-24 (check those collectors); charts end 2026-09-26.
   DJ comments only exist from 2012.
+- (2026-12-09) No-country rule, version 2 (0.13.41): version 1 counted each exact spelling on its own, so guest spots
+  and rare spellings on ABC Country left out Mercury Rev ("Mercury Rev feat. Margo Price"), Whitney and Mark Ronson.
+  Now every spelling of a name is added up first. A list made by version 1 is worked out again (and replaced; your
+  own adds and take-backs stay), from the newest weekly backup if ABC Country was already deleted. Still flagged by
+  name: David Holmes (KEXP's is the Belfast DJ, ABC Country's is someone else) and J.J. Cale, The Holmes Brothers:
+  take them back on the Left out page if you want them.

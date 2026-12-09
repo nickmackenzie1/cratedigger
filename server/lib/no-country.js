@@ -42,12 +42,14 @@ function state() {
 const artists = () => { state(); return cache.set; };
 const isCountryArtist = name => { if (!name) return false; const s = artists(); if (!s.size) return false; const k = SK.artistKey(String(name)); return !!k && s.has(k); };
 function write(st) { fs.mkdirSync(path.dirname(FILE()), { recursive: true }); fs.writeFileSync(FILE(), JSON.stringify(st)); cache.at = 0; cache.mtime = -1; }
-function saveArtists(list, why) {
-  const st = read(), set = new Set(st.artists || []), names = st.names || {};
+// found by the 'no-country' job; replace: true starts the found list again (a new version of the rule), v = that version
+function saveArtists(list, why, { replace = false, v } = {}) {
+  const st = read(), set = new Set(replace ? [] : st.artists || []), names = st.names || {};
   for (const a of list) { const k = SK.artistKey(a); if (k) { set.add(k); if (!names[k]) names[k] = String(a).slice(0, 120); } }
-  write({ ...st, at: Date.now(), why: why || st.why || null, artists: [...set].sort(), names });
+  write({ ...st, at: Date.now(), why: why || st.why || null, artists: [...set].sort(), names, v: v ?? st.v ?? null });
   return set.size;
 }
+const listVersion = () => read().v ?? null;
 // the Left out page
 function leftOut() {
   const st = read(), off = new Set(st.removed || []), names = st.names || {};
@@ -98,4 +100,4 @@ function scrub(v, d = 0) {
   // a map of genre → weight or count (Radar's taste): the country ones go
   const o = {}; for (const [k, x] of Object.entries(v)) { if (typeof x === 'number' && k.length < 60 && isCountryGenre(k)) continue; o[k] = scrub(x, d + 1); } return o;
 }
-module.exports = { isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, leftOut, change, FILE };
+module.exports = { isCountryGenre, isCountryName, isCountryArtist, isCountryItem, scrub, artists, saveArtists, listVersion, leftOut, change, FILE };
