@@ -651,3 +651,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   weekly; quiet = three times that), open when any has gone quiet, with what to check. On the box: the Billboard
   charts (utdata's rwd-billboard-data archive, newest week 2026-09-26) and iHeart (2026-11-24) show as quiet; The
   Current's page collector reported "getaddrinfo EAI_AGAIN www.thecurrent.org" (the box's DNS, now and then).
+- (2026-12-09) ListenBrainz: 'kexp-lb' asks ListenBrainz's popularity API (POST /1/popularity/artist, 50 artist ids
+  a request, every 2 s, again after 30 days) for the artists looked up on MusicBrainz; kept in kexp_lb (listens,
+  listeners); the KEXP artist page shows "N listeners on ListenBrainz" (their users, not everyone), linked.

@@ -42,6 +42,10 @@ test.beforeAll(async () => {
       return send(200, { results: PLAYS.filter(p => Date.parse(p.airdate) <= before).sort((a, b) => Date.parse(b.airdate) - Date.parse(a.airdate)).slice(0, lim)
         .map(p => ({ id: p.id, airdate: p.airdate, artist: p.artist, song: p.song, play_type: 'trackplay', artist_ids: p.ids, recording_id: null, release_group_id: null })) });
     }
+    if (u.pathname === '/1/popularity/artist' && req.method === 'POST') {
+      let body = ''; req.on('data', x => body += x); req.on('end', () => { const ids = JSON.parse(body).artist_mbids; send(200, ids.map(id => ({ artist_mbid: id, total_listen_count: id === B2 ? 900000 : null, total_user_count: id === B2 ? 41234 : null }))); });
+      return;
+    }
     const m = u.pathname.match(/^\/ws\/2\/artist\/([0-9a-f-]+)$/);
     if (m) return MBA[m[1]] ? send(200, MBA[m[1]]) : send(404, {});
     send(404, {});
@@ -54,7 +58,7 @@ test.beforeAll(async () => {
   const ins = k.prepare('INSERT INTO kexp_plays (id, airdate, artist, song) VALUES (?, ?, ?, ?)');
   for (const p of PLAYS) ins.run(p.id, T(p.airdate), p.artist, p.song);
   k.close();
-  const env = { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, MB_API: `http://127.0.0.1:${fake.address().port}`,
+  const env = { ...process.env, DATA_DIR: dir, KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_API: `http://127.0.0.1:${fake.address().port}`, MB_API: `http://127.0.0.1:${fake.address().port}`, LB_API: `http://127.0.0.1:${fake.address().port}`, LB_GAP: '1',
     MB_GAP: '0', KEXP_IDS_GAP: '1', KEXP_IDS_PAGE: '50', KEXP_IDS_FROM: '2001-01-01T00:00:00Z', KEXP_DJS_MIN: '10', NO_COUNTRY: '0', STATIONS: '0' };
   // run in a process of its own, without blocking this one (the fake KEXP and MusicBrainz answer from here)
   const b = await new Promise((ok, no) => { const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
@@ -64,6 +68,7 @@ test.beforeAll(async () => {
       const notes = [];
       for (let i = 0; i < 10; i++) { const r = await M.idsStep(); notes.push(r.note); if (r.done) break; }
       for (let i = 0; i < 5; i++) { const r = await M.mbStep(); notes.push(r.note); if (r.done) break; }
+      for (let i = 0; i < 3; i++) { const r = await M.lbStep(); notes.push(r.note); if (r.done) break; }
       await require('./server/services/kexp-djs.js').build();
       console.log(JSON.stringify({ notes, status: M.status(), country: M.countryArtists() }));
       process.exit(0);
@@ -83,6 +88,7 @@ test('two acts with one name are told apart by KEXP\'s ids', async () => {
   const l = await J('view=mb&artist=Leon%20Thomas');
   expect(l.map(x => [x.plays, x.artist.disambiguation, x.artist.born, x.artist.died])).toEqual([[2, 'R&B singer', '1993-08-01', null], [1, 'jazz vocalist', '1937-10-04', '1999-05-08']]);
   expect(l[0].artist.wikidata).toBe('https://www.wikidata.org/wiki/Q1');
+  expect(l.map(x => x.lb)).toEqual([{ listens: 900000, listeners: 41234 }, null]);   // ListenBrainz: the R&B singer's, none for the other
   const n = await J('view=mb&artist=Neko%20Case');
   expect(n[0].artist.member_of).toEqual([expect.objectContaining({ name: 'The New Pornographers', from: '1997' })]);
 });
@@ -101,5 +107,6 @@ test('the artist page', async ({ page }) => {
   await expect(page.locator('.kx-mb')).toContainText('KEXP has played 2 different artists by this name');
   await expect(page.locator('.kx-mb')).toContainText('jazz vocalist');
   await expect(page.locator('.kx-mb')).toContainText('R&B singer');
+  await expect(page.locator('.kx-mb')).toContainText('41,234 listeners on ListenBrainz');
   expect(errs).toEqual([]);
 });

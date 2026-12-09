@@ -260,7 +260,7 @@
             m.born ? (m.type === 'Person' ? 'born ' : 'formed ') + yr(m.born) : null, m.died ? (m.type === 'Person' ? 'died ' : 'until ') + (m.type === 'Person' ? m.died : yr(m.died)) : null].filter(Boolean);
           const g = m.genres.slice(0, 4).map(x => x.name), mo = m.member_of.slice(0, 3), me = m.members.slice(0, 6);
           return `${E(bits.join(' · '))}${g.length ? ` · ${E(g.join(', '))}` : ''}${mo.length ? ` · in ${mo.map(b => aBtn(b.name)).join(', ')}` : ''}${me.length ? ` · ${me.map(b => E(b.name)).join(', ')}` : ''}
-            · <a href="${E(m.url)}" target="_blank" rel="noopener">MusicBrainz</a>`; };
+            · <a href="${E(m.url)}" target="_blank" rel="noopener">MusicBrainz</a>${x.lb ? ` · ${x.lb.listeners.toLocaleString()} listeners on <a href="https://listenbrainz.org/artist/${E(m.mbid)}/" target="_blank" rel="noopener">ListenBrainz</a>` : ''}`; };
         if (l.length === 1) return `<p class="muted kx-mb">${who(l[0])}</p>`;
         return `<div class="kx-mb"><p class="muted">KEXP has played ${l.length} different artists by this name:</p><ul>${l.map(x => `<li>${who(x)} <span class="muted">· ${n(x.plays, 'play', 'plays')}, ${yr(x.first)}–${yr(x.last)}</span></li>`).join('')}</ul></div>`;
       };

@@ -25,7 +25,8 @@ function db() {
     d.exec(`CREATE TABLE IF NOT EXISTS kexp_play_ids (id INTEGER PRIMARY KEY, artist_mbid TEXT, artist_mbids TEXT, recording_mbid TEXT, rg_mbid TEXT);
       CREATE INDEX IF NOT EXISTS kexp_play_ids_artist ON kexp_play_ids(artist_mbid);
       CREATE TABLE IF NOT EXISTS kexp_mb_artists (mbid TEXT PRIMARY KEY, name TEXT, sort TEXT, type TEXT, disambiguation TEXT, country TEXT, area TEXT, begin_area TEXT,
-        born TEXT, died TEXT, ended INTEGER, genres TEXT, member_of TEXT, members TEXT, wikidata TEXT, missing INTEGER, at INTEGER);`);
+        born TEXT, died TEXT, ended INTEGER, genres TEXT, member_of TEXT, members TEXT, wikidata TEXT, missing INTEGER, at INTEGER);
+      CREATE TABLE IF NOT EXISTS kexp_lb (mbid TEXT PRIMARY KEY, listens INTEGER, listeners INTEGER, at INTEGER);`);
     made = true;
   }
   return d;
@@ -110,6 +111,25 @@ async function mbStep() {
   return { again: 1000, note: `MusicBrainz: ${got} artists added (${have.toLocaleString('en-CA')} in all)` };
 }
 
+/* ---- how big they got: ListenBrainz's open listening counts (2026-12-09) ----
+   Most KEXP artists never chart; how many people listen to them now says more. ListenBrainz (MetaBrainz's open
+   listening data) gives each artist's total listens and listeners. Asked 50 artists at a time, every 2 s, the
+   artists already looked up on MusicBrainz, again after 30 days. Shown as "N listeners on ListenBrainz", credited:
+   ListenBrainz's own users, a few hundred thousand, not everyone. */
+const LB = () => (process.env.LB_API || 'https://api.listenbrainz.org').replace(/\/$/, '');
+async function lbStep() {
+  const d = db(), stale = Date.now() - 30 * 864e5;
+  const ids = d.prepare(`SELECT a.mbid FROM kexp_mb_artists a LEFT JOIN kexp_lb l ON l.mbid = a.mbid WHERE a.missing = 0 AND (l.mbid IS NULL OR l.at < ?) ORDER BY a.at LIMIT 50`).all(stale).map(r => r.mbid);
+  if (!ids.length) return { done: true, note: 'ListenBrainz: every artist looked up on MusicBrainz has its counts' };
+  const r = await fetch(`${LB()}/1/popularity/artist`, { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ artist_mbids: ids }), signal: AbortSignal.timeout(30000) });
+  if (r.status === 429) return { again: 60e3, note: 'ListenBrainz asked us to slow down' };
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const list = await r.json(), ins = d.prepare('INSERT OR REPLACE INTO kexp_lb (mbid, listens, listeners, at) VALUES (?, ?, ?, ?)'), now = Date.now();
+  let got = 0;
+  for (const [i, x] of (Array.isArray(list) ? list : []).entries()) { const id = mbid(x && x.artist_mbid) || ids[i]; if (!id) continue; ins.run(id, x.total_listen_count ?? null, x.total_user_count ?? null, now); if (x.total_user_count != null) got++; }
+  return { again: +process.env.LB_GAP || 2000, note: `ListenBrainz: counts for ${got} of ${ids.length} artists` };
+}
+
 // ---- read by the pages ----
 const parse = r => r && ({ ...r, genres: JSON.parse(r.genres || '[]'), member_of: JSON.parse(r.member_of || '[]'), members: JSON.parse(r.members || '[]'), ended: !!r.ended, missing: !!r.missing,
   url: `https://musicbrainz.org/artist/${r.mbid}` });
@@ -119,9 +139,10 @@ function forName(name) {
   const rows = d.prepare(`SELECT i.artist_mbid AS mbid, COUNT(*) AS plays, MIN(p.airdate) AS first, MAX(p.airdate) AS last FROM kexp_plays p JOIN kexp_play_ids i ON i.id = p.id
     WHERE p.artist = ? COLLATE NOCASE AND i.artist_mbid IS NOT NULL GROUP BY i.artist_mbid ORDER BY plays DESC LIMIT 5`).all(String(name || ''));
   const one = d.prepare('SELECT * FROM kexp_mb_artists WHERE mbid = ?');
-  return rows.map(r => ({ ...r, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString(), artist: parse(one.get(r.mbid)) || null }));
+  return rows.map(r => ({ ...r, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString(), artist: parse(one.get(r.mbid)) || null, lb: listeners(r.mbid) }));
 }
 function artist(id) { return parse(db().prepare('SELECT * FROM kexp_mb_artists WHERE mbid = ?').get(String(id || '').toLowerCase())) || null; }
+function listeners(id) { const r = db().prepare('SELECT listens, listeners FROM kexp_lb WHERE mbid = ?').get(String(id || '')); return r && r.listeners != null ? r : null; }
 // the artists whose main genre on MusicBrainz is plainly country (for the no-country rule). Alt-country, country rock,
 // country soul and Americana don't count here: the user keeps Neko Case, Drive-By Truckers and Wilco (2026-12-09)
 const PLAIN_COUNTRY = new Set(['country', 'contemporary country', 'traditional country', 'country pop', 'outlaw country', 'bluegrass', 'progressive bluegrass',
@@ -150,6 +171,7 @@ function status() {
 
 if (K().isOn()) {
   sched.add('kexp-ids', idsStep, { label: "KEXP: MusicBrainz ids for the plays already saved", quiet: true, every: 7 * 864e5, first: +process.env.KEXP_IDS_DELAY || 6 * 60e3, retry: 30 * 60e3 });
+  sched.add('kexp-lb', lbStep, { label: 'ListenBrainz: how many people listen to KEXP artists now', quiet: true, every: 864e5, first: +process.env.KEXP_LB_DELAY || 20 * 60e3, retry: 6 * 3600e3 });
   sched.add('kexp-mb', mbStep, { label: 'MusicBrainz: KEXP artists (where from, life span, genres, bands)', quiet: true, every: 864e5, first: +process.env.KEXP_MB_DELAY || 9 * 60e3, retry: 30 * 60e3 });
 }
-module.exports = { saveIds, idsStep, mbStep, parseArtist, forName, artist, countryArtists, diedAround, status };
+module.exports = { lbStep, listeners, saveIds, idsStep, mbStep, parseArtist, forName, artist, countryArtists, diedAround, status };
