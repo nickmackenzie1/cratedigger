@@ -618,3 +618,5 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Various Artists and KEXP's own items. KEXP's 1950-01-01 placeholder (2017-2019) is no release date: not in Crate
   digging, no "from 1950". Not changed: SK.artistKey treats "M.I.A." and "MIA" as two artists (fixing it changes
   every stored key, so all summaries would be rebuilt): ask the user. Segues were already playable (Segues tab).
+- (2026-12-09) Year-end lists: built in also The Discover Tab (Substack), Post-Trash and Too Sweet Reviews (user's
+  picks). A start page written "list:…" is read as a list itself as well as the site's index being searched.

@@ -32,6 +32,10 @@ const BUILT_IN = [
   { id: 'kexp.org', name: 'KEXP', start: ['https://www.kexp.org/read/', 'https://www.kexp.org/countdowns/best-albums-of-{year}/'] },
   { id: 'exclaim.ca', name: 'Exclaim!', start: ['https://exclaim.ca/music'] },
   { id: 'cbc.ca', name: 'CBC Music', start: ['https://www.cbc.ca/music'] },
+  // added 2026-12-09 (user). "list:" marks a start page that is itself a list (read even when it links to others)
+  { id: 'thediscovertab.substack.com', name: 'The Discover Tab', start: ['list:https://thediscovertab.substack.com/p/year-end-list-{year}', 'https://thediscovertab.substack.com/archive'] },
+  { id: 'post-trash.com', name: 'Post-Trash', start: ['list:https://post-trash.com/news/{year}/11/3/post-trashs-year-in-review-the-best-of-{year}', 'https://post-trash.com/news'] },
+  { id: 'toosweetreviews.com', name: 'Too Sweet Reviews', start: ['list:https://www.toosweetreviews.com/yearinreview/songs{year}', 'list:https://www.toosweetreviews.com/yearinreview/albums{year}', 'https://www.toosweetreviews.com/yearinreview'] },
 ];
 
 let db = null;
@@ -49,7 +53,10 @@ function open() {
       ak TEXT, k TEXT, PRIMARY KEY (url, n)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS yl_entries_k ON yl_entries(k);`);
   const add = db.prepare('INSERT OR IGNORE INTO yl_sites (id, name, start) VALUES (?, ?, ?)');
-  if (process.env.YL_BUILTIN !== '0') for (const s of BUILT_IN) add.run(s.id, s.name, JSON.stringify(s.start));
+  if (process.env.YL_BUILTIN !== '0') {
+    const upd = db.prepare('UPDATE yl_sites SET start = ? WHERE id = ? AND mine = 0');
+    for (const s of BUILT_IN) { add.run(s.id, s.name, JSON.stringify(s.start)); upd.run(JSON.stringify(s.start), s.id); }
+  }
   return db;
 }
 
@@ -177,7 +184,7 @@ async function readList(url) {
 // ---- finding the lists on a site ----
 const NC = require('../lib/no-country');
 const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december|winter|spring|summer)\b/i;
-const LISTY = /\b(best|top[\s-]?\d+|favou?rites?|greatest|essential|of the year|year[\s-]in[\s-]review|might have missed|picks|great\b.*\balbums?|end[\s-]of[\s-]year)\b/i;
+const LISTY = /\b(year\s?in\s?review|year[\s-]?end|yearinreview\w*|best|top[\s-]?\d+|favou?rites?|greatest|essential|of the year|year[\s-]in[\s-]review|might have missed|picks|great\b.*\balbums?|end[\s-]of[\s-]year)\b/i;
 function links(html, base) {
   const out = [], re = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi; let m;
   while ((m = re.exec(html))) { try { const u = new URL(unent(m[1]), base); if (!/^https?:$/.test(u.protocol)) continue; u.hash = ''; out.push({ url: u.href, text: strip(m[2]).slice(0, 200) }); } catch {} }
@@ -200,7 +207,10 @@ function listLinks(html, base, year) {
 }
 async function crawlSite(site, year) {
   const d = open(), add = d.prepare('INSERT OR IGNORE INTO yl_pages (url, site, year, found) VALUES (?, ?, ?, ?)');
-  const starts = JSON.parse(site.start || '[]').map(u => u.replace(/\{year\}/g, year));
+  const all = JSON.parse(site.start || '[]').map(u => u.replace(/\{year\}/g, year));
+  // "list:" pages are lists themselves: straight onto the reading list (a page that isn't there just fails, quietly)
+  for (const u of all.filter(u => u.startsWith('list:'))) if (add.run(u.slice(5), site.id, year, Date.now()).changes) found++;
+  const starts = all.filter(u => !u.startsWith('list:'));
   let found = 0, read = 0; const notes = [];
   const queue = starts.map(u => ({ url: u, depth: 0 })), done = new Set();
   while (queue.length && read < 6) {
