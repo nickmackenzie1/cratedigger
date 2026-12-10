@@ -900,3 +900,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   shaded on the left for the logo and words, a soft-light breath of --ap-tint; the cut-out only when its top and sides
   are mostly see-through (cutOk; Big Thief's is a whole photo and is left out), inside the frame, fading out at the
   bottom; stronger shadow behind the logo.
+- 2026-12-10 (user: "a weird refresh happening on pages"): Today redrew every 15 s while any cover was missing (now: asked
+  again up to 4 times without redrawing, redrawn only when a cover arrives); the year-end "Gathering the lists" panel
+  redrew every 4 s while a job worked (now every 6 s, and only when the jobs' state, progress or last run changed).

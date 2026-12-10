@@ -60,9 +60,12 @@
       // view progress"): the three jobs that fill it, what each is doing, Run now; checked every few seconds while one works
       const YJ = [['year-lists', 'Reading the sites (Album of the Year, Pitchfork, Stereogum and the rest)'], ['yl-megalist', 'The Top Albums Mega List (dozens of publications)'], ['yl-canon', 'The all-time lists (Album List of Lists)']];
       const jobsLoad = () => fetch('api/radar/jobs', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []).then(l => {
-        S.jobs = (Array.isArray(l) ? l : []).filter(j => YJ.some(y => y[0] === j.name)); S.jobsAt = Date.now();
-        clearTimeout(S.jobsT); if (S.jobs.some(j => j.state === 'running' || j.soon)) S.jobsT = setTimeout(() => { if (api.ui.currentRoute() === 'view-yearlists') jobsLoad(); }, 4000);
-        if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); });
+        const jobs = (Array.isArray(l) ? l : []).filter(j => YJ.some(y => y[0] === j.name)), was = S.jobsSig;
+        S.jobs = jobs; S.jobsAt = Date.now();
+        S.jobsSig = JSON.stringify(jobs.map(j => [j.name, j.state, j.soon, j.progress && [j.progress.done, j.progress.total, j.progress.what], j.last && j.last.at, j.next]));
+        clearTimeout(S.jobsT); if (jobs.some(j => j.state === 'running' || j.soon)) S.jobsT = setTimeout(() => { if (api.ui.currentRoute() === 'view-yearlists') jobsLoad(); }, 6000);
+        // redraw only when something about the jobs changed (2026-12-10: "a weird refresh happening on pages")
+        if (S.jobsSig !== was && api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); });
       const jAgo = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
       const jUntil = t => { const m = Math.round((t - Date.now()) / 60e3); return m < 1 ? 'in a moment' : m < 60 ? `in about ${m} min` : m < 1440 ? `in about ${Math.round(m / 60)} h` : `in about ${Math.round(m / 1440)} d`; };
       const jobsHtml = () => {

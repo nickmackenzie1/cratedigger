@@ -22,13 +22,16 @@
       };
       // covers (2026-12-10, "this could be presented better"): the record's own, else the Cover Art Archive through
       // Radar's lookup (one a second in the background; asked again a little later for the ones not known yet)
-      const art = new Map(), asked = new Set();
+      // asked again a few times for the ones not known yet, without redrawing the page unless a cover came back (2026-12-10:
+      // "a weird refresh happening on pages": it used to redraw every 15 s while any cover was missing)
+      const art = new Map(), asked = new Set(), tries = new Map();
       const askArt = items => {
-        const want = items.filter(x => x.artist && x.title && !art.has(x.artist + '|' + x.title) && !asked.has(x.artist + '|' + x.title)); if (!want.length) return;
-        want.forEach(x => asked.add(x.artist + '|' + x.title));
+        const want = items.filter(x => x.artist && x.title && !art.has(x.artist + '|' + x.title) && !asked.has(x.artist + '|' + x.title) && (tries.get(x.artist + '|' + x.title) || 0) < 4); if (!want.length) return;
+        want.forEach(x => { const k = x.artist + '|' + x.title; asked.add(k); tries.set(k, (tries.get(k) || 0) + 1); });
         fetch('api/radar/art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: want.map(x => ({ artist: x.artist, title: x.title })) }) }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
-          .then(v => { let n = 0; for (const [k, a] of Object.entries(v || {})) { art.set(k, a.img); n++; } if (n && api.ui.currentRoute() === 'view-home') api.ui.refresh();
-            if (want.some(x => !art.has(x.artist + '|' + x.title))) setTimeout(() => { want.forEach(x => { if (!art.has(x.artist + '|' + x.title)) asked.delete(x.artist + '|' + x.title); }); if (api.ui.currentRoute() === 'view-home') api.ui.refresh(); }, 15000); });
+          .then(v => { let n = 0; for (const [k, a] of Object.entries(v || {})) { if (!art.has(k)) { art.set(k, a.img); n++; } } if (n && api.ui.currentRoute() === 'view-home') api.ui.refresh();
+            const left = want.filter(x => !art.has(x.artist + '|' + x.title));
+            if (left.length) setTimeout(() => { left.forEach(x => asked.delete(x.artist + '|' + x.title)); if (api.ui.currentRoute() === 'view-home') askArt(left); }, 20000); });
       };
       const coverOf = x => x.cover || art.get(x.artist + '|' + x.title) || null;
       const sleeve = (x, cls = 'td-sl') => { const c = coverOf(x); return `<span class="${cls}">${c ? `<img src="${E(c)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ic('disc-3')}</span>`; };
