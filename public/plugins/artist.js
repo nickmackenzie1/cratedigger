@@ -703,9 +703,11 @@
         // fanart photo across the top, drifting slowly; the band's own logo over it (the name in big type when there's
         // none); their cut-out photo standing on the right; the page tinted with a colour from the photo. Artists
         // without fanart keep the banner and photo as before.
-        const hero = !!(ad && ad.fanart);
-        const heroHtml = hero ? `<section class="ap-hero" style="--fan:url('${E(kept(ad.fanart))}')"><div class="ap-hero-clip" aria-hidden="true"><i class="ap-hero-bg"></i><i class="ap-hero-tint"></i></div>
-            ${ad.cutout ? `<img class="ap-cut" src="${E(kept(ad.cutout))}" alt="" onerror="this.remove()" data-cut>` : ''}
+        // no wide photo but their own portrait (2026-12-10, Cameron Winter): the same header, the portrait blurred in black
+        // and white behind and shown sharp, framed, on the right
+        const thumbHero = !!(ad && !ad.fanart && ad.photo), hero = !!(ad && ad.fanart) || thumbHero;
+        const heroHtml = hero ? `<section class="ap-hero${thumbHero ? ' has-cut ap-thumbhero' : ''}" style="--fan:url('${E(kept(thumbHero ? ad.photo : ad.fanart))}')"><div class="ap-hero-clip" aria-hidden="true"><i class="ap-hero-bg"></i><i class="ap-hero-tint"></i></div>
+            ${thumbHero ? `<img class="ap-tphoto" src="${E(kept(ad.photo))}" alt="" onerror="this.remove()">` : ad.cutout ? `<img class="ap-cut" src="${E(kept(ad.cutout))}" alt="" onerror="this.remove()" data-cut>` : ''}
             <div class="ap-hero-txt">${ad.logo ? `<img class="ap-hlogo" src="${E(kept(ad.logo))}" alt="" onerror="var h=this.parentNode.querySelector('h2');if(h)h.classList.remove('ap-vh');this.remove()">` : ''}<h2${ad.logo ? ' class="ap-vh"' : ''}>${E(d.name)}</h2>
               ${mb && mb.disambiguation ? `<p class="ap-dis">${E(mb.disambiguation)}</p>` : ''}${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
               ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}</div></section>` : '';
@@ -735,7 +737,9 @@
         // on): its edges must be mostly see-through
         const lg = el.querySelector('.ap-hlogo'); if (lg) logoDark(lg, dark => { if (dark) lg.classList.add('dark'); });
         const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { if (ok !== cut.getAttribute('src')) cut.src = ok; cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else { const h = cut.closest('.ap-hero'); if (h) h.classList.add('no-cut'); cut.remove(); } });
-        else { const h = el.querySelector('.ap-hero'); if (h) h.classList.add('no-cut'); }
+        else { const h = el.querySelector('.ap-hero:not(.ap-thumbhero)'); if (h) h.classList.add('no-cut'); }
+        // a logo on a solid block (not see-through) looks like a sticker over the photo: show the name instead
+        if (lg) logoSolid(lg, solid => { if (!solid) return; const h = lg.parentNode && lg.parentNode.querySelector('h2'); if (h) h.classList.remove('ap-vh'); lg.remove(); });
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
@@ -769,6 +773,12 @@
             const id = g.getImageData(0, 0, f.width, f.height), p = id.data; for (let i = 3; i < p.length; i += 4) if (p[i] < 48) p[i] = 0; g.putImageData(id, 0, 0); out = f.toDataURL('image/png'); } catch (e) { out = url; }
           CUT.set(url, out); cb(out);
         } catch (e) { cb(false); } }; img.onerror = () => cb(false); img.src = url;
+      }
+      // does a logo sit on a solid block? (all four corners opaque)
+      function logoSolid(img, cb) {
+        const go = () => { try { const W = 32, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, W);
+          const d = x.getImageData(0, 0, W, W).data, a = (px, py) => d[(py * W + px) * 4 + 3]; cb([[0, 0], [W - 1, 0], [0, W - 1], [W - 1, W - 1]].every(([px, py]) => a(px, py) > 230)); } catch (e) { cb(false); } };
+        if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
       }
       // is a logo dark (it would vanish on the dark backdrop)? the brightness of its visible pixels
       function logoDark(img, cb) {
@@ -848,6 +858,8 @@
            across a face); hidden while the cut-out check runs so it doesn't jump */
         .ap-hero.no-cut .ap-hero-txt{position:static} .ap-hero.no-cut .ap-hlogo{position:absolute;z-index:1;top:24px;left:30px;max-height:72px;max-width:min(300px,38%);object-position:left top;margin:0}
         .ap-hero:has(.ap-cut:not(.ok)) .ap-hlogo{opacity:0} .ap-hlogo{transition:opacity .3s ease}
+        .ap-tphoto{position:absolute;right:5%;top:50%;transform:translateY(-50%);height:78%;aspect-ratio:1;object-fit:cover;border-radius:var(--r-l);z-index:0;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+        .ap-thumbhero .ap-hero-bg{background-position:center}
         .ap-cut.ok{opacity:1} .ap-hlogo.dark{filter:drop-shadow(0 0 1px rgba(255,255,255,.85)) drop-shadow(0 0 10px rgba(255,255,255,.45)) drop-shadow(0 0 26px rgba(255,255,255,.2))} @media (prefers-reduced-motion:reduce){.ap-cut{transition:none}}
         .ap-hero-txt{position:relative;z-index:1;padding:26px 30px 28px;max-width:min(620px,62%);color:#fff}
         .ap-hlogo{display:block;max-height:104px;max-width:min(420px,100%);object-fit:contain;object-position:left bottom;margin:0 0 14px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(0,0,0,.6))}
@@ -857,7 +869,7 @@
         .ap-hero .ap-tags span{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.9)}
         .ap-hashero .ap-tile{border-color:color-mix(in srgb,var(--ap-tint,var(--line)) 40%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ap-tint,transparent) 12%,transparent),transparent 70%)}
         .ap-hashero .ap-tabs button.on{border-color:color-mix(in srgb,var(--ap-tint,var(--accent)) 70%,var(--accent))}
-        @media (max-width:700px){.ap-cut{display:none} .ap-hero-txt{max-width:100%;padding:18px} .ap-hero.no-cut .ap-hlogo{top:16px;left:18px;max-height:56px}}
+        @media (max-width:700px){.ap-cut,.ap-tphoto{display:none} .ap-hero-txt{max-width:100%;padding:18px} .ap-hero.no-cut .ap-hlogo{top:16px;left:18px;max-height:56px}}
         .ap-banner{display:block;width:100%;height:auto;aspect-ratio:1000/185;max-height:200px;object-fit:cover;border-radius:var(--r-l);margin:0 0 14px}
         /* placeholders while parts are still on their way (user, 2026-11-16: parts coming in were jarring) */
         .sk{display:block;background:linear-gradient(90deg,var(--hover) 0%,color-mix(in srgb,var(--line) 70%,var(--hover)) 50%,var(--hover) 100%);background-size:200% 100%;animation:ap-sk 1.6s ease-in-out infinite;border-radius:var(--r-s)}

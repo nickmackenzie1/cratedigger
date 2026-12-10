@@ -130,9 +130,9 @@ test('TheAudioDB adds the logo, photo, banner and biography, and is compared wit
   await expect.poll(async () => !!(await fetch(B + '/api/radar/artist?fresh=1&name=Glass%20Lantern').then(r => r.json())).adb, { timeout: 20000 }).toBe(true);
   await page.goto(B + '/');
   await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
-  await expect(page.locator('.ap-logo')).toHaveCount(0);                     // the banner already shows the name: no logo tile
-  await expect(page.locator('.ap-banner')).toHaveAttribute('src', /banner%2Fgl\.jpg/);
-  await expect(page.locator('.ap-img')).toHaveAttribute('src', /thumb%2Fgl\.jpg/);   // the band photo, not a cover
+  // no wide photo: their portrait makes the header (2026-12-10), so no banner strip or small photo tile
+  await expect(page.locator('.ap-logo')).toHaveCount(0); await expect(page.locator('.ap-banner')).toHaveCount(0);
+  await expect(page.locator('.ap-tphoto')).toHaveAttribute('src', /thumb%2Fgl\.jpg/);   // the band photo, not a cover
   await expect(page.locator('.ap-about')).toContainText('four-piece from Toronto');
   await expect(page.locator('.ap-about details summary')).toHaveText('Read the rest');
   await expect(page.locator('.ap-facts')).toContainText('4 members');
@@ -243,11 +243,13 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   // a 2×2 reddish PNG for every picture, so the tint has a colour to find
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHxkzMDAwMAAAMf4E/K7KyzIAAAAASUVORK5CYII=', 'base64');
   const clear = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');   // see-through
-  let cutClear = true;
-  await page.route(/\/api\/(logo|favicon)\?/, r => r.fulfill({ status: 200, contentType: 'image/png', body: /cutout/.test(decodeURIComponent(r.request().url())) && cutClear ? clear : png }));
+  let cutClear = true, logoSolid = false, noFanart = false;
+  await page.route(/\/api\/(logo|favicon)\?/, r => { const u = decodeURIComponent(r.request().url());
+    r.fulfill({ status: 200, contentType: 'image/png', body: /cutout/.test(u) ? (cutClear ? clear : png) : /\/logo\//.test(u) && !logoSolid ? clear : png }); });
   await page.route(/\/api\/radar\/artist\?/, async r => {
     const res = await r.fetch(), j = await res.json();
-    if (j && j.adb) { j.adb.fanart = 'https://r2.theaudiodb.com/images/media/artist/fanart/gl.jpg'; j.adb.cutout = 'https://r2.theaudiodb.com/images/media/artist/cutout/gl.png'; }
+    if (j && j.adb && noFanart) { j.adb.fanart = ''; j.adb.cutout = ''; j.adb.photo = 'https://r2.theaudiodb.com/images/media/artist/thumb/gl.jpg'; }
+    else if (j && j.adb) { j.adb.fanart = 'https://r2.theaudiodb.com/images/media/artist/fanart/gl.jpg'; j.adb.cutout = 'https://r2.theaudiodb.com/images/media/artist/cutout/gl.png'; }
     if (j && j.listen) j.listen.push({ kind: 'website', url: 'https://label.example/glass-lantern' }, { kind: 'website', url: 'https://label.example/glass-lantern/' });
     r.fulfill({ response: res, json: j });
   });
@@ -273,4 +275,10 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveCount(0);
   const names = await page.locator('.ap-lk a span').allTextContents();
   expect(new Set(names).size).toBe(names.length);
+  // no wide photo, only a portrait, and a logo on a solid block (2026-12-10, Cameron Winter): the portrait makes the
+  // header, and the name shows in place of the logo
+  noFanart = true; logoSolid = true; await page.reload(); await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  await expect(page.locator('.ap-hero.ap-thumbhero')).toHaveAttribute('style', /thumb%2Fgl\.jpg/);
+  await expect(page.locator('.ap-tphoto')).toBeVisible();
+  await expect(page.locator('.ap-hlogo')).toHaveCount(0); await expect(page.locator('.ap-head h2')).not.toHaveClass(/ap-vh/);
 });
