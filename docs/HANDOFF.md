@@ -710,3 +710,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   - To try once FlareSolverr runs: Acclaimed Music (frozen July 2025; all-time and per-year ranks for artists,
     albums, songs, credited and linked) — look at its pages through Stereo first, then decide on an import.
   - Spotify Charts (charts.spotify.com) needs a Spotify sign-in: not part of this; see Spotify below if wanted.
+
+- 2026-12-09, Spotify charts (user: "just do that for me", no CSV downloads): services/spotify-charts.js reads Spotify's
+  weekly top 200 for Canada, the US and global from kworb.net's public pages once a day and saves each new week
+  (charts 'sp_ca', 'sp_us', 'sp_global'; Charts tabs "Spotify Canada/US/global", credited to kworb.net). Kworb keeps
+  only the latest week, so the history starts the week this first runs. Spotify Canada stands in for the Canadian
+  Hot 100 (Billboard's is a paid gate). charts.spotify.com itself needs a sign-in: not used.

@@ -24,7 +24,11 @@ const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv
   // read from RPM's scanned pages by services/rpm.js, not from a file
   rpm: { name: 'RPM Top Singles (Canada)', file: null, kind: 'song' },
   // read from officialcharts.com's weekly pages by services/uk-charts.js (2026-12-09)
-  uk_singles: { name: 'UK Official Singles Chart', file: null, kind: 'song' }, uk_albums: { name: 'UK Official Albums Chart', file: null, kind: 'album' } };
+  uk_singles: { name: 'UK Official Singles Chart', file: null, kind: 'song' }, uk_albums: { name: 'UK Official Albums Chart', file: null, kind: 'album' },
+  // Spotify's weekly charts, read from kworb.net by services/spotify-charts.js (2026-12-09); the history starts that week
+  sp_ca: { name: 'Spotify Weekly Canada', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/ca_weekly.html' } },
+  sp_us: { name: 'Spotify Weekly US', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/us_weekly.html' } },
+  sp_global: { name: 'Spotify Weekly Global', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/global_weekly.html' } } };
 
 let db = null;
 function open() {
@@ -199,7 +203,7 @@ function week(chart = 'hot100', day = null) {
   const d = open(), c = CHARTS[chart] ? chart : 'hot100';
   const w = (d.prepare('SELECT MAX(week) AS w FROM ch_entries WHERE chart = ? AND week <= ?').get(c, isoDay(day) || '9999-12-31') || {}).w;
   if (!w) return { chart: c, week: null, list: [] };
-  return { chart: c, name: CHARTS[c].name, week: w, list: d.prepare('SELECT pos, title, artist, last, peak, weeks FROM ch_entries WHERE chart = ? AND week = ? ORDER BY pos').all(c, w) };
+  return { chart: c, name: CHARTS[c].name, via: CHARTS[c].via || null, week: w, list: d.prepare('SELECT pos, title, artist, last, peak, weeks FROM ch_entries WHERE chart = ? AND week = ? ORDER BY pos').all(c, w) };
 }
 // many songs at once (KEXP lists, Radar, Your records): just the peaks
 function peaks(items, chart = 'hot100') {
