@@ -49,13 +49,18 @@
 
       // Laid out like Immich's Jobs page (user, 2026-11-18: "base it off immich"): a card per job with its icon, name and
       // a line on what it does, two counters (Last run, Next run) and its buttons on the right; grouped by what they serve
+      // grouped by what they serve (2026-12-09: by job name, so every job lands somewhere), each with the files it fills
       const GROUPS = [
-        [/^KEXP/i, 'KEXP', 'radio', '#e8590c'], [/Radar|ListenBrainz|Discogs|Wikidata|Gramophone|Artist pages/i, 'Music', 'radar', '#7048e8'],
-        [/^Radio/i, 'Music', 'radio', '#7048e8'], [/Feeds/i, 'Reading', 'rss', '#1c7ed6'], [/Reminders/i, 'Notifications', 'bell', '#2b8a3e'],
-        [/Database/i, 'Upkeep', 'database', '#495057']];
-      const groupOf = j => { const g = GROUPS.find(([re]) => re.test(j.label)) || [null, 'Other', 'cog', '#495057']; return { name: g[1], icon: g[2], col: g[3] }; };
-      const ICON = j => /Discogs/i.test(j.label) ? 'disc-3' : /ListenBrainz/i.test(j.label) ? 'headphones' : /Wikidata/i.test(j.label) ? 'globe' : /Gramophone/i.test(j.label) ? 'book-open'
-        : /Artist pages/i.test(j.label) ? 'user' : /search index/i.test(j.label) ? 'search' : /keep|saving/i.test(j.label) ? 'archive' : /lists|Top/i.test(j.label) ? 'trophy' : groupOf(j).icon;
+        [/^kexp-/, 'KEXP', 'archive', '#e8590c', ['kexp.db'], 'KEXP\'s playlist since 2001, its shows, DJs and summaries'],
+        [/^(stations-|station-segues|radio-)/, 'Station histories', 'radio-tower', '#0c8599', ['stations.db', 'cadence.db'], 'What other stations played, and the stations you keep'],
+        [/^(charts|charts-sweep|rpm|uk-charts|spotify-charts|nacc-chart)$/, 'Charts', 'trending-up', '#1c7ed6', ['charts.db'], 'Billboard, RPM, UK, Spotify and college radio charts, week by week'],
+        [/^(year-lists|pitchfork|stg|writer-picks|song-info)$/, 'Lists and writing', 'book-open', '#2b8a3e', ['yearlists.db', 'pitchfork.db', 'songinfo.db'], 'Year-end lists, reviews, blogs and song stories'],
+        [/^(radar-|artist-warm|lb-similar|wd-origin|venue-|trends|song-match)/, 'Radar and artists', 'radar', '#7048e8', ['radar/', 'ai-usage.db'], 'Music Radar, artist pages, shows and the AI\'s reading'],
+        [/^(records-|discogs)/, 'Your records', 'circle-dot', '#c2255c', [], 'Your Discogs shelf and wantlist'],
+        [/^(get-|ytdlp)/, 'Downloads', 'download', '#5c940d', [], 'Songs and records into your music folder'],
+        [/^(db-|backup)/, 'Upkeep', 'database', '#495057', ['backups/', 'logs/'], 'Backups, tidying, the job log']];
+      const groupOf = j => { const g = GROUPS.find(([re]) => re.test(j.name)) || [null, 'Other', 'cog', '#495057', [], '']; return { name: g[1], icon: g[2], col: g[3], files: g[4], about: g[5] }; };
+      const ICON = j => groupOf(j).icon;
       const title = j => { const i = j.label.indexOf(': '); return i > 0 && i < 24 ? [j.label.slice(0, i), j.label.slice(i + 2)] : [j.label, '']; };
       const stat = (head, val, sub, cls = '') => `<div class="jb-stat ${cls}"><div class="jb-sh">${head}</div><div class="jb-sv">${val}</div>${sub ? `<div class="jb-ss">${sub}</div>` : ''}</div>`;
       const lastStat = j => !j.last ? stat('Last run', '–', 'not yet') : stat('Last run', E(ago(j.last.at)), j.last.ok ? E(dur(j.last.ms)) : 'didn’t finish', j.last.ok ? '' : 'jb-soft');
@@ -67,7 +72,7 @@
         if (!G.health) { G.health = 'loading'; fetch('api/radio/health').then(r => r.ok ? r.json() : []).then(l => { G.health = l; draw(); }).catch(() => { G.health = []; }); return ''; }
         if (!Array.isArray(G.health) || !G.health.length) return '';
         const quiet = G.health.filter(x => x.quiet), every = ms => ms >= 6 * 864e5 ? 'every week' : ms >= 864e5 ? 'every day' : 'every few hours';
-        return `<details class="jb-health"${quiet.length ? ' open' : ''}><summary><b>Sources</b> <span class="muted">${quiet.length ? `${quiet.length} of ${G.health.length} have gone quiet` : `all ${G.health.length} bringing in new data`}</span></summary>
+        return `<details class="jb-health" open><summary><b>Sources</b> <span class="muted">${quiet.length ? `${quiet.length} of ${G.health.length} have gone quiet` : `all ${G.health.length} bringing in new data`}</span></summary>
           <ul>${G.health.map(x => `<li class="${x.quiet ? 'jb-hq' : ''}"><span>${E(x.name)}</span> <span class="muted">${x.last ? 'newest ' + E(ago(Date.parse(x.last))) : 'nothing yet'}${x.quiet ? ` · usually ${every(x.every)}` : ''}</span>${x.quiet && x.note ? `<div class="muted jb-hn">${E(x.note)}</div>` : ''}</li>`).join('')}</ul></details>`;
       };
       let root = null;
@@ -75,42 +80,108 @@
       if (!G.set) fetch('api/radar/jobs-settings').then(r => r.json()).then(v => { G.set = v; draw(); }).catch(() => {});
       document.addEventListener('change', e => { if (e.target && e.target.id === 'jb-aside') fetch('api/radar/jobs-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stepAside: e.target.checked }) })
         .then(r => r.json()).then(v => { G.set = v; api.ui.toast(v.stepAside ? 'The quieter jobs will wait while you use the app' : 'Background work keeps going while you use the app'); draw(); }); });
+      // Laid out again (user, 2026-12-09: "a mess and hard to read and long ass scrolling and its lacking information and
+      // size it takes"): tabs instead of one long page; the jobs as a compact table, grouped, with filters and search;
+      // a Storage tab with what each part of the data takes on disk.
+      const TABS = [['jobs', 'Jobs', 'list'], ['queue', 'Now and next', 'activity'], ['sources', 'Sources', 'radio-tower'], ['storage', 'Storage', 'database'], ['ai', 'AI use', 'sparkles'], ['checks', 'Outside services', 'globe']];
+      G.tab = G.tab || api.storage.get('jbTab') || 'jobs'; G.filter = G.filter || 'all'; G.q = G.q || ''; G.shut = G.shut || api.storage.get('jbShut') || {};
+      const statusOf = j => {
+        const p = j.progress, pct = p && p.total ? Math.min(100, Math.floor(p.done / p.total * 100)) : null;
+        if (j.state === 'running') return `<span class="jt-s run">${ic('loader')}Working${pct != null ? ` · ${pct}%` : ''}</span>`;
+        if (j.state === 'waiting') return `<span class="jt-s">${ic('hourglass')}Waiting its turn</span>`;
+        if (j.state === 'paused') return `<span class="jt-s muted">${ic('pause')}Paused</span>`;
+        if (j.state === 'finished') return `<span class="jt-s muted">${ic('circle-check')}Done</span>`;
+        if (pct != null && pct < 100) return `<span class="jt-s">${ic('layers')}${pct}% through · next ${E(until(j.next).replace('in about ', 'in '))}</span>`;
+        return j.next ? `<span class="jt-s muted">${ic('clock')}${E(until(j.next).replace('in about ', 'in '))}</span>` : '<span class="jt-s muted">–</span>';
+      };
+      const lastOf = j => !j.last ? '<span class="muted">Not run yet</span>'
+        : `<span class="${j.last.ok ? '' : 'jt-no'}">${E(ago(j.last.at))} · ${E(dur(j.last.ms))}</span><span class="muted jt-note">${E(j.last.ok ? (j.last.note || 'Finished') : 'Didn’t finish: ' + (j.last.error || 'no details'))}</span>`;
+      function rowHtml(j, g) {
+        const k = j.where + j.name, open = !!G.open[k], busy = !!G.busy[k];
+        let [t1, t2] = title(j); if (t2 && t1.toLowerCase() === g.name.toLowerCase().replace(/ histories$/, '').replace(/^station$/, 'station histories')) { t1 = t2.charAt(0).toUpperCase() + t2.slice(1); t2 = ''; }
+        if (t2 && g.name.toLowerCase().startsWith(t1.toLowerCase())) { t1 = t2.charAt(0).toUpperCase() + t2.slice(1); t2 = ''; }
+        const p = j.progress, pct = p && p.total ? Math.min(100, Math.floor(p.done / p.total * 1000) / 10) : null;
+        return `<div class="jt-r jb-${j.state}${open ? ' open' : ''}" data-k="${E(k)}">
+          <button class="jt-main" data-jo="${E(k)}" aria-expanded="${open}"><span class="jt-n"><b>${E(t2 ? `${t1}: ${t2}` : t1)}</b>${p && p.what && j.state === 'running' ? `<span class="muted jt-note">${E(p.what)}</span>` : ''}</span>
+            ${statusOf(j)}<span class="jt-l">${lastOf(j)}</span>${ic('chevron-down')}</button>
+          ${pct != null && pct < 100 ? `<div class="jt-bar" title="${num(p.done)} of ${num(p.total)} ${E(p.unit || '')}"><i style="width:${pct}%"></i></div>` : ''}
+          ${open ? `<div class="jt-more">
+            <div class="jt-facts"><span>${E(every(j.every) || 'runs when needed')}${j.changed ? ' (changed)' : ''}</span>${j.heavy ? '<span>takes turns with the other big jobs</span>' : ''}${j.quiet ? `<span>can wait while you use ${E(window.CadenceAppName)}</span>` : ''}${j.hours ? `<span>only ${j.hours[0]}:00–${j.hours[1]}:00</span>` : ''}
+              <span>${j.runs} run${j.runs === 1 ? '' : 's'} since the server started${j.fails ? `, ${j.fails} didn’t finish` : ''}</span>${p && p.total ? `<span>${num(p.done)} of ${num(p.total)} ${E(p.unit || '')}${p.rate != null ? ' · ' + E(rateTxt(p)) : ''}${p.left != null && p.total > p.done ? ' · ' + E(leftTxt(p.left)) : ''}</span>` : ''}</div>
+            <div class="jt-btns"><button class="btn sm" data-ja="run" ${busy || j.state === 'running' ? 'disabled' : ''}>${ic('play')} Run now</button>
+              ${j.state === 'paused' ? `<button class="btn sm" data-ja="resume" ${busy ? 'disabled' : ''}>${ic('play')} Resume</button>` : j.state !== 'finished' ? `<button class="btn sm ghost" data-ja="pause" ${busy ? 'disabled' : ''}>${ic('pause')} Pause</button>` : ''}
+              ${j.base && j.base >= 60e3 ? `<label class="jb-pace">How often <select class="inp sm" data-jp>${[[j.base, `As it came (${every(j.base)})`], ...PACES.filter(([v]) => v !== j.base)].map(([v, l]) => `<option value="${v}" ${v === j.every ? 'selected' : ''}>${E(l)}</option>`).join('')}${PACES.some(([v]) => v === j.every) || j.every === j.base ? '' : `<option value="${j.every}" selected>${E(every(j.every))}</option>`}</select></label>` : ''}</div>
+            ${j.history && j.history.length ? `<ol class="jt-h">${j.history.map(h => `<li><span>${E(new Date(h.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</span><span>${h.n > 1 ? `${h.n} steps, ` : ''}${E(dur(h.ms))}</span><span class="muted">${h.ok ? E(h.note || 'Finished') : 'Didn’t finish: ' + E(h.error || '')}</span></li>`).join('')}</ol>` : ''}
+          </div>` : ''}</div>`;
+      }
+      // what each part of the data takes on disk (api/db: the data folder), a file and its -wal/-shm together
+      const FILES = { 'kexp.db': 'KEXP\'s playlist since 2001, shows, DJ notes and summaries', 'stations.db': 'Other stations\' histories', 'charts.db': 'Weekly charts and year-end charts',
+        'cadence.db': 'Your follows, saves, settings, kept stations and Radar\'s history', 'yearlists.db': 'Year-end best-of lists', 'pitchfork.db': 'Pitchfork reviews', 'songinfo.db': 'Song credits and stories',
+        'ai-usage.db': 'Every question the AI was asked, and its answer', 'radar/': 'Music Radar\'s sources and picks', 'backups/': 'Daily and weekly backups', 'logs/': 'The job log', 'favicons/': 'Site icons', 'covers/': 'Album covers' };
+      const bytesTxt = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : b >= 1e3 ? Math.round(b / 1e3) + ' KB' : (b || 0) + ' B';
+      const filesOf = () => { const m = new Map(); for (const e of ((G.db && G.db.entries) || [])) { if (e.secret) continue; const n = e.name.replace(/-(wal|shm)$/, ''); const x = m.get(n) || { name: n, bytes: 0, dir: e.dir, files: e.files }; x.bytes += e.bytes || 0; m.set(n, x); } return m; };
+      const loadDb = () => fetch('api/db', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d) { G.db = d; G.dbAt = Date.now(); draw(); } }, () => {});
+      function storageHtml() {
+        if (!G.db) { loadDb(); return api.ui.skeleton(4, 'Measuring'); }
+        const fs = [...filesOf().values()].filter(f => f.bytes > 0).sort((a, b) => b.bytes - a.bytes), total = fs.reduce((t, f) => t + f.bytes, 0), max = Math.max(1, ...fs.map(f => f.bytes));
+        return `<p class="muted jb-intro">Everything ${E(window.CadenceAppName)} keeps, ${bytesTxt(total)} in all. A database's write-ahead log is counted with it.</p>
+          <ul class="jt-files">${fs.map(f => `<li><span class="jt-fn"><b>${E(f.name)}</b><span class="muted">${E(FILES[f.name] || (f.dir ? `${(f.files || 0).toLocaleString()} files` : ''))}</span></span><span class="jt-fb"><i style="width:${Math.max(1, Math.round(f.bytes / max * 100))}%"></i></span><span class="jt-fs">${bytesTxt(f.bytes)}</span></li>`).join('')}</ul>`;
+      }
+      function jobsHtml(list) {
+        const q = G.q.trim().toLowerCase();
+        const keep = j => (G.filter === 'all' || (G.filter === 'now' && (j.state === 'running' || j.state === 'waiting')) || (G.filter === 'trouble' && j.last && !j.last.ok) || (G.filter === 'paused' && j.state === 'paused'))
+          && (!q || (j.label + ' ' + j.name).toLowerCase().includes(q));
+        const groups = []; for (const j of list.filter(keep)) { const g = groupOf(j); let e = groups.find(x => x.name === g.name); if (!e) groups.push(e = { ...g, jobs: [] }); e.jobs.push(j); }
+        const ORDG = GROUPS.map(g => g[1]).concat('Other'); groups.sort((a, b) => ORDG.indexOf(a.name) - ORDG.indexOf(b.name));
+        const fm = filesOf(), n = f => list.filter(j => f === 'now' ? j.state === 'running' || j.state === 'waiting' : f === 'trouble' ? j.last && !j.last.ok : f === 'paused' ? j.state === 'paused' : true).length;
+        return `<div class="jt-bar2"><div class="seg">${[['all', 'All'], ['now', 'Working now'], ['trouble', 'Didn’t finish'], ['paused', 'Paused']].map(([k, l]) => `<button data-jf="${k}" class="${G.filter === k ? 'on' : ''}">${l}${k !== 'all' && n(k) ? ` (${n(k)})` : ''}</button>`).join('')}</div>
+            <input class="inp" id="jt-q" type="search" placeholder="Find a job" aria-label="Find a job" value="${E(G.q)}"></div>
+          ${groups.length ? groups.map(g => { const shut = !q && G.filter === 'all' && !!G.shut[g.name] && !g.jobs.some(j => j.state === 'running'); const size = g.files.map(f => fm.get(f)).filter(Boolean).reduce((t, f) => t + f.bytes, 0);
+            const working = g.jobs.filter(j => j.state === 'running').length;
+            return `<section class="jt-g" style="--jc:${g.col}"><button class="jt-gh" data-jg="${E(g.name)}" aria-expanded="${!shut}"><span class="jt-gi">${ic(g.icon)}</span><b>${E(g.name)}</b>
+              <span class="muted">${g.jobs.length} job${g.jobs.length === 1 ? '' : 's'}${working ? ` · ${working} working` : ''}${size ? ` · ${bytesTxt(size)} on disk` : ''}${g.about ? ' · ' + E(g.about) : ''}</span>${ic('chevron-down')}</button>
+              ${shut ? '' : `<div class="jt-rows">${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => rowHtml(j, g)).join('')}</div>`}</section>`; }).join('')
+            : '<p class="muted">No job matches that.</p>'}`;
+      }
       function draw() {
         if (!root || !root.isConnected) return;
         if (!G.list) { root.innerHTML = api.ui.skeleton(6, 'Loading the jobs'); return; }
-        const list = G.list.slice();
-        const paused = list.filter(j => j.state === 'paused').length, live = list.filter(j => j.state !== 'paused' && j.state !== 'finished').length;
-        const n = s => list.filter(j => j.state === s).length;
-        const groups = []; for (const j of list) { const g = groupOf(j); let e = groups.find(x => x.name === g.name); if (!e) groups.push(e = { ...g, jobs: [] }); e.jobs.push(j); }
-        const ORDG = ['KEXP', 'Music', 'Reading', 'Notifications', 'Upkeep', 'Other']; groups.sort((a, b) => ORDG.indexOf(a.name) - ORDG.indexOf(b.name));
+        if (G.db === undefined || Date.now() - (G.dbAt || 0) > 60e3) { G.db = G.db || null; G.dbAt = Date.now(); loadDb(); }
+        const list = G.list.slice(), n = s => list.filter(j => j.state === s).length, paused = n('paused'), live = list.filter(j => j.state !== 'paused' && j.state !== 'finished').length;
+        const run = list.filter(j => j.state === 'running'), nxt = list.filter(j => j.state === 'scheduled' && j.next).sort((a, b) => a.next - b.next)[0];
+        const quiet = Array.isArray(G.health) ? G.health.filter(x => x.quiet).length : 0, tr = list.filter(j => j.last && !j.last.ok).length;
+        const line = [run.length ? `${run.length} working now: ${run.slice(0, 2).map(j => E(title(j)[1] || title(j)[0])).join(', ')}${run.length > 2 ? '…' : ''}` : 'Nothing working this moment',
+          n('waiting') ? `${n('waiting')} waiting their turn` : '', nxt ? `next: ${E(title(nxt)[1] || title(nxt)[0])} ${E(until(nxt.next))}` : '', paused ? `${paused} paused` : ''].filter(Boolean).join(' · ');
+        const tab = G.tab;
+        const body = tab === 'queue' ? `<div id="jb-q">${queueHtml()}</div>` : tab === 'sources' ? (healthHtml() || api.ui.skeleton(3, 'Checking the sources')) : tab === 'storage' ? storageHtml() : tab === 'ai' ? (usageHtml() || '<p class="muted">Loading…</p>') : tab === 'checks' ? checksHtml() : jobsHtml(list);
         root.innerHTML = `<div class="jb">
-          <div class="jb-top">
-            <div class="jb-sum">${[['running', 'Running'], ['waiting', 'Waiting'], ['scheduled', 'Scheduled'], ['paused', 'Paused']].map(([s, l]) => `<div class="jb-pill${n(s) ? '' : ' zero'}"><b>${n(s)}</b>${l}</div>`).join('')}</div>
-            <div class="jb-all">${live ? `<button class="btn ghost" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost" id="jb-re">${ic('refresh-cw')} Refresh</button></div>
-          </div>
-          <p class="muted jb-intro">Heavy jobs take turns, one at a time.${G.set && G.set.stepAside ? ` Most wait while you're using ${E(window.CadenceAppName)}. Run now skips the wait.` : ` They keep going while you use ${E(window.CadenceAppName)}.`}</p>
-          <label class="muted jb-aside"><input type="checkbox" id="jb-aside" ${G.set && G.set.stepAside ? 'checked' : ''}> Pause the quieter jobs while I'm using ${E(window.CadenceAppName)} (for a slower machine)</label>
-          ${healthHtml()}
-          <div id="jb-q">${queueHtml()}</div>
-          ${usageHtml()}
-          ${groups.map(g => `<h3 class="jb-gh">${E(g.name)}</h3>${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => card(j, g)).join('')}`).join('')}
-          ${checksHtml()}
+          <div class="jt-top"><p class="jt-line">${line}</p>
+            <div class="jb-all">${live ? `<button class="btn ghost sm" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost sm" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost sm" id="jb-re">${ic('refresh-cw')} Refresh</button></div></div>
+          ${quiet || tr ? `<p class="muted jt-heads">${[quiet ? `${quiet} source${quiet === 1 ? ' has' : 's have'} gone quiet (see Sources)` : '', tr ? `${tr} job${tr === 1 ? '' : 's'} didn’t finish last time` : ''].filter(Boolean).join(' · ')}</p>` : ''}
+          <div class="jt-tabs" role="tablist">${TABS.map(([k, l, i]) => `<button role="tab" data-jt="${k}" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}">${ic(i)}${l}</button>`).join('')}</div>
+          <div class="jt-body">${body}</div>
+          <label class="muted jb-aside"><input type="checkbox" id="jb-aside" ${G.set && G.set.stepAside ? 'checked' : ''}> Pause the quieter jobs while I'm using ${E(window.CadenceAppName)} (for a slower machine). Big jobs always take turns, one at a time.</label>
         </div>`;
+        if (!G.health) healthHtml();   // starts loading the sources for the line at the top
+        root.querySelectorAll('[data-jt]').forEach(b => b.onclick = () => { G.tab = b.dataset.jt; api.storage.set('jbTab', G.tab); draw(); });
+        root.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { G.filter = b.dataset.jf; draw(); });
+        root.querySelectorAll('[data-jg]').forEach(b => b.onclick = () => { const g = b.dataset.jg; G.shut[g] = !G.shut[g]; api.storage.set('jbShut', G.shut); draw(); });
+        const qi = root.querySelector('#jt-q'); if (qi) qi.oninput = () => { G.q = qi.value; const pos = qi.selectionStart; draw(); const n2 = root.querySelector('#jt-q'); if (n2) { n2.focus(); n2.setSelectionRange(pos, pos); } };
         root.querySelectorAll('[data-jo]').forEach(b => b.onclick = () => { const k = b.dataset.jo; G.open[k] = !G.open[k]; draw(); });
         const job = el => { const k = el.closest('[data-k]').dataset.k; return G.list.find(j => j.where + j.name === k); };
         root.querySelectorAll('[data-ja]').forEach(b => b.onclick = () => act(job(b), { action: b.dataset.ja }));
-        root.querySelectorAll('[data-jp]').forEach(s => s.onchange = () => act(job(s), { action: 'every', every: +s.value }));
+        root.querySelectorAll('[data-jp]').forEach(s2 => s2.onchange = () => act(job(s2), { action: 'every', every: +s2.value }));
         root.querySelectorAll('[data-jall]').forEach(b => b.onclick = () => all(b.dataset.jall));
-        const re = root.querySelector('#jb-re'); if (re) re.onclick = () => load();
+        const re = root.querySelector('#jb-re'); if (re) re.onclick = () => { load(); loadDb(); };
         const ck = root.querySelector('#jb-check'); if (ck) ck.onclick = runChecks;
         root.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { AU.span = b.dataset.au; draw(); loadUsage(); });
         root.querySelectorAll('[data-aulog]').forEach(b => b.onclick = () => { const j = b.dataset.aulog; if (AU.open === j) { AU.open = null; AU.log = null; draw(); return; } AU.open = j; AU.log = null; draw(); loadLog(j); });
         const am = root.querySelector('[data-aumore]'); if (am) am.onclick = () => loadLog(AU.open, true);
         const ar = root.querySelector('[data-aurun]'); if (ar) ar.onclick = async () => {   // user, 2026-12-05: "can I force a first pass?"
           const want = ['radar-scan', 'writer-picks', 'radio-names', 'song-match', 'charts-sweep', 'venue-pages'];
-          const jobs = want.map(n => G.list.find(j => j.name === n)).filter(Boolean);
+          const jobs = want.map(n2 => G.list.find(j => j.name === n2)).filter(Boolean);
           for (const j of jobs) { try { await fetch(url(j), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run' }) }); } catch (e) {} }
-          api.ui.toast(`Started ${jobs.length} AI jobs. Their progress shows below`); setTimeout(() => { loadUsage(); }, 30e3);
+          api.ui.toast(`Started ${jobs.length} AI jobs. Their progress shows under Now and next`); setTimeout(() => { loadUsage(); }, 30e3);
         };
       }
       // ---- AI use (user, 2026-12-04: "can I see our token usage"): tokens read and written, per job and AI ----
@@ -151,13 +222,13 @@
         const next = l.filter(j => j.state === 'scheduled' && !backlog.includes(j) && j.next).sort(ord).slice(0, 8);
         const ai = (Q.now || []).map(n => `<div class="jq-ai">${ic('activity')}<span><b>${E(String(n.ai).replace(/^ollama:/, 'Ollama ').replace(/^claude:/, 'Claude '))}</b> is reading for <b>${E(JOBN[n.job] || n.job)}</b> · ${secs(Date.now() - n.started)} so far · ${num(n.chars)} characters in</span></div>`).join('');
         const sec = (h, rows, kind) => rows.length ? `<h4 class="jq-h">${h} <span class="muted">${rows.length}</span></h4>${rows.map(j => qRow(j, kind)).join('')}` : '';
-        return `<h3 class="jb-gh">Queue</h3><div class="jb-ck jq">
+        return `<div class="jb-ck jq">
           ${ai || '<div class="jq-ai muted">' + ic('activity') + '<span>The AI is idle</span></div>'}
           ${sec('Working now', run, 'run') || '<p class="muted jq-idle">Nothing working this moment.</p>'}
           ${sec('Waiting their turn', wait, 'wait')}${sec('Part-way through', backlog, 'backlog')}${sec('Coming up', next, 'next')}
           <p class="muted jq-foot">Updates every 2 seconds while this page is open. Speed and time left come from the last few minutes.</p></div>`;
       }
-      const drawQueue = () => { const el = document.getElementById('jb-q'); if (el) el.innerHTML = queueHtml(); };
+      const drawQueue = () => { const el = document.getElementById('jb-q'); if (el) el.innerHTML = queueHtml(); else if (G.tab === 'jobs' && root && root.isConnected && !root.querySelector('#jt-q:focus') && !root.querySelector('select:focus')) draw(); };
       const pollQ = async () => {
         if (api.ui.currentRoute() !== 'view-jobs' || document.hidden) return;
         const [a, m, u] = await Promise.all([getJ('api/jobs'), getJ('api/radar/jobs'), fetch('api/radar/ai-usage').then(r => r.ok ? r.json() : null).catch(() => null)]);
@@ -180,8 +251,7 @@
         const d = AU.d; if (!d) return '';
         const rows = d[AU.span] || [], tin = rows.reduce((a, r) => a + r.tin, 0), tout = rows.reduce((a, r) => a + r.tout, 0), calls = rows.reduce((a, r) => a + r.calls, 0);
         const max = Math.max(1, ...(d.days || []).map(x => x.tin + x.tout));
-        return `<h3 class="jb-gh">AI use</h3>
-          <div class="jb-ck jb-ai">
+        return `<div class="jb-ck jb-ai">
             <div class="jb-ck-top"><p class="muted">The AI only reads things for ${api.ui.esc(window.CadenceAppName)}: nothing it writes is shown. ${d.ai ? 'Using ' + E(d.ai) + '.' : 'No AI set up (Settings → Connections), so the rules do the reading.'} <a href="#view-corrections">See what it changed, and undo any of it</a></p>
               <div class="seg">${[['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']].map(([k, l]) => `<button data-au="${k}" class="${AU.span === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
             ${d.ai ? `<p style="margin:10px 0 0"><button class="btn" data-aurun="1">${api.ui.icon('play')} Run the AI jobs now</button> <span class="muted">Radar scans first, then the rest read what's new. They take turns, so it can take a while.</span></p>` : ''}
@@ -203,8 +273,7 @@
       function checksHtml() {
         const d = CK.d, rs = d && d.results ? d.results.slice().sort((a, b) => ['unreadable', 'down', 'nokey', 'ok'].indexOf(a.state) - ['unreadable', 'down', 'nokey', 'ok'].indexOf(b.state)) : [];
         const okN = rs.filter(r => r.state === 'ok').length;
-        return `<h3 class="jb-gh">Outside services</h3>
-          <div class="jb-ck">
+        return `<div class="jb-ck">
             <div class="jb-ck-top"><p class="muted">Asks each outside service ${api.ui.esc(window.CadenceAppName)} uses, once, and checks it can read the answer.${d && d.at ? ` Last checked ${E(new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}: ${okN} of ${rs.length} work.` : ''}</p>
               <button class="btn" id="jb-check" ${CK.busy ? 'disabled' : ''}>${ic(CK.busy ? 'loader' : 'globe')}${CK.busy ? 'Checking…' : 'Check outside services'}</button></div>
             ${CK.busy && !rs.length ? '<div class="skel skel-card"></div>' : ''}
@@ -247,7 +316,34 @@
       api.commands.add({ title: 'Background work: see and control the NAS’s jobs', icon: 'timer', run: () => api.ui.navigate('view-jobs') });
 
       window.CadenceKit.css('jb-css', `
-        .jb{max-width:980px}
+        .jb{max-width:1080px}
+        .jt-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.jt-line{margin:0;font-size:14px}
+        .jt-heads{margin:6px 0 0;font-size:13px}
+        .jt-tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:14px 0 12px}
+        .jt-tabs button{display:inline-flex;gap:6px;align-items:center;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+        .jt-tabs button.on{color:var(--text);border-bottom-color:var(--accent)}.jt-tabs button:hover{color:var(--text)}.jt-tabs svg{width:15px;height:15px}
+        .jt-bar2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.jt-bar2 .inp{flex:1;min-width:180px;max-width:320px}
+        .jt-g{margin-bottom:8px;border:1px solid var(--line);border-radius:var(--r,8px);background:var(--panel);overflow:hidden}
+        .jt-gh{display:flex;gap:10px;align-items:center;width:100%;background:none;border:0;padding:10px 12px;font:inherit;color:var(--text);cursor:pointer;text-align:left}
+        .jt-gh .muted{font-size:12.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jt-gh>svg{width:15px;height:15px;color:var(--muted);transition:transform .15s}.jt-gh[aria-expanded=false]>svg{transform:rotate(-90deg)}
+        .jt-gi{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:none;color:var(--jc);background:color-mix(in srgb,var(--jc) 14%,transparent)}.jt-gi svg{width:15px;height:15px}
+        .jt-r{border-top:1px solid var(--line)}
+        .jt-main{display:grid;grid-template-columns:minmax(0,3fr) minmax(140px,1.1fr) minmax(0,1.6fr) 16px;gap:12px;align-items:center;width:100%;background:none;border:0;padding:7px 12px;font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left}
+        .jt-main:hover{background:var(--hover)}.jt-main>svg{width:14px;height:14px;color:var(--muted);transition:transform .15s}.jt-r.open .jt-main>svg{transform:rotate(180deg)}
+        .jt-n,.jt-l{display:flex;flex-direction:column;min-width:0}.jt-n b{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .jt-note{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jt-l>span:first-child{font-variant-numeric:tabular-nums}.jt-no{font-weight:600}
+        .jt-s{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jt-s svg{width:14px;height:14px;flex:none}.jt-s.run{color:var(--accent);font-weight:600}.jt-s.run svg{animation:jqspin 1.4s linear infinite}
+        .jt-bar{height:2px;background:var(--hover);margin:0 12px 6px}.jt-bar i{display:block;height:100%;background:var(--accent)}
+        .jt-more{padding:6px 12px 12px 12px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;background:var(--bg)}
+        .jt-facts{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted)}
+        .jt-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.jt-btns svg{width:14px;height:14px}
+        .jt-h{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}.jt-h li{display:grid;grid-template-columns:120px 110px 1fr;gap:10px}
+        .jt-files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+        .jt-files li{display:grid;grid-template-columns:minmax(0,2fr) minmax(80px,1fr) 70px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line);font-size:13px}
+        .jt-fn{display:flex;flex-direction:column;min-width:0}.jt-fn .muted{font-size:12px}.jt-fb{height:8px;border-radius:4px;background:var(--hover);overflow:hidden}.jt-fb i{display:block;height:100%;background:var(--accent);opacity:.7}
+        .jt-fs{text-align:right;font-variant-numeric:tabular-nums}
+        .jb-aside{display:block;margin-top:16px;font-size:12.5px}
+        @media (max-width:760px){.jt-main{grid-template-columns:minmax(0,1fr) 16px}.jt-main .jt-s,.jt-main .jt-l{grid-column:1}.jt-h li{grid-template-columns:1fr 1fr}.jt-h li span:last-child{grid-column:1/-1}}
         .jb-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
         .jb-sum{display:flex;gap:8px;flex-wrap:wrap}
         .jb-pill{display:flex;gap:6px;align-items:baseline;padding:6px 12px;border-radius:999px;background:var(--hover);font-size:13px;color:var(--muted)}

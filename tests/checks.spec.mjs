@@ -33,9 +33,29 @@ test('Background work: Check outside services lists every service, and keys that
   expect(d.results.find(r => r.id === 'lastfm')).toMatchObject({ state: 'nokey' });
   // the page shows the last check and can run another
   await page.goto(B + '/#view-jobs');
+  await page.locator('[data-jt="checks"]').click();   // its own tab (2026-12-09)
   await expect(page.locator('#jb-check')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.jb-ck-l li')).toHaveCount(d.results.length);
   await page.click('#jb-check');
   await expect(page.locator('#jb-check')).toBeEnabled({ timeout: 40000 });
   await expect(page.locator('.jb-ck-l li.ck-nokey').first()).toContainText('No key');
+});
+
+// Background work laid out again (2026-12-09: "a mess… long ass scrolling… lacking information and size it takes"):
+// tabs, every job in a group as one line that opens, filters and search, and a Storage tab with sizes on disk
+test('Background work: tabs, grouped one-line jobs, search, and storage', async ({ page }) => {
+  await page.goto(B + '/#view-jobs');
+  await page.locator('[data-jt="jobs"]').click();
+  await expect(page.locator('.jt-g').first()).toBeVisible({ timeout: 15000 });
+  const groups = await page.locator('.jt-gh b').allTextContents();
+  expect(groups).not.toContain('Other');                                   // every job lands in a named group
+  const row = page.locator('.jt-r').first(); await row.locator('.jt-main').click();
+  await expect(row.locator('.jt-more')).toContainText('since the server started');
+  await expect(row.locator('[data-ja="run"]')).toBeVisible();
+  await page.fill('#jt-q', 'zzzz-no-such-job'); await expect(page.locator('.jt-bar2 ~ p')).toHaveText('No job matches that.');
+  await page.fill('#jt-q', '');
+  await page.locator('[data-jt="storage"]').click();
+  await expect(page.locator('.jt-files li').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.jt-files')).toContainText('cadence.db');
+  expect(await page.locator('#view').evaluate(el => el.scrollHeight)).toBeLessThan(6000);   // was over 11,000 px
 });

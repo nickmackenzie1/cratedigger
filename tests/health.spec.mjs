@@ -31,6 +31,8 @@ test('a source that has gone quiet is named', async ({ page }) => {
   expect(l.find(x => x.name === "KEXP's playlist")).toMatchObject({ quiet: false });
   expect(l.find(x => x.name === 'Billboard Hot 100')).toMatchObject({ quiet: true, last: expect.stringMatching(/^2026-09-26/) });
   await page.goto(B + '/#view-jobs'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.jt-heads')).toContainText('gone quiet (see Sources)');   // the line at the top (2026-12-09)
+  await page.locator('[data-jt="sources"]').click();
   await expect(page.locator('.jb-health')).toContainText('have gone quiet');
   await expect(page.locator('.jb-hq')).toContainText('Billboard Hot 100');
 });

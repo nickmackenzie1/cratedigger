@@ -745,3 +745,14 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   block on artist pages now lists every chart Stereo keeps (UK singles/albums/indie/vinyl, Spotify, NACC), not only
   Billboard and RPM. User next: "we really need to check that we are marrying the data where possible and where it
   makes sense in good and amazing and interesting ways" — an audit of every source against every page.
+
+- 2026-12-09, Background work laid out again (user: "a mess and hard to read and long ass scrolling and its lacking
+  information and size it takes"). The page was 11,880 px tall (55+ job cards, the queue, AI use, sources and outside
+  services stacked). Now: one line at the top (what's working, what's next, what's paused), Pause all / Refresh, a
+  line when a source has gone quiet or a job didn't finish; tabs Jobs · Now and next · Sources · Storage · AI use ·
+  Outside services (remembered). Jobs: grouped by job name (KEXP, Station histories, Charts, Lists and writing, Radar
+  and artists, Your records, Downloads, Upkeep; nothing falls to Other), each group with its job count, what it's
+  working on and the size of the files it fills; one line per job (name, status with %, last run and what it did) that
+  opens for how often (and the pace), what it waits for, runs since start, progress and speed, recent runs, Run now
+  and Pause; filters All / Working now / Didn't finish / Paused and a search. Storage: every file and folder in the
+  data folder with what it holds and its size (a database and its -wal counted together). ~2,800 px on a test copy.

@@ -76,6 +76,7 @@ test('posts are kept, headlines read once, the AI finds every record in a post (
 
     // Background work: open the job in AI use and read the question
     await page.goto(B + '/#view-jobs');
+    await page.locator('[data-jt="ai"]').click();   // its own tab (2026-12-09)
     await page.locator('[data-aulog="writer-picks"]').click();
     await page.locator('.jb-ai-q summary').first().click();
     await expect(page.locator('.jb-ai-q pre').first()).toContainText('Mira Vale / Low Tide (album)');
