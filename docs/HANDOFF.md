@@ -817,3 +817,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (ffmpeg, which is already in the image; no npm packages), credited like everything else. The exact, no-guessing
   version only; beets on the TV box stays as the safety net for the rest of the library (quiet mode, tags and art
   only, never moves files, because Stereo keeps track of where each file is).
+- A fuller Downloads page (user, 2026-12-10: "a download tab in Stereo to show current downloads, source, quality, all
+  that good stuff"). The page already lists the queue with status, source, quality label, file, Play, Better copy and
+  Try again. Wanted on top: live progress for what's downloading now (percent, speed, size, which Soulseek user or
+  YouTube link it's coming from), the format and bitrate of the finished file (FLAC 16/44.1, MP3 320, AAC 256), and
+  every source it tried in order with why each one didn't work (for example "Soulseek: the user had banned us"), so a
+  YouTube copy shows why it isn't FLAC. Calm UI: no red, no counts.
