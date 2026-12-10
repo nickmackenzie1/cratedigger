@@ -25,12 +25,13 @@
       window.CadenceCharts = {
         artistBlock(name) {
           if (!name) return ''; const v = get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`);
-          if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length) && !(v.canada && v.canada.length))) return '';
+          if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length) && !(v.canada && v.canada.length) && !(v.other && v.other.length))) return '';
           const li = (r, kind) => `<li><b>${E(r.title)}</b> <span class="muted">· peaked at ${peakLine(r)}${kind === 'song' && r.first ? ` · first charted ${E(day(r.first))}` : ''}</span></li>`;
           return `<div class="chx"><h4>On the charts</h4>${v.songs.length ? `<p class="muted chx-h">Billboard Hot 100</p><ul class="chx-l">${v.songs.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
             ${v.yearEnd && v.yearEnd.length ? `<p class="muted chx-h">Billboard Year-End Hot 100</p><ul class="chx-l">${v.yearEnd.slice(0, 25).map(r => `<li><b>${E(r.title)}</b> <span class="muted">· #${r.rank} of ${r.year}</span></li>`).join('')}</ul>` : ''}
             ${v.canada && v.canada.length ? `<p class="muted chx-h">RPM Top Singles (Canada)</p><ul class="chx-l">${v.canada.slice(0, 25).map(r => li(r, 'song')).join('')}</ul>` : ''}
-            ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}<p class="muted chx-src">From the ${SRC}${v.canada && v.canada.length ? ', and RPM\'s charts read from scans at Library and Archives Canada' : ''}.</p></div>`;
+            ${v.albums.length ? `<p class="muted chx-h">Billboard 200</p><ul class="chx-l">${v.albums.slice(0, 25).map(r => li(r, 'album')).join('')}</ul>` : ''}
+            ${(v.other || []).map(c => `<p class="muted chx-h">${E(c.name)}</p><ul class="chx-l">${c.rows.slice(0, 15).map(r => li(r, c.kind)).join('')}</ul>`).join('')}<p class="muted chx-src">From the ${SRC}${v.canada && v.canada.length ? ', and RPM\'s charts read from scans at Library and Archives Canada' : ''}${(v.other || []).length ? `; the others from ${[...new Set(v.other.map(c => c.via ? c.via.name : 'officialcharts.com'))].join(', ')}` : ''}.</p></div>`;
         },
         albumLine(artist, title) {
           if (!artist || !title) return ''; const v = get('b|' + artist + '|' + title, `api/radio/charts/song?artist=${encodeURIComponent(String(artist).split(/,\s*/)[0])}&title=${encodeURIComponent(title)}`);

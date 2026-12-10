@@ -737,3 +737,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   - Notification centre: a solid panel (was see-through and blurred), each notice with its source's icon (no bell
     emoji), the same notice again grouped ("and 2 times before"), new ones in bold instead of orange dots, real times
     ("9:05 PM", "Tue", "Dec 2"). A notice from no known plugin is credited to Stereo (was "external").
+
+- 2026-12-09, artist page (user: "its only showing kexp plays and not other stations, is that intentional?" — it
+  wasn't): "On other stations" — every station history (stations.db's song summary, matched by artist key across
+  spellings) and the stations you keep from Radio (cadence.db radio_plays, new index on artist), plays, first to last
+  month, and their songs the stations play most (services/artist-stations.js, /api/radio/archive/artist). The chart
+  block on artist pages now lists every chart Stereo keeps (UK singles/albums/indie/vinyl, Spotify, NACC), not only
+  Billboard and RPM. User next: "we really need to check that we are marrying the data where possible and where it
+  makes sense in good and amazing and interesting ways" — an audit of every source against every page.

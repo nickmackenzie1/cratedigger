@@ -239,6 +239,7 @@ function hist() {
     CREATE TABLE IF NOT EXISTS radio_names (raw TEXT PRIMARY KEY, kind TEXT, artist TEXT, song TEXT, by TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS radio_names_meta (k TEXT PRIMARY KEY, v);
     CREATE INDEX IF NOT EXISTS radio_plays_raw ON radio_plays(raw);
+    CREATE INDEX IF NOT EXISTS radio_plays_artist ON radio_plays(artist COLLATE NOCASE);   -- the artist page (2026-12-09)
     CREATE INDEX IF NOT EXISTS radio_names_at ON radio_names(at);`);
   for (const c of ['hint TEXT', 'note TEXT']) { try { hdb.exec('ALTER TABLE radio_names ADD COLUMN ' + c); } catch { /* already there */ } }
   return hdb;
@@ -570,6 +571,14 @@ function kept() {
       .map(r => ({ id: r.id, name: r.name || r.id, plays: r.plays, first: r.first ? new Date(r.first * 1000).toISOString() : null, last: r.last ? new Date(r.last * 1000).toISOString() : null, since: r.since ? new Date(r.since * 1000).toISOString() : null }));
   } catch { return []; }
 }
+// one artist on the stations you keep (the artist page, 2026-12-09)
+function keptForArtist(name) {
+  try {
+    return hist().prepare(`SELECT p.station AS id, MIN(f.name) AS name, COUNT(*) AS plays, MIN(p.at) AS first, MAX(p.at) AS last FROM radio_plays p
+      LEFT JOIN radio_follow f ON f.station = p.station WHERE p.artist = ? COLLATE NOCASE GROUP BY p.station`).all(String(name || ''))
+      .map(r => ({ id: r.id, name: r.name || r.id, plays: r.plays, first: new Date(r.first * 1000).toISOString().slice(0, 7), last: new Date(r.last * 1000).toISOString().slice(0, 7) }));
+  } catch { return []; }
+}
 function keptPlays(id, { limit = 60, before = null } = {}) {
   const n = Math.max(1, Math.min(500, +limit || 60));
   const rows = before ? hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), +before, n)
@@ -656,4 +665,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { notMusic, names, undoName, fixName, askAgain, namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { keptForArtist, notMusic, names, undoName, fixName, askAgain, namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

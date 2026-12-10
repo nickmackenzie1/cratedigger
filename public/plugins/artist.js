@@ -652,9 +652,16 @@
               <ul class="ap-list">${k.songs.slice(0, 6).map(s => `<li><span class="ap-src">${s.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(current)}">${E(s.song)}</a><span class="muted">${E(s.album || '')}</span></div></li>`).join('')}</ul>
               ${k.djs && k.djs.length ? `<h4>Who plays them</h4><ul class="ap-list">${k.djs.slice(0, 5).map(x => `<li><span class="ap-src">${x.plays}×</span><div>${E(x.hosts)}<span class="muted">${E(x.program || '')}</span></div></li>`).join('')}</ul>` : ''}
               <button class="btn" data-ap="kexp">${api.ui.icon('list-music')}Every KEXP play</button>` : '<p class="muted">KEXP hasn\'t played them since your NAS started keeping track.</p>'}</section>
+          ${(() => { // the other stations (2026-12-09): every station history and the stations you keep, matched across spellings
+            const so = xt('api/radio/archive/artist?name=' + encodeURIComponent(d.name)); if (!so || so.error || !so.stations || !so.stations.length) return '';
+            const mo = m => { const [y, mm] = String(m).split('-'); return new Date(Date.UTC(+y, +mm - 1, 15)).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+            return `<section><h3>${api.ui.icon('radio-tower')}On other stations</h3>
+              <ul class="ap-list">${so.stations.slice(0, 8).map(x => `<li><span class="ap-src">${x.plays.toLocaleString()}×</span><div>${E(x.name)}<span class="muted">${x.first === x.last ? mo(x.first) : `${mo(x.first)} to ${mo(x.last)}`}${x.kind === 'kept' ? ' · a station you keep' : ''}</span></div></li>`).join('')}</ul>
+              ${so.songs.length ? `<h4>Their songs the stations play most</h4><ul class="ap-list">${so.songs.map(x => `<li><span class="ap-src">${x.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(x.song)}" data-song-artist="${E(d.name)}">${E(x.song)}</a><span class="muted">${E(x.stations.join(', '))}</span></div></li>`).join('')}</ul>` : ''}
+              <p class="muted ap-src-note">From Station histories and the stations you keep on Radio.</p></section>`; })()}
           ${extras(d)}
           </div>
-          <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist and MusicBrainz.</p></div>`;
+          <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist, the other stations' histories, the charts and MusicBrainz.</p></div>`;
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 

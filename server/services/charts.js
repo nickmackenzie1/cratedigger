@@ -200,7 +200,9 @@ function album(artist, title) { return open().prepare("SELECT * FROM ch_songs WH
 function artist(name) {
   const rows = open().prepare('SELECT * FROM ch_songs WHERE ak = ? ORDER BY peak, first_week').all(artistKey(name));
   const ye = open().prepare(YE_ROW + ' WHERE y.ak = ? ORDER BY y.rank, y.year').all(artistKey(name)).map(r => ({ year: r.year, rank: r.rank, title: names(r).title }));
-  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape), canada: rows.filter(r => r.chart === 'rpm').map(shape), yearEnd: ye };
+  // every other chart Stereo keeps (UK, Spotify, NACC…), each with its own name, songs or albums best first (2026-12-09)
+  const other = Object.keys(CHARTS).filter(c => !['hot100', 'bb200', 'rpm'].includes(c)).map(c => ({ chart: c, name: CHARTS[c].name, kind: CHARTS[c].kind, via: CHARTS[c].via || null, rows: rows.filter(r => r.chart === c).map(shape) })).filter(x => x.rows.length);
+  return { songs: rows.filter(r => r.chart === 'hot100').map(shape), albums: rows.filter(r => r.chart === 'bb200').map(shape), canada: rows.filter(r => r.chart === 'rpm').map(shape), yearEnd: ye, other };
 }
 // a week's chart (the time machine): the chart dated on or just before the day asked for
 function week(chart = 'hot100', day = null) {
