@@ -733,7 +733,8 @@
         // the cut-out only when it really is one (2026-12-10: Big Thief's "cut-out" is a whole photo, which looked pasted
         // on): its edges must be mostly see-through
         const lg = el.querySelector('.ap-hlogo'); if (lg) logoDark(lg, dark => { if (dark) lg.classList.add('dark'); });
-        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else cut.remove(); });
+        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else { const h = cut.closest('.ap-hero'); if (h) h.classList.add('no-cut'); cut.remove(); } });
+        else { const h = el.querySelector('.ap-hero'); if (h) h.classList.add('no-cut'); }
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
@@ -834,7 +835,12 @@
           -webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);mask-image:linear-gradient(to top,transparent 0,#000 24%);filter:drop-shadow(0 0 26px rgba(0,0,0,.65))}
         /* with the band cut out in front, the photo behind turns to colour and atmosphere: blurred and darker (2026-12-10:
            Big Thief's fanart is a collage with a grey panel that the cut-out landed on, like a pasted box) */
-        .ap-hero.has-cut .ap-hero-bg{inset:-40px;filter:blur(18px) brightness(.58) saturate(1.15)} .ap-hero.has-cut .ap-hero-tint{opacity:.5}
+        /* 2026-12-10 later: "the blur is a little much... maybe slight blur black and white": a light blur, in black and white */
+        .ap-hero.has-cut .ap-hero-bg{inset:-16px;filter:blur(5px) grayscale(1) brightness(.5) contrast(1.05)} .ap-hero.has-cut .ap-hero-tint{opacity:.3}
+        /* no cut-out: the logo moves up into the top-left corner, smaller, off the faces (2026-12-10, Big Thief's logo sat
+           across a face); hidden while the cut-out check runs so it doesn't jump */
+        .ap-hero.no-cut .ap-hero-txt{position:static} .ap-hero.no-cut .ap-hlogo{position:absolute;z-index:1;top:24px;left:30px;max-height:72px;max-width:min(300px,38%);object-position:left top;margin:0}
+        .ap-hero:has(.ap-cut:not(.ok)) .ap-hlogo{opacity:0} .ap-hlogo{transition:opacity .3s ease}
         .ap-cut.ok{opacity:1} .ap-hlogo.dark{filter:drop-shadow(0 0 1px rgba(255,255,255,.85)) drop-shadow(0 0 10px rgba(255,255,255,.45)) drop-shadow(0 0 26px rgba(255,255,255,.2))} @media (prefers-reduced-motion:reduce){.ap-cut{transition:none}}
         .ap-hero-txt{position:relative;z-index:1;padding:26px 30px 28px;max-width:min(620px,62%);color:#fff}
         .ap-hlogo{display:block;max-height:104px;max-width:min(420px,100%);object-fit:contain;object-position:left bottom;margin:0 0 14px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(0,0,0,.6))}
@@ -844,7 +850,7 @@
         .ap-hero .ap-tags span{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.9)}
         .ap-hashero .ap-tile{border-color:color-mix(in srgb,var(--ap-tint,var(--line)) 40%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ap-tint,transparent) 12%,transparent),transparent 70%)}
         .ap-hashero .ap-tabs button.on{border-color:color-mix(in srgb,var(--ap-tint,var(--accent)) 70%,var(--accent))}
-        @media (max-width:700px){.ap-cut{display:none} .ap-hero-txt{max-width:100%;padding:18px}}
+        @media (max-width:700px){.ap-cut{display:none} .ap-hero-txt{max-width:100%;padding:18px} .ap-hero.no-cut .ap-hlogo{top:16px;left:18px;max-height:56px}}
         .ap-banner{display:block;width:100%;height:auto;aspect-ratio:1000/185;max-height:200px;object-fit:cover;border-radius:var(--r-l);margin:0 0 14px}
         /* placeholders while parts are still on their way (user, 2026-11-16: parts coming in were jarring) */
         .sk{display:block;background:linear-gradient(90deg,var(--hover) 0%,color-mix(in srgb,var(--line) 70%,var(--hover)) 50%,var(--hover) 100%);background-size:200% 100%;animation:ap-sk 1.6s ease-in-out infinite;border-radius:var(--r-s)}

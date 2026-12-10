@@ -268,6 +268,7 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   cutClear = false; await page.evaluate(() => { window.CadenceArtist.open('Someone Else'); });
   await page.evaluate(() => window.CadenceArtist.open('Glass Lantern')); await page.reload(); await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
   await expect(page.locator('.ap-hero')).toBeVisible(); await expect(page.locator('.ap-cut')).toHaveCount(0);
+  await expect(page.locator('.ap-hero')).toHaveClass(/no-cut/); await expect(page.locator('.ap-hlogo')).toHaveCSS('position', 'absolute');   // the logo goes up to the corner
   // links: Bandcamp has its button, and each kind shows once (a second website by its own address)
   await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveCount(0);
   const names = await page.locator('.ap-lk a span').allTextContents();
