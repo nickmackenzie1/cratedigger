@@ -80,8 +80,9 @@ test('KEXP history: top artists and songs, an artist, a song, the songs around a
 
   // new to KEXP: first played in the last two weeks
   await page.click('.kx-chip[data-v="new"]');
-  await expect(page.locator('.kx-row', { hasText: 'Brand New Band' })).toHaveCount(1);
-  await expect(page.locator('.kx-row', { hasText: 'Jay Som' })).toHaveCount(0);
+  const newList = page.locator('.kx-list').first();   // (Early ears, below it, can have older artists' new songs)
+  await expect(newList.locator('.kx-row', { hasText: 'Brand New Band' })).toHaveCount(1);
+  await expect(newList.locator('.kx-row', { hasText: 'Jay Som' })).toHaveCount(0);
 
   // shows and DJs: each play says where it was played; program and DJ pages; Top by show / DJ
   await page.click('.kx-chip[data-v="recent"]'); await page.locator('#kx-com').uncheck();

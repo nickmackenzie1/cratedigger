@@ -298,6 +298,21 @@
           ${youAndDj(name)}
           ${r.said.length ? `<h4 class="rd-h">In their words</h4><ol class="kx-said">${r.said.map(c => `<li><blockquote>${E(c.comment)}</blockquote><div class="muted kx-sm"><b>${E(c.song)}</b> · ${E(c.artist)} · ${E(name)}, ${E(new Date(c.at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }))}</div></li>`).join('')}</ol>` : ''}`;
       };
+      // Heard it first (services/firsts.js, 2026-12-09): KEXP's first play next to each other station's first play and
+      // each chart's first week, only where that history here starts before KEXP's first play
+      const gap = d => { const a = Math.abs(d); return a === 0 ? 'the same day' : (a < 14 ? n(a, 'day', 'days') : a < 61 ? n(Math.round(a / 7), 'week', 'weeks') : a < 730 ? n(Math.round(a / 30.44), 'month', 'months') : n(Math.round(a / 365.25), 'year', 'years')) + (d > 0 ? ' later' : ' earlier'); };
+      const firstHtml = (artist, song) => {
+        const r = kget('view=first&artist=' + enc(artist) + (song ? '&song=' + enc(song) : ''));
+        if (!r || r.error || !r.kexp) return '';
+        const k = r.kexp, it = song ? 'this song' : (k.song ? E(k.song) : 'them');
+        const head = k.fromStart ? `Already in KEXP's playlist when the saved history starts (${E(when(k.historyFrom))}), so the first play may be earlier.`
+          : `KEXP first played ${song ? 'it' : 'them'} ${E(when(k.first))}${k.program ? ` on ${E(k.program)}` : ''}${k.dj ? `, with <button class="kx-link" data-k="dj" data-v="${E(k.dj)}">${E(k.dj)}</button>` : ''}${!song && k.song ? ` (${E(k.song)})` : ''}.`;
+        const mY = i => new Date(i).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        const row = x => `<li><b>${E(x.name)}</b> <span class="muted">${k.fromStart ? 'first ' + E(mY(x.first)) : gap(x.days)}${x.song && !song ? ` · ${E(x.song)}` : ''}${x.peak ? ` · peaked at ${x.peak}` : ''}</span></li>`;
+        return `<div class="kx-first"><h4 class="rd-h">Heard it first</h4><p class="muted kx-sm">${head}</p>
+          ${r.others.length ? `<ul class="kx-fl">${r.others.map(row).join('')}</ul>` : `<p class="muted kx-sm">No other station or chart we keep had ${it} before then${r.later ? '' : ', or since'}.</p>`}
+          ${r.later ? `<p class="muted kx-sm">${n(r.later, 'more station or chart has', 'more stations and charts have')} ${song ? 'it' : 'them'} too, but their history here starts after KEXP's first play, so they aren't compared.</p>` : ''}</div>`;
+      };
       const list = (rows, fn, empty) => !rows ? api.ui.skeleton(3, 'Loading') : rows.error ? `<p class="pc-note">${api.ui.icon('refresh-cw')}${E(rows.error)}</p>` : rows.length ? `<ul class="kx-list">${rows.map(fn).join('')}</ul>` : `<p class="muted">${empty}</p>`;
       const chips = (name, cur, opts) => `<div class="kx-chips" role="tablist">${opts.map(([v, l]) => `<button class="kx-chip${cur === v ? ' on' : ''}" data-k="${name}" data-v="${v}" role="tab" aria-selected="${cur === v}">${l}</button>`).join('')}</div>`;
       const bars = months => { const max = Math.max(1, ...months.map(m => m.plays)); return `<div class="kx-bars" aria-label="Plays per month">${months.map(m => `<span title="${E(m.month)}: ${m.plays}" style="height:${Math.max(4, Math.round(m.plays / max * 100))}%"></span>`).join('')}</div>`; };
@@ -321,6 +336,7 @@
           return `${back}<div class="kx-head">${art(bigArt(a.image), true)}<div><h3>${E(a.artist)}</h3><p class="muted">${n(a.plays, 'play', 'plays')} · first ${E(when(a.first))} · last ${E(when(a.last))}</p>
             <a class="btn kx-full" href="#view-artist" data-artist="${E(a.artist)}">${api.ui.icon('mic-vocal')}Everything about ${E(a.artist)}</a></div></div>
             ${mbLine(d.artist)}
+            ${firstHtml(a.artist)}
             ${a.months.length > 1 ? bars(a.months) : ''}
             <h4 class="rd-h">Songs</h4>${list(a.songs.map(s => ({ ...s, artist: a.artist, image: null })), rowSong, '')}
             <h4 class="rd-h">Recent plays</h4>${list(a.recent, p => rowPlay(p), '')}`;
@@ -331,6 +347,7 @@
           if (s.error) return back + `<p class="muted">Nothing saved for that song yet.</p>`;
           return `${back}<div class="kx-head">${art(s.plays[0] && bigArt(s.plays[0].image), true)}<div><h3>${E(s.song)}</h3><p class="muted">${aBtn(s.artist)}${s.album ? ' · ' + E(s.album) : ''} · ${n(s.plays.length, 'play', 'plays')}</p>
             <a class="btn kx-full" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(s.artist)}">${api.ui.icon('music')}Everything about this song</a></div></div>
+            ${firstHtml(s.artist, s.song)}
             ${list(s.plays, p => rowPlay(p), '')}`;
         }
         if (d.type === 'program' || d.type === 'dj') {
@@ -527,6 +544,10 @@
             const r = kget('view=new&days=14');
             inner = !r ? '<p class="muted">Loading…</p>' : r.error ? `<p class="pc-note">${E(r.error)}</p>` : !r.ready ? `<p class="muted">This needs a month of history to compare with. It will fill in as your NAS saves more.</p>`
               : `<p class="muted">Artists KEXP first played in the last two weeks.</p>${list(r.list, rowArtist, 'No new artists in the last two weeks.')}`;
+            // Early ears (2026-12-09): this week's songs no other station we keep has played and no chart has had
+            const ee = kget('view=early&days=7');
+            if (ee && !ee.error) inner += `<h4 class="rd-h">Early ears</h4><p class="muted kx-sm">Songs KEXP played at least twice this week that none of the ${ee.stations} other stations here has played and no chart has had.</p>
+              ${list(ee.list, rowSong, 'Every song KEXP played twice this week is on another station or chart too.')}`;
           } else {
             const key = K.q.length > 1 ? `view=search&group=${K.group}&q=${enc(K.q)}` : null;
             inner = `<form class="rd-find" id="kx-f"><input class="inp" id="kx-q" type="search" placeholder="Artist, song or album" aria-label="Search KEXP history" value="${E(K.q)}"><button class="btn" type="submit">Search</button></form>
@@ -660,7 +681,7 @@
     .kx-link{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left} .kx-link:hover{text-decoration:underline}
     .kx-c summary{cursor:pointer;font-size:12px;color:var(--muted)} .kx-c p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
     .kx-back{align-self:flex-start;display:inline-flex;gap:6px;align-items:center}
-    .kx-rit{font-style:italic}.kx-mb{margin:4px 0 8px;font-size:13px}.kx-mb ul{margin:4px 0 0;padding-left:18px}
+    .kx-rit{font-style:italic}.kx-mb{margin:4px 0 8px;font-size:13px}.kx-mb ul{margin:4px 0 0;padding-left:18px}.kx-first{margin:6px 0 10px}.kx-fl{list-style:none;margin:4px 0;padding:0;font-size:13px}.kx-fl li{padding:2px 0}
     .kx-fill{margin:4px 0 12px;font-size:13px}.kx-fbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 4px;max-width:520px}.kx-fbar span{display:block;height:100%;background:var(--accent);opacity:.7}
     .kx-hrs{display:flex;align-items:flex-end;gap:2px;height:56px;padding:4px 0 0}.kx-hrs span{flex:1;background:var(--accent);opacity:.7;border-radius:2px 2px 0 0}
     .kx-hl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px}.kx-habits{margin:6px 0 2px}

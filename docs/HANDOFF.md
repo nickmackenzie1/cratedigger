@@ -676,3 +676,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   artists in your music), and each DJ's page has "You and <DJ>" (artists you share, their most-played songs you don't
   have yet). Worked out on the box when the page opens, from your own Navidrome; nothing leaves the house. Shows
   nothing until the next weekly DJ build (or Job log → run kexp-djs) and nothing if Navidrome isn't set up.
+
+- 2026-12-09, Heard it first and Early ears (services/firsts.js). Artist and song pages in KEXP history now say when
+  KEXP first played them (show and DJ) and, for every other station and chart we keep, how much later (or earlier)
+  they had it; a chart also gives its peak. A station or chart is only compared when its history here starts before
+  KEXP's first play, and the others are counted ("their history here starts after KEXP's first play"). If the
+  artist or song was already in KEXP's playlist when the saved history starts (2001), it says so and gives plain
+  dates instead of gaps. New to KEXP has "Early ears": songs KEXP played at least twice this week that none of the
+  other stations has played and no chart has had. Worked out when the page opens (milliseconds warm).
