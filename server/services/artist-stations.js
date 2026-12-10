@@ -9,7 +9,10 @@ function forArtist(name) {
   const ST = require('./stations'), d = ST.open(), names = new Map();
   try { for (const s of ST.stations().list) names.set(s.id, s.name); } catch {}
   const per = new Map(), songs = new Map();
-  for (const r of d.prepare('SELECT k, station, month, song, plays FROM st_songs WHERE k >= ? AND k < ?').all(ak + '|', ak + '}')) {
+  // the song summary once it's built; until then (a fresh history) the plays themselves, by the name as written
+  const rows = ST.songsReady() ? d.prepare('SELECT k, station, month, song, plays FROM st_songs WHERE k >= ? AND k < ?').all(ak + '|', ak + '}')
+    : d.prepare("SELECT artist, song, station, strftime('%Y-%m', at, 'unixepoch') AS month, COUNT(*) AS plays FROM st_plays WHERE artist = ? COLLATE NOCASE AND song IS NOT NULL GROUP BY station, month, song COLLATE NOCASE").all(nm).map(r => ({ ...r, k: SK.songKey(r.artist, r.song) }));
+  for (const r of rows) {
     const s = per.get(r.station) || { id: r.station, name: names.get(r.station) || r.station, plays: 0, first: r.month, last: r.month }; per.set(r.station, s);
     s.plays += r.plays; if (r.month < s.first) s.first = r.month; if (r.month > s.last) s.last = r.month;
     const g = songs.get(r.k) || { song: r.song, plays: 0, stations: new Set() }; songs.set(r.k, g); g.plays += r.plays; g.stations.add(s.name);

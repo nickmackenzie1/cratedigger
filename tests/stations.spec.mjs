@@ -71,7 +71,7 @@ test('ABC recent and backfill, SomaFM, Radio Paradise and 6 Music: each play kep
   expect((await plays('bbc:6music')).map(x => x.song)).toEqual(['Catch These Fists', 'Grace']);
   const top = await (await fetch(B + '/api/radio/archive/top?id=abc:doublej&days=30')).json();
   expect(top.map(t => t.artist).sort()).toEqual(['Courtney Barnett', 'Urthboy']);
-  expect((await (await fetch(B + '/api/radio/archive/artist?name=urthboy')).json())[0]).toMatchObject({ station: 'abc:doublej' });
+  expect((await (await fetch(B + '/api/radio/archive/artist?name=urthboy')).json()).stations[0]).toMatchObject({ id: 'abc:doublej', kind: 'history' });   // the artist page's "On other stations" (2026-12-09)
 });
 
 test('The Current: the dataset a year at a time (Minneapolis time), then its daily pages', async () => {

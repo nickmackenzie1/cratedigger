@@ -9,7 +9,8 @@ test('an artist on every station history and the stations you keep', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cadence-arst-'));
   try {
     const s = new DatabaseSync(join(dir, 'stations.db'));
-    s.exec(`CREATE TABLE st_songs (k TEXT NOT NULL, station TEXT NOT NULL, month TEXT NOT NULL, artist TEXT, song TEXT, plays INTEGER NOT NULL, PRIMARY KEY (k, station, month)) WITHOUT ROWID;
+    s.exec(`CREATE TABLE st_meta (k TEXT PRIMARY KEY, v TEXT); INSERT INTO st_meta VALUES ('songs_keyv', '1'), ('songs_done', '1');
+      CREATE TABLE st_songs (k TEXT NOT NULL, station TEXT NOT NULL, month TEXT NOT NULL, artist TEXT, song TEXT, plays INTEGER NOT NULL, PRIMARY KEY (k, station, month)) WITHOUT ROWID;
       INSERT INTO st_songs VALUES ('national|bloodbuzz ohio', 'mpr:current', '2010-05', 'The National', 'Bloodbuzz Ohio', 30), ('national|bloodbuzz ohio', 'mpr:current', '2011-01', 'National, The', 'Bloodbuzz Ohio', 4),
         ('national|bloodbuzz ohio', 'kcrw:music', '2010-06', 'The National', 'Bloodbuzz Ohio', 6), ('national|fake empire', 'kcrw:music', '2008-02', 'The National', 'Fake Empire', 9),
         ('nationals|x', 'kcrw:music', '2010-01', 'Nationals', 'X', 50);`);
