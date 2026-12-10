@@ -26,6 +26,10 @@ const CHARTS = { hot100: { name: 'Billboard Hot 100', file: 'hot-100-current.csv
   // read from officialcharts.com's weekly pages by services/uk-charts.js (2026-12-09)
   uk_singles: { name: 'UK Official Singles Chart', file: null, kind: 'song' }, uk_albums: { name: 'UK Official Albums Chart', file: null, kind: 'album' },
   // Spotify's weekly charts, read from kworb.net by services/spotify-charts.js (2026-12-09); the history starts that week
+  uk_indie_albums: { name: 'UK Official Independent Albums Chart', file: null, kind: 'album' }, uk_vinyl_albums: { name: 'UK Official Vinyl Albums Chart', file: null, kind: 'album' },
+  // NACC, college and community radio in the US and Canada: the free top 30 albums, read weekly by services/nacc-chart.js
+  nacc: { name: 'NACC 200 (college and community radio), top 30', file: null, kind: 'album', via: { name: 'naccchart.com', url: 'https://naccchart.com/charts/' } },
+  sp_gb: { name: 'Spotify Weekly UK', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/gb_weekly.html' } },
   sp_ca: { name: 'Spotify Weekly Canada', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/ca_weekly.html' } },
   sp_us: { name: 'Spotify Weekly US', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/us_weekly.html' } },
   sp_global: { name: 'Spotify Weekly Global', file: null, kind: 'song', via: { name: 'kworb.net', url: 'https://kworb.net/spotify/country/global_weekly.html' } } };

@@ -28,7 +28,10 @@ function check() {
     const C = require('./charts'), st = C.status();
     for (const [id, c] of Object.entries(st.charts)) {
       if (id === 'rpm' || !c.entries) continue;
-      add('Charts', c.name, c.last ? Date.parse(c.last + 'T12:00:00Z') : null, 7 * DAY, 'From the rwd-billboard-data archive (utdata on GitHub); if it stops adding weeks, nothing new arrives here');
+      const via = (C.CHARTS[id] || {}).via, bb = id === 'hot100' || id === 'bb200';
+      add('Charts', c.name, c.last ? Date.parse(c.last + 'T12:00:00Z') : null, (bb ? 7 : 10) * DAY,
+        bb ? 'From the rwd-billboard-data archive (utdata on GitHub); if it stops adding weeks, nothing new arrives here'
+          : `Read weekly from ${via ? via.name : 'officialcharts.com'}; if that page changes, nothing new arrives here`);
     }
   } catch {}
   return out;

@@ -716,3 +716,12 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (charts 'sp_ca', 'sp_us', 'sp_global'; Charts tabs "Spotify Canada/US/global", credited to kworb.net). Kworb keeps
   only the latest week, so the history starts the week this first runs. Spotify Canada stands in for the Canadian
   Hot 100 (Billboard's is a paid gate). charts.spotify.com itself needs a sign-in: not used.
+
+- 2026-12-09, more charts (user: "yes"): UK Official Independent Albums (since 2001) and Vinyl Albums (since 2015,
+  when it starts) through uk-charts.js; Spotify Weekly UK (kworb.net); NACC, college and community radio in the US
+  and Canada (services/nacc-chart.js): the free top 30 albums from naccchart.com each week (the full 200 is for paid
+  subscribers: not read), "AVALANCHES, THE" turned round, compilations read right; history grows from now. Charts
+  tabs: UK indie albums, UK vinyl, College radio, Spotify UK. One UK chart failing no longer holds up the others.
+  Sources health line: each chart credited to where it's read from (was "rwd-billboard-data" for every chart).
+  Looked at and left: Earshot (page still shows 2021), Spotify Viral 50 (kworb dropped it), Billboard Alternative /
+  Adult Alternative (paid gate), Apple Music worldwide (mostly the same as Spotify global).

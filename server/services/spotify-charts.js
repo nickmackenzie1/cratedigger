@@ -1,5 +1,5 @@
 'use strict';
-/* Spotify's weekly charts (user, 2026-12-09: "just do that for me"): Canada, the US and global, top 200 each.
+/* Spotify's weekly charts (user, 2026-12-09: "just do that for me"): Canada, the US, the UK and global, top 200 each.
    charts.spotify.com needs a Spotify sign-in, so Stereo reads them from kworb.net, which posts every country's
    Spotify weekly chart in full on a public page (credited on the Charts page). Kworb keeps only the latest week, so
    the history starts the day this runs and grows a week at a time. Saved into charts.db as 'sp_ca', 'sp_us',
@@ -8,7 +8,7 @@ const sched = require('../lib/scheduler');
 const SK = require('../lib/songkey');
 const CH = () => require('./charts');
 const BASE = () => (process.env.SPOTIFY_CHARTS_BASE || 'https://kworb.net/spotify/country').replace(/\/$/, '');
-const SP = { sp_ca: 'ca', sp_us: 'us', sp_global: 'global' };
+const SP = { sp_ca: 'ca', sp_us: 'us', sp_gb: 'gb', sp_global: 'global' };
 
 const ent = s => String(s || '').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
   .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
@@ -62,6 +62,6 @@ async function step() {
 }
 
 if (process.env.SPOTIFY_CHARTS === '1' || (!process.env.CI && process.env.SPOTIFY_CHARTS !== '0' && process.env.CHARTS !== '0')) {
-  sched.add('spotify-charts', step, { label: 'Charts: Spotify weekly, Canada, US and global (from kworb.net)', quiet: true, every: 24 * 3600e3, first: +process.env.SPOTIFY_CHARTS_DELAY || 40 * 60e3, retry: 3 * 3600e3 });
+  sched.add('spotify-charts', step, { label: 'Charts: Spotify weekly, Canada, US, UK and global (from kworb.net)', quiet: true, every: 24 * 3600e3, first: +process.env.SPOTIFY_CHARTS_DELAY || 40 * 60e3, retry: 3 * 3600e3 });
 }
 module.exports = { parse, readWeek, step, SP };

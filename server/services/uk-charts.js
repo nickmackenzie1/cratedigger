@@ -10,7 +10,10 @@ const SK = require('../lib/songkey');
 const CH = () => require('./charts');
 const BASE = () => (process.env.UK_CHARTS_BASE || 'https://www.officialcharts.com').replace(/\/$/, '');
 const FROM = () => process.env.UK_CHARTS_FROM || '2001-01-01';
-const UK = { uk_singles: { path: 'singles-chart', id: '7501' }, uk_albums: { path: 'albums-chart', id: '7502' } };
+const UK = { uk_singles: { path: 'singles-chart', id: '7501', label: 'Singles' }, uk_albums: { path: 'albums-chart', id: '7502', label: 'Albums' },
+  // added 2026-12-09 (user: "yes" to the indie and vinyl charts); the vinyl chart starts in 2015
+  uk_indie_albums: { path: 'independent-albums-chart', id: '131', label: 'Independent albums' }, uk_vinyl_albums: { path: 'vinyl-albums-chart', id: '9', label: 'Vinyl albums', from: '2015-05-01' } };
+const fromOf = c => (UK[c].from && UK[c].from > FROM() ? UK[c].from : FROM());
 
 const ent = s => String(s || '').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
@@ -59,19 +62,21 @@ async function step() {
   for (const chart of Object.keys(UK)) {
     const newest = meta(`uk:${chart}:newest`);
     if (!newest || Date.now() - +(meta(`uk:${chart}:newest_at`) || 0) > 6 * 864e5) {
-      const r = await readWeek(chart, today()); meta(`uk:${chart}:newest`, r.week || ''); meta(`uk:${chart}:newest_at`, Date.now());
+      // one chart's page failing (moved, a bad day) doesn't hold up the others; it's tried again tomorrow
+      let r; try { r = await readWeek(chart, today()); } catch (e) { out.push(`${UK[chart].label}: ${e.message}`); continue; }
+      meta(`uk:${chart}:newest`, r.week || ''); meta(`uk:${chart}:newest_at`, Date.now());
       if (!meta(`uk:${chart}:back`) && r.week) meta(`uk:${chart}:back`, back7(r.week));
-      out.push(`${chart === 'uk_singles' ? 'Singles' : 'Albums'} ${r.week}: ${r.saved}`);
+      out.push(`${UK[chart].label} ${r.week}: ${r.saved}`);
     }
   }
-  const todo = Object.keys(UK).filter(c => meta(`uk:${c}:back`) && meta(`uk:${c}:back`) >= FROM()).sort((a, b) => (meta(`uk:${b}:back`) || '').localeCompare(meta(`uk:${a}:back`) || ''));
+  const todo = Object.keys(UK).filter(c => meta(`uk:${c}:back`) && meta(`uk:${c}:back`) >= fromOf(c)).sort((a, b) => (meta(`uk:${b}:back`) || '').localeCompare(meta(`uk:${a}:back`) || ''));
   if (todo.length) {
     const chart = todo[0], at = meta(`uk:${chart}:back`), r = await readWeek(chart, at);
     meta(`uk:${chart}:back`, back7(r.week && r.week <= at ? r.week : at));
-    out.push(`${chart === 'uk_singles' ? 'Singles' : 'Albums'} ${r.week || at}: ${r.saved}`);
+    out.push(`${UK[chart].label} ${r.week || at}: ${r.saved}`);
     const n = +(meta('uk:since') || 0) + 1; meta('uk:since', n);
     if (n >= 100) { await CH().summarize(); meta('uk:since', 0); meta('uk:dirty', ''); }
-    const left = todo.reduce((s, c) => s + Math.max(0, Math.round((Date.parse(meta(`uk:${c}:back`)) - Date.parse(FROM())) / (7 * 864e5))), 0);
+    const left = todo.reduce((s, c) => s + Math.max(0, Math.round((Date.parse(meta(`uk:${c}:back`)) - Date.parse(fromOf(c))) / (7 * 864e5))), 0);
     sched.progress('uk-charts', { done: 0, total: left, unit: 'weeks to go', what: `UK charts: back to ${r.week || at}` });
     return { again: +process.env.UK_CHARTS_GAP || 20e3, note: 'UK charts: ' + out.join('; ') };
   }
@@ -80,6 +85,6 @@ async function step() {
 }
 
 if (process.env.UK_CHARTS === '1' || (!process.env.CI && process.env.UK_CHARTS !== '0' && process.env.CHARTS !== '0')) {
-  sched.add('uk-charts', step, { label: 'Charts: UK Official Singles and Albums (weekly; back to 2001 first)', heavy: true, quiet: true, every: 24 * 3600e3, first: +process.env.UK_CHARTS_DELAY || 35 * 60e3, retry: 3600e3 });
+  sched.add('uk-charts', step, { label: 'Charts: UK Official Singles, Albums, Independent and Vinyl Albums (weekly; back to 2001 first)', heavy: true, quiet: true, every: 24 * 3600e3, first: +process.env.UK_CHARTS_DELAY || 35 * 60e3, retry: 3600e3 });
 }
 module.exports = { parse, readWeek, step, UK };
