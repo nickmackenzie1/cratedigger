@@ -165,8 +165,18 @@ test('CRATE DIGGER opens on Radar; the sidebar lists the music pages; Artists re
   await expect(page.locator('#view h1')).toHaveText('Music Radar');
   await expect(page.locator('#side-head .brand')).toContainText('Stereo');
   await expect(page.locator('#side-head .space-sw')).toHaveCount(0);                    // no Work / Life here
-  const side = page.locator('#side-main nav').first().locator('a');
-  await expect(side).toHaveText(['Music Radar', 'Friday mix', 'Your records', 'Radio', 'KEXP history', 'KEXP through the years', 'Station histories', 'Charts', 'Time machine', 'Trends', 'Year-end lists', 'Want to hear', 'Downloads', 'Shows', 'Writers', 'The long way round', 'Said the Gramophone', 'Artists', 'Your year']);
+  // the sidebar in sections (2026-12-09): Listen, KEXP, Explore, Yours, and Behind the scenes folded away
+  await expect(page.locator('#side-main .sect')).toHaveText(['Listen', 'KEXP', 'Explore', 'Yours', 'Behind the scenes']);
+  const nav = i => page.locator('#side-main nav').nth(i).locator('a');
+  await expect(nav(0)).toHaveText(['Music Radar', 'Friday mix', 'Radio', 'Podcasts', 'Want to hear', 'Downloads']);
+  await expect(nav(1)).toHaveText(['KEXP history', 'KEXP through the years', 'Time machine']);
+  await expect(nav(2)).toHaveText(['Charts', 'Year-end lists', 'Trends', 'Station histories', 'Artists', 'Shows', 'Writers', 'Said the Gramophone', 'The long way round']);
+  await expect(nav(3)).toHaveText(['Your records', 'Your year']);
+  await expect(page.locator('#side-main nav').nth(4)).toBeHidden();                     // Behind the scenes starts folded
+  await page.locator('#side-main .sect', { hasText: 'Behind the scenes' }).click();
+  await expect(nav(4).first()).toBeVisible();
+  await expect(page.locator('#side-main nav a .ic svg')).toHaveCount(await page.locator('#side-main nav a').count());   // every entry has an icon
+  const side = page.locator('#side-main nav a');
   await expect(page.locator('.mus-tabs')).toHaveCount(0);                                // the sidebar is the menu, no second row of tabs
   await side.filter({ hasText: 'Radio' }).first().click();
   await expect(page).toHaveURL(/#view-radio$/);

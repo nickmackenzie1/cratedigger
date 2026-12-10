@@ -38,7 +38,11 @@
       .isl-fil.b{top:var(--h,30px);transform-origin:0 0;background:radial-gradient(circle at 100% 100%,transparent 15.5px,var(--side,#f0eee9) 16px)}
       .isl.dock.out .isl-fil{opacity:1;transform:scale(1);transition-delay:.12s}
       .isl.dock .isl-c:not(.stack){padding:0 12px}
-      .isl.dock .isl-t,.isl-measure.dockm .isl-t{max-width:480px}
+      .isl.dock .isl-t,.isl-measure.dockm .isl-t{max-width:100%;min-width:0}
+      .isl.dock .isl-t b,.isl.dock .isl-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .isl.dock .isl-c{max-width:100%}
+      /* in the sidebar: a plain fade from one notice to the next, no blur or zoom */
+      .isl.dock .isl-c.leaving,.isl.dock .isl-c.entering{filter:none;transform:none}
       /* themed: at rest it is part of the UI (panel colour, hairline border); a notice makes it surface */
       .isl-pill{--isl-fg:var(--text,#1d1c1a);--isl-sub:var(--muted,#8a877f);--isl-line:var(--line,#e7e4dd);--isl-hover:var(--hover,rgba(0,0,0,.04));--glow:var(--accent,#5b5bd6);
         pointer-events:auto;position:relative;color:var(--isl-fg);border-radius:22px;overflow:hidden;
@@ -142,7 +146,7 @@
   /* ---- morph engine ---- */
   function measure(html, stack) {
     const m = document.createElement('div'); m.className = 'isl-measure' + (G.dockW ? ' dockm' : '');
-    const maxW = G.dockW ? Math.min(540, innerWidth - G.dockL - 32) : Math.min(360, innerWidth - 60);   // in the sidebar it can reach further into the page
+    const maxW = G.dockW ? G.dockW : Math.min(360, innerWidth - 60);   // in the sidebar it stays inside the sidebar (2026-12-09: it used to reach into the page)
     m.innerHTML = `<div class="isl-c ${stack ? 'stack' : ''}" style="position:static;display:inline-flex;max-width:${maxW}px">${html}</div>`;
     document.body.appendChild(m); const r = m.firstChild.getBoundingClientRect(); m.remove();
     return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
@@ -152,9 +156,9 @@
     const size = view.size || measure(view.html, stack);
     // docked: never narrower than its slot (so at rest it fills it); a notice grows it as wide as it needs, and always
     // at least a little past the sidebar edge so it shows
-    const w = docked ? Math.min(innerWidth - G.dockL - 24, Math.max(G.dockW, view.minW || 0, size.w, G.cur ? G.edge + 56 : 0)) : Math.min(innerWidth - 40, Math.max(view.minW || 0, size.w)), h = Math.max(30, stack ? size.h : (view.h || 30));
+    const w = docked ? G.dockW : Math.min(innerWidth - 40, Math.max(view.minW || 0, size.w)), h = Math.max(30, stack ? size.h : (view.h || 30));
     p.style.setProperty('--w', w + 'px'); p.style.setProperty('--h', h + 'px');
-    if (docked) { G.el.style.setProperty('--h', h + 'px'); G.el.style.setProperty('--w', w + 'px'); G.el.classList.toggle('out', w > G.edge + 4 || h > 34); }   // flowing out past the sidebar's edge
+    if (docked) { G.el.style.setProperty('--h', h + 'px'); G.el.style.setProperty('--w', w + 'px'); G.el.classList.remove('out'); }   // stays inside the sidebar (user, 2026-12-09)
     p.classList.toggle('big', h > 34 || stack); p.classList.toggle('click', !!view.onClick);
     p.onclick = view.onClick ? (e => { if (!e.target.closest('button')) view.onClick(); }) : null;
     const old = p.querySelector('.isl-c:not(.leaving)');

@@ -94,6 +94,13 @@ input,textarea,select{font:inherit;color:inherit}
 .nav a .n.hot{color:var(--danger);font-weight:600}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
 .sect{display:flex;align-items:center;justify-content:space-between;padding:16px 8px 5px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+/* sections that fold (APP.sections, 2026-12-09) */
+.sect.fold{width:100%;background:none;border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;color:var(--muted);border-radius:var(--r-s)}
+.sect.fold:hover{color:var(--text)}.sect.fold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.sect.fold.shut svg{transform:rotate(-90deg)}
+.nav[hidden]{display:none}
+/* a site's logo sits over the line icon; if the logo doesn't load it's removed and the icon shows */
+.nav a .ic{position:relative}.nav a .ic img.cx-logo{position:absolute;inset:2px;width:16px;height:16px;border-radius:3px;background:var(--bg)}
 .sect button{color:var(--muted);width:22px;height:22px;border-radius:var(--r-s);font-size:16px;line-height:1;display:grid;place-items:center;opacity:0;transition:opacity .15s}
 .side:hover .sect button{opacity:1}
 .sect button:hover{color:var(--text);background:var(--hover)}
@@ -101,7 +108,12 @@ input,textarea,select{font:inherit;color:inherit}
 #side-widgets:empty{display:none}
 #side-foot{padding-top:8px;display:flex;flex-direction:column;gap:6px;flex:none;border-top:1px solid var(--line);margin:0 -10px;padding:10px 10px 0}
 
-.foot-row{display:flex;align-items:center;gap:2px;padding:0 2px;font-size:12px;color:var(--muted)}
+.foot-row{display:flex;align-items:center;gap:2px;padding:0 2px;font-size:12px;color:var(--muted);white-space:nowrap}
+.foot-row .sync{flex:1;min-width:0}.foot-row .sync span{overflow:hidden;text-overflow:ellipsis}.foot-row .sync .ms{color:var(--faint);flex:none}.foot-row .sync .ms:before{content:"· "}
+.foot-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:0 0 8px}
+.foot-btns button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;border-radius:var(--r-s);color:var(--muted);font-size:10.5px;font-weight:500;background:none;border:0;cursor:pointer}
+.foot-btns button:hover{background:var(--hover);color:var(--text)}
+.foot-btns button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .foot-row button{width:28px;height:28px;border-radius:var(--r-s);display:grid;place-items:center}
 .foot-row button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .foot-row button:hover{background:var(--hover);color:var(--text)}

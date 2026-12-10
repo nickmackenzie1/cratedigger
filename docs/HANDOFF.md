@@ -725,3 +725,15 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Sources health line: each chart credited to where it's read from (was "rwd-billboard-data" for every chart).
   Looked at and left: Earshot (page still shows 2021), Spotify Viral 50 (kworb dropped it), Billboard Alternative /
   Adult Alternative (paid gate), Apple Music worldwide (mostly the same as Spotify global).
+
+- 2026-12-09, sidebar and notifications (user: "the notifications, looks like shit tbh"; "go for it"):
+  - Sidebar in sections (CADENCE_APP.sections in index.html): Listen, KEXP, Explore, Yours, Behind the scenes (folded
+    at first). Each heading folds, remembered on the device; the open page's section stays open. Every entry has a named
+    Lucide icon (CADENCE_APP.icons); a site's logo sits over it and the icon shows if the logo doesn't load (KEXP and
+    Said the Gramophone entries were blank). A view not listed goes to Explore (music) or Behind the scenes.
+  - Footer: "Synced to NAS · 9 ms" on one line; Keys, Theme, Plugins, Settings labelled underneath.
+  - The sidebar notice card stays inside the sidebar (it used to grow past the edge into the page) and fades plainly
+    from one notice to the next (was blur and zoom). Notices arriving together show as one: "3 new" with where from.
+  - Notification centre: a solid panel (was see-through and blurred), each notice with its source's icon (no bell
+    emoji), the same notice again grouped ("and 2 times before"), new ones in bold instead of orange dots, real times
+    ("9:05 PM", "Tue", "Dec 2"). A notice from no known plugin is credited to Stereo (was "external").

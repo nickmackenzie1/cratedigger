@@ -1701,7 +1701,7 @@
       onSettings: fn => {
         Reg.settingsPanels = Reg.settingsPanels.filter(x => x.pid !== pid).concat([{ pid, fn }]);
       },
-      plugins: { enabled: id => enabled(id), list: () => Reg.defs.map(d => ({ id: d.id, name: d.name, enabled: enabled(d.id) })) },
+      plugins: { enabled: id => enabled(id), list: () => Reg.defs.map(d => ({ id: d.id, name: d.name, icon: d.icon || '', enabled: enabled(d.id) })) },
       space: () => SPACE,
       system: () => ({
         space: SPACE,
@@ -1940,8 +1940,32 @@
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8l1.6 2.3 2.8-.4.9 2.7 2.6 1.1-.5 2.8 1.8 2.2-1.8 2.2.5 2.8-2.6 1.1-.9 2.7-2.8-.4L12 21.2l-1.6-2.3-2.8.4-.9-2.7-2.6-1.1.5-2.8L2.8 12l1.8-2.2-.5-2.8 2.6-1.1.9-2.7 2.8.4z"/></svg>'
   };
   /* an app without tasks (CRATE DIGGER): the sidebar is its views, in their order; a group's views listed together */
+  // sections (APP.sections): a heading per section that folds, remembered on this device; the open page's section stays open
+  const foldKey = 'cadence-side-fold';
+  const folds = () => { try { return JSON.parse(localStorage.getItem(foldKey) || '{}'); } catch (e) { return {}; } };
+  function sideSections(r, nav, vs) {
+    const f = folds(), seen = new Set(), secs = APP.sections.map(([id, name, ids, folded]) => {
+      const list = ids.map(i => vs.find(v => v.id === i)).filter(Boolean); list.forEach(v => seen.add(v.id));
+      return { id, name, list, folded: !!folded };
+    });
+    for (const v of vs) if (!seen.has(v.id)) (secs.find(x => x.id === (v.group === 'music' ? 'explore' : 'behind')) || secs[secs.length - 1]).list.push(v);
+    const ic = v => { const n = (APP.icons || {})[v.id], line = n ? icon(n) : esc(v.icon || '');
+      return v.site ? `${line}${logoHtml(v.site, { size: 16 })}` : line; };
+    return secs.filter(x => x.list.length).map(x => {
+      const here = x.list.some(v => r === 'view-' + v.id), shut = !here && (x.id in f ? f[x.id] : x.folded);
+      return `<button class="sect fold${shut ? ' shut' : ''}" data-sect="${esc(x.id)}" aria-expanded="${!shut}">${esc(x.name)}${icon('chevron-down')}</button>
+        <nav class="nav"${shut ? ' hidden' : ''}>${x.list.map(v => nav('view-' + v.id, ic(v), esc(v.title))).join('')}</nav>`;
+    }).join('');
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#side-main .sect.fold'); if (!b) return;
+    const f = folds(), shut = !b.classList.contains('shut'); f[b.dataset.sect] = shut;
+    try { localStorage.setItem(foldKey, JSON.stringify(f)); } catch (err) {}
+    b.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut)); const n = b.nextElementSibling; if (n) n.hidden = shut;
+  });
   function sideViews(r, nav) {
     const vs = Reg.views.filter(v => !v.hidden).sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+    if (Array.isArray(APP.sections)) return sideSections(r, nav, vs);
     const groups = [...new Set(vs.map(v => v.group || ''))];
     const name = g => (APP.groups && APP.groups[g]) || '';
     return groups.map(g => `${name(g) ? `<div class="sect">${esc(name(g))}</div>` : ''}<nav class="nav">${vs.filter(v => (v.group || '') === g).map(v => nav('view-' + v.id, v.site ? logoHtml(v.site, { size: 16 }) || esc(v.icon || '◇') : esc(v.icon || '◇'), esc(v.title))).join('')}</nav>`).join('');
@@ -1951,7 +1975,8 @@
     const nav = (id, ic, label) => `<a class="${r === id ? 'on' : ''}" href="#${id}"><span class="ic">${ic}</span><span class="t">${label}</span></a>`;
     if (!$('#side-head').firstChild) $('#side-head').innerHTML = `<div class="brand"><span class="logo"></span>${esc(APP.name)}<kbd title="Command palette">⌘K</kbd></div>`;
     $('#side-main').innerHTML = sideViews(r, nav);
-    $('#side-foot').innerHTML = `<div class="foot-row"><span class="sync ${Store.status === 'synced' ? 'ok' : ''}" id="sync"><i></i><span>${Store.status === 'synced' ? (Store.server ? 'Synced to NAS' : 'Synced') : 'This browser'}</span></span><button data-act="shortcuts" title="Keyboard shortcuts (?)">${NAV_ICONS.keys}</button><button data-act="theme" title="Theme">${NAV_ICONS.palette}</button><button data-act="open-plugins" title="Plugins">${NAV_ICONS.puzzle}</button><button data-act="settings" title="Settings">${NAV_ICONS.gear}</button></div>`;
+    $('#side-foot').innerHTML = `<div class="foot-row"><span class="sync ${Store.status === 'synced' ? 'ok' : ''}" id="sync"><i></i><span>${Store.status === 'synced' ? (Store.server ? 'Synced to NAS' : 'Synced') : 'This browser'}</span></span></div>
+      <div class="foot-btns"><button data-act="shortcuts" title="Keyboard shortcuts (?)">${NAV_ICONS.keys}<span>Keys</span></button><button data-act="theme" title="Theme">${NAV_ICONS.palette}<span>Theme</span></button><button data-act="open-plugins" title="Plugins">${NAV_ICONS.puzzle}<span>Plugins</span></button><button data-act="settings" title="Settings">${NAV_ICONS.gear}<span>Settings</span></button></div>`;
     emit('render:side', {});
   }
   // re-fit when the look changes size: theme switches, web fonts arriving

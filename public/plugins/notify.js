@@ -24,7 +24,10 @@
       const badge = () => window.CadenceIsland && window.CadenceIsland.setBadge(unread());
       const unread = () => list().filter(n => !n.read).length;
       const inQuiet = () => { const q = cfg().quiet; if (!q || !q.from || !q.to) return false; const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), [a, b] = [q.from, q.to].map(x => { const [h, mm] = x.split(':').map(Number); return h * 60 + mm; }); return a < b ? m >= a && m < b : m >= a || m < b; };
-      const nameOf = pid => pid === 'core' ? window.CadenceAppName : (api.plugins.list().find(p => p.id === pid) || {}).name || pid;
+      const defOf = pid => api.plugins.list().find(p => p.id === pid) || null;
+      const nameOf = pid => (pid === 'core' || !defOf(pid)) ? window.CadenceAppName : defOf(pid).name;   // a notice from no known plugin is the app's own
+      // where a notice came from, as a line icon (the plugin's own icon; a bell when it has none) — no emoji
+      const iconOf = pid => { const d = defOf(pid), i = d && d.icon; return i && /^</.test(i) ? `<svg class="lu" viewBox="0 0 24 24" aria-hidden="true">${i}</svg>` : api.ui.icon('bell'); };
 
       /* incoming */
       api.on('notify', n => {
@@ -33,7 +36,7 @@
         // the same notice twice in a row within a minute (e.g. a re-render) is one notice
         const l = list(); if (l[0] && l[0].title === item.title && l[0].pid === item.pid && item.at - l[0].at < 60e3) return;
         setList([item, ...l]);
-        if (!n.quiet && !inQuiet() && window.CadenceIsland) window.CadenceIsland.show({ key: 'nt:' + item.id, icon: n.icon || '🔔', color: n.color || '', title: item.title, sub: item.body, onClick: item.route ? () => go(item) : null });
+        if (!n.quiet && !inQuiet() && window.CadenceIsland) toIsland(item, n);
         const wantDesk = n.desktop || c.desktop[n.pid];
         if (wantDesk && !inQuiet() && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
           const opts = { body: item.body, tag: n.tag || item.id, icon: 'favicon.svg' };
@@ -41,10 +44,23 @@
         }
       });
 
+      /* the sidebar line: notices that arrive together show as one ("4 new: Music Radar, Downloads…"), not one after another */
+      let batch = [], batchT = null;
+      function toIsland(item, n) {
+        batch.push({ item, n }); clearTimeout(batchT);
+        batchT = setTimeout(() => {
+          const b = batch; batch = [];
+          if (b.length === 1) { const { item: it } = b[0]; window.CadenceIsland.show({ key: 'nt:' + it.id, icon: iconOf(it.pid), color: b[0].n.color || '', title: it.title, sub: it.body, onClick: it.route ? () => go(it) : () => center(null) }); return; }
+          const names = [...new Set(b.map(x => nameOf(x.item.pid)))];
+          window.CadenceIsland.show({ key: 'nt:batch', icon: api.ui.icon('bell'), title: `${b.length} new`, sub: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''), onClick: () => center(null) });
+        }, 600);
+      }
       /* the centre: drops down from the Island */
       let panel = null;
       const go = n => { if (n.route) api.ui.navigate(n.route); };
-      const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.round(s / 60) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+      // real times: "8:59 PM" today, "Tue" this week, "Dec 2" before that
+      const ago = t => { const d = new Date(t), t0 = new Date().setHours(0, 0, 0, 0);
+        return t >= t0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : t >= t0 - 6 * 864e5 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
       function center(btn) {
         if (panel) return close();
         panel = document.createElement('div'); panel.id = 'nt-panel'; document.body.appendChild(panel);
@@ -59,13 +75,17 @@
       function close() { panel && panel.remove(); panel = null; document.removeEventListener('pointerdown', outside, true); }
       function draw() {
         if (!panel) return; const l = list(), t0 = new Date().setHours(0, 0, 0, 0);
-        const sec = (title, xs) => xs.length ? `<div class="nt-sec">${title}</div>` + xs.map(n => `<button class="nt-it ${n.read ? '' : 'new'}" data-id="${esc(n.id)}"><span class="nt-src">${esc(nameOf(n.pid))}</span><b>${esc(n.title)}</b>${n.body ? `<span class="nt-b">${esc(n.body)}</span>` : ''}<span class="nt-t">${ago(n.at)}</span></button>`).join('') : '';
+        // the same notice again (Radar's weekly picks) is one row: the newest, with how many times before
+        const groups = []; const byKey = new Map();
+        for (const n of l) { const k = n.pid + '\u0000' + n.title; const g = byKey.get(k); if (g) { g.more++; if (!n.read) g.unread = true; } else { const x = { n, more: 0, unread: !n.read }; byKey.set(k, x); groups.push(x); } }
+        const row = g => { const n = g.n; return `<button class="nt-it ${g.unread ? 'new' : ''}" data-id="${esc(n.id)}"><span class="nt-ic">${iconOf(n.pid)}</span><span class="nt-tx"><span class="nt-src">${esc(nameOf(n.pid))}</span><b>${esc(n.title)}</b>${n.body ? `<span class="nt-b">${esc(n.body)}</span>` : ''}${g.more ? `<span class="nt-more">and ${g.more} time${g.more === 1 ? '' : 's'} before</span>` : ''}</span><span class="nt-t">${ago(n.at)}</span></button>`; };
+        const sec = (title, xs) => xs.length ? `<div class="nt-sec">${title}</div>` + xs.map(row).join('') : '';
         panel.innerHTML = `<header><b>Notifications</b>${inQuiet() ? '<span class="nt-q">Quiet hours</span>' : ''}<span class="sp"></span><button data-nt="read" title="Mark all read">Mark read</button><button data-nt="clear" title="Clear all">Clear</button><button data-nt="cfg" title="Settings">${api.ui.icon('settings')}</button></header>
-          <div class="nt-list">${l.length ? sec('Today', l.filter(n => n.at >= t0)) + sec('Earlier', l.filter(n => n.at < t0)) : '<div class="nt-empty">You’re all caught up.</div>'}</div>`;
+          <div class="nt-list">${l.length ? sec('Today', groups.filter(g => g.n.at >= t0)) + sec('Earlier', groups.filter(g => g.n.at < t0)) : '<div class="nt-empty">You’re all caught up.</div>'}</div>`;
         panel.onclick = e => {
           const b = e.target.closest('[data-nt]'), it = e.target.closest('.nt-it');
           if (b) { const k = b.dataset.nt; if (k === 'read') setList(list().map(n => ({ ...n, read: true }))); if (k === 'clear') setList([]); if (k === 'cfg') { close(); G.settings(); return; } draw(); return; }
-          if (it) { const n = list().find(x => x.id === it.dataset.id); setList(list().map(x => x.id === it.dataset.id ? { ...x, read: true } : x)); close(); if (n) go(n); }
+          if (it) { const n = list().find(x => x.id === it.dataset.id); setList(list().map(x => n && x.pid === n.pid && x.title === n.title ? { ...x, read: true } : x)); close(); if (n) go(n); }
         };
         // opening the centre marks things as seen (dots stay until you click or mark read)
       }
@@ -127,18 +147,21 @@
       if (!document.getElementById('nt-css')) {
         const st = document.createElement('style'); st.id = 'nt-css';
         st.textContent = `
-        #nt-panel{position:fixed;z-index:85;max-height:min(70vh,560px);display:flex;flex-direction:column;color:var(--text);border-radius:22px;overflow:hidden;background:color-mix(in srgb,var(--panel,#fff) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 0 0 1px var(--line) inset,0 24px 60px -18px rgba(0,0,0,.4);transform-origin:50% 0;animation:ntIn .28s cubic-bezier(.3,1.3,.5,1)}
-        @keyframes ntIn{from{opacity:0;transform:scale(.6,.2)}}
+        #nt-panel{position:fixed;z-index:85;max-height:min(70vh,560px);display:flex;flex-direction:column;color:var(--text);border-radius:22px;overflow:hidden;background:var(--panel,var(--bg,#fff));box-shadow:0 0 0 1px var(--line) inset,0 18px 40px -16px rgba(0,0,0,.45);animation:ntIn .16s ease-out}
+        @keyframes ntIn{from{opacity:0;transform:translateY(-4px)}}
         #nt-panel header{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
         #nt-panel header .sp{flex:1}#nt-panel header button{background:none;border:0;color:var(--muted);font:600 11.5px Inter,system-ui;cursor:pointer;padding:4px 6px;border-radius:var(--r-s);display:inline-flex;align-items:center}
         #nt-panel header button:hover{background:var(--hover);color:var(--text)}#nt-panel header svg{width:15px;height:15px}
         .nt-q{font-size:11px;background:color-mix(in srgb,#6366f1 15%,transparent);color:#6366f1;border-radius:999px;padding:2px 7px;font-weight:700}
         .nt-list{overflow:auto;padding:4px 0}
         .nt-sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 14px 4px}
-        .nt-it{display:grid;grid-template-columns:1fr auto;gap:1px 8px;width:100%;text-align:left;background:none;border:0;padding:8px 14px 8px 22px;cursor:pointer;color:var(--text);position:relative;font:13px/1.35 Inter,system-ui}
-        .nt-it:hover{background:var(--hover)}.nt-it.new:before{content:'';position:absolute;left:9px;top:14px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
-        .nt-it .nt-src{grid-column:1;font-size:11px;color:var(--muted);font-weight:600}.nt-it b{grid-column:1;font-weight:600}.nt-it .nt-b{grid-column:1;color:var(--muted);font-size:12px}
-        .nt-it .nt-t{grid-column:2;grid-row:1;font-size:11px;color:var(--muted)}
+        .nt-it{display:grid;grid-template-columns:28px 1fr auto;gap:0 10px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:9px 14px;cursor:pointer;color:var(--text);font:13px/1.35 Inter,system-ui}
+        .nt-it:hover{background:var(--hover)}
+        .nt-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--hover);color:var(--muted)}.nt-ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        .nt-tx{display:flex;flex-direction:column;min-width:0}
+        .nt-it .nt-src{font-size:11px;color:var(--muted)}.nt-it b{font-weight:500;color:var(--muted)}.nt-it.new b{font-weight:650;color:var(--text)}.nt-it .nt-b{color:var(--muted);font-size:12px}
+        .nt-it .nt-more{color:var(--faint,var(--muted));font-size:11px;margin-top:2px}
+        .nt-it .nt-t{font-size:11px;color:var(--muted);white-space:nowrap;padding-top:1px}
         .nt-acts{grid-column:1/-1;display:flex;gap:6px;margin-top:5px}.nt-acts i{font-style:normal;font:600 11.5px Inter,system-ui;border:1px solid var(--line);border-radius:var(--r-s);padding:2px 9px;background:var(--bg)}.nt-acts i:hover{border-color:var(--accent);color:var(--accent)}
         .nt-empty{padding:34px 14px;text-align:center;color:var(--muted);font-size:13px}
         .nt-grid{display:grid;grid-template-columns:1fr auto auto;gap:6px 18px;align-items:center;font-size:13px}.nt-grid b{font-size:11px;color:var(--muted);font-weight:600}.nt-grid input{justify-self:center}`;
