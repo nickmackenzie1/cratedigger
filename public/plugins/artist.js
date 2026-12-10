@@ -704,8 +704,8 @@
         // none); their cut-out photo standing on the right; the page tinted with a colour from the photo. Artists
         // without fanart keep the banner and photo as before.
         const hero = !!(ad && ad.fanart);
-        const heroHtml = hero ? `<section class="ap-hero" style="--fan:url('${E(kept(ad.fanart))}')"><div class="ap-hero-clip" aria-hidden="true"><i class="ap-hero-bg"></i></div>
-            ${ad.cutout ? `<img class="ap-cut" src="${E(kept(ad.cutout))}" alt="" onerror="this.remove()">` : ''}
+        const heroHtml = hero ? `<section class="ap-hero" style="--fan:url('${E(kept(ad.fanart))}')"><div class="ap-hero-clip" aria-hidden="true"><i class="ap-hero-bg"></i><i class="ap-hero-tint"></i></div>
+            ${ad.cutout ? `<img class="ap-cut" src="${E(kept(ad.cutout))}" alt="" onerror="this.remove()" data-cut>` : ''}
             <div class="ap-hero-txt">${ad.logo ? `<img class="ap-hlogo" src="${E(kept(ad.logo))}" alt="" onerror="var h=this.parentNode.querySelector('h2');if(h)h.classList.remove('ap-vh');this.remove()">` : ''}<h2${ad.logo ? ' class="ap-vh"' : ''}>${E(d.name)}</h2>
               ${mb && mb.disambiguation ? `<p class="ap-dis">${E(mb.disambiguation)}</p>` : ''}${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
               ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}</div></section>` : '';
@@ -730,6 +730,9 @@
           <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist, the other stations' histories, the charts, the year-end lists, the blogs on Writers, MusicBrainz and TheAudioDB.</p></div>`;
         el.querySelectorAll('[data-aptab]').forEach(b => b.onclick = () => { AP.tab = b.dataset.aptab; api.ui.refresh(); window.scrollTo({ top: Math.min(window.scrollY, (el.querySelector('.ap-tabs') || el).offsetTop - 60) }); });
         if (hero) tintFor(kept(ad.photo || ad.fanart), c => { const a = el.querySelector('.ap'); if (a && c) a.style.setProperty('--ap-tint', c); });
+        // the cut-out only when it really is one (2026-12-10: Big Thief's "cut-out" is a whole photo, which looked pasted
+        // on): its edges must be mostly see-through
+        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) cut.classList.add('ok'); else cut.remove(); });
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
@@ -744,6 +747,17 @@
             if (lum < .08 || lum > .92) continue; const k = .15 + sat * sat; r += R * k; g += G * k; b += B * k; w += k; }
           const v = w ? `rgb(${Math.round(r / w)}, ${Math.round(g / w)}, ${Math.round(b / w)})` : null; TINT.set(url, v); cb(v);
         } catch (e) { cb(null); } }; img.onerror = () => cb(null); img.src = url;
+      }
+      // is a picture cut out (see-through around its edges)? kept per picture
+      const CUT = new Map();
+      function cutOk(url, cb) {
+        if (CUT.has(url)) return cb(CUT.get(url));
+        const img = new Image(); img.onload = () => { try {
+          const W = 48, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, W);
+          const d = x.getImageData(0, 0, W, W).data; let clear = 0, n = 0;
+          for (let i = 0; i < W; i++) for (const [px, py] of [[i, 0], [0, i], [W - 1, i]]) { n++; if (d[(py * W + px) * 4 + 3] < 40) clear++; }   // the top and both sides
+          const ok = clear / n > 0.6; CUT.set(url, ok); cb(ok);
+        } catch (e) { cb(false); } }; img.onerror = () => cb(false); img.src = url;
       }
       // a tiny rank line (lower rank = higher on the chart = higher on the line)
       function spark(ranks) {
@@ -798,21 +812,26 @@
         .ap-sim{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 16px} .ap-sim li{display:flex;align-items:center;gap:8px;min-width:0} .ap-sim li>div{display:flex;flex-direction:column;min-width:0} .ap-sim .muted{font-size:12px} .ap-wide h3 svg{width:16px;height:16px;vertical-align:-2px;margin-right:6px;color:var(--muted)}
         .ap-called{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--accent);margin:2px 0 6px} .ap-called svg{width:14px;height:14px;flex:none}
         .ap-hashero .ap-head{flex-direction:column;align-items:stretch;gap:14px}
-        .ap-hero{position:relative;isolation:isolate;min-height:clamp(260px,34vw,400px);display:flex;align-items:flex-end;margin:0 0 2px}
-        .ap-hero-clip{position:absolute;inset:0;overflow:hidden;border-radius:var(--r-l);z-index:-1}
-        .ap-hero-bg{position:absolute;inset:-5%;background:var(--fan) center 30%/cover;animation:ap-drift 38s ease-in-out infinite alternate}
-        .ap-hero-clip::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.78) 0%,color-mix(in srgb,var(--ap-tint,#000) 45%,rgba(0,0,0,.35)) 42%,transparent 78%),linear-gradient(to right,rgba(0,0,0,.45),transparent 65%)}
-        @keyframes ap-drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.08) translate(-1.5%,1%)}} @media (prefers-reduced-motion:reduce){.ap-hero-bg{animation:none}}
-        .ap-cut{position:absolute;right:3%;bottom:-10px;height:calc(100% - 2px);max-width:46%;object-fit:contain;object-position:bottom right;z-index:0;filter:drop-shadow(0 14px 28px rgba(0,0,0,.55));pointer-events:none}
-        .ap-hero-txt{position:relative;z-index:1;padding:24px 28px 26px;max-width:min(640px,60%);color:#fff}
-        .ap-hlogo{display:block;max-height:110px;max-width:min(440px,100%);object-fit:contain;object-position:left bottom;margin:0 0 12px;filter:drop-shadow(0 3px 14px rgba(0,0,0,.55))}
-        .ap-hero h2{font-size:clamp(32px,5.2vw,58px);line-height:.98;letter-spacing:-.01em;margin:0 0 10px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45)}
+        .ap-hero{position:relative;isolation:isolate;min-height:clamp(260px,32vw,380px);display:flex;align-items:flex-end;margin:0 0 2px}
+        .ap-hero-clip{position:absolute;inset:0;overflow:hidden;border-radius:var(--r-l);z-index:-1;background:#0c0c0f}
+        /* the photo as a backdrop (2026-12-10: "looks thrown together", then The Shins in full colour looked right): the photo
+           in its own colours, a touch darker, shaded on the left where the logo and words sit, a breath of the artist's colour;
+           no movement */
+        .ap-hero-bg{position:absolute;inset:0;background:var(--fan) center 30%/cover;filter:brightness(.86) saturate(.95)}
+        .ap-hero-tint{position:absolute;inset:0;background:var(--ap-tint,transparent);mix-blend-mode:soft-light;opacity:.35}
+        .ap-hero-clip::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,6,9,.78) 0%,rgba(6,6,9,.5) 34%,rgba(6,6,9,.08) 68%,transparent 100%),linear-gradient(to top,rgba(6,6,9,.72),transparent 50%)}
+        .ap-cut{position:absolute;right:3%;bottom:0;height:94%;max-width:44%;object-fit:contain;object-position:bottom right;z-index:0;pointer-events:none;opacity:0;transition:opacity .4s ease;
+          -webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);mask-image:linear-gradient(to top,transparent 0,#000 24%);filter:drop-shadow(0 0 26px rgba(0,0,0,.65))}
+        .ap-cut.ok{opacity:1} @media (prefers-reduced-motion:reduce){.ap-cut{transition:none}}
+        .ap-hero-txt{position:relative;z-index:1;padding:26px 30px 28px;max-width:min(620px,62%);color:#fff}
+        .ap-hlogo{display:block;max-height:104px;max-width:min(420px,100%);object-fit:contain;object-position:left bottom;margin:0 0 14px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(0,0,0,.6))}
+        .ap-hero h2{font-size:clamp(32px,5.2vw,56px);line-height:.98;letter-spacing:-.01em;margin:0 0 10px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.5)}
         .ap-vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-        .ap-hero .ap-dis{margin:0 0 4px;font-size:15px;color:rgba(255,255,255,.9)} .ap-hero .ap-facts{color:rgba(255,255,255,.78);margin:0 0 10px}
-        .ap-hero .ap-tags span{background:rgba(0,0,0,.32);border-color:rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(6px)}
-        .ap-hashero .ap-tile{border-color:color-mix(in srgb,var(--ap-tint,var(--line)) 45%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ap-tint,transparent) 14%,transparent),transparent 70%)}
+        .ap-hero .ap-dis{margin:0 0 4px;font-size:15px;color:rgba(255,255,255,.92)} .ap-hero .ap-facts{color:rgba(255,255,255,.72);margin:0 0 12px}
+        .ap-hero .ap-tags span{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.9)}
+        .ap-hashero .ap-tile{border-color:color-mix(in srgb,var(--ap-tint,var(--line)) 40%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ap-tint,transparent) 12%,transparent),transparent 70%)}
         .ap-hashero .ap-tabs button.on{border-color:color-mix(in srgb,var(--ap-tint,var(--accent)) 70%,var(--accent))}
-        @media (max-width:700px){.ap-cut{opacity:.35;max-width:70%} .ap-hero-txt{max-width:100%;padding:18px}}
+        @media (max-width:700px){.ap-cut{display:none} .ap-hero-txt{max-width:100%;padding:18px}}
         .ap-banner{display:block;width:100%;height:auto;aspect-ratio:1000/185;max-height:200px;object-fit:cover;border-radius:var(--r-l);margin:0 0 14px}
         /* placeholders while parts are still on their way (user, 2026-11-16: parts coming in were jarring) */
         .sk{display:block;background:linear-gradient(90deg,var(--hover) 0%,color-mix(in srgb,var(--line) 70%,var(--hover)) 50%,var(--hover) 100%);background-size:200% 100%;animation:ap-sk 1.6s ease-in-out infinite;border-radius:var(--r-s)}

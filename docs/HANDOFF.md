@@ -895,3 +895,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   kept for screen readers, shown if the logo fails), the cut-out standing on the right, and --ap-tint from the photo's
   livelier pixels on the gradient, the stat tiles and the tab underline. Without fanart: banner and photo as before.
   Links: Bandcamp only as its button; one of each kind (a second website by its address).
+  Hero, second pass (user: "an animation on the background that looks awkward ... looks kinda thrown together like a bad
+  photoshop"; The Shins and Westside Cowboy looked right): no movement; the photo in its own colours, a touch darker,
+  shaded on the left for the logo and words, a soft-light breath of --ap-tint; the cut-out only when its top and sides
+  are mostly see-through (cutOk; Big Thief's is a whole photo and is left out), inside the frame, fading out at the
+  bottom; stronger shadow behind the logo.

@@ -242,7 +242,9 @@ test('artist pages: shows from setlist.fm, live recordings, reviews; Shows lists
 test('with fanart: the hero, with the logo over the photo, the cut-out, and a tint; links one of each', async ({ page }) => {
   // a 2×2 reddish PNG for every picture, so the tint has a colour to find
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHxkzMDAwMAAAMf4E/K7KyzIAAAAASUVORK5CYII=', 'base64');
-  await page.route(/\/api\/(logo|favicon)\?/, r => r.fulfill({ status: 200, contentType: 'image/png', body: png }));
+  const clear = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');   // see-through
+  let cutClear = true;
+  await page.route(/\/api\/(logo|favicon)\?/, r => r.fulfill({ status: 200, contentType: 'image/png', body: /cutout/.test(decodeURIComponent(r.request().url())) && cutClear ? clear : png }));
   await page.route(/\/api\/radar\/artist\?/, async r => {
     const res = await r.fetch(), j = await res.json();
     if (j && j.adb) { j.adb.fanart = 'https://r2.theaudiodb.com/images/media/artist/fanart/gl.jpg'; j.adb.cutout = 'https://r2.theaudiodb.com/images/media/artist/cutout/gl.png'; }
@@ -257,10 +259,14 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   await expect(hero.locator('.ap-hlogo')).toHaveAttribute('src', /logo%2Fgl\.png/);
   await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');            // still there, for screen readers
   await expect(page.locator('.ap-head h2')).toHaveClass(/ap-vh/);
-  await expect(hero.locator('.ap-cut')).toHaveAttribute('src', /cutout%2Fgl\.png/);
+  await expect(hero.locator('.ap-cut.ok')).toHaveAttribute('src', /cutout%2Fgl\.png/);   // a real cut-out (see-through edges) shows
   await expect(hero.locator('.ap-facts')).toContainText('4 members');
   await expect(page.locator('.ap-banner')).toHaveCount(0); await expect(page.locator('.ap-img')).toHaveCount(0);
   await expect.poll(() => page.locator('.ap').evaluate(e => e.style.getPropertyValue('--ap-tint'))).toMatch(/^rgb\(/);
+  // a "cut-out" that is a whole photo (2026-12-10, Big Thief's) is left out
+  cutClear = false; await page.evaluate(() => { window.CadenceArtist.open('Someone Else'); });
+  await page.evaluate(() => window.CadenceArtist.open('Glass Lantern')); await page.reload(); await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  await expect(page.locator('.ap-hero')).toBeVisible(); await expect(page.locator('.ap-cut')).toHaveCount(0);
   // links: Bandcamp has its button, and each kind shows once (a second website by its own address)
   await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveCount(0);
   const names = await page.locator('.ap-lk a span').allTextContents();
