@@ -71,16 +71,19 @@ test('artist page: from a Radar pick to everything about them', async ({ page })
   // MusicBrainz fills in a few seconds later (looked up in the background)
   await expect(page.locator('.ap-facts')).toContainText('Toronto', { timeout: 15000 });
   await expect(page.locator('.ap-facts')).toContainText('since 2019');
-  await expect(page.locator('.ap-links a', { hasText: 'Bandcamp' })).toHaveAttribute('href', 'https://glasslantern.bandcamp.com/');
-  await expect(page.locator('.ap-links a', { hasText: 'Website' })).toHaveAttribute('href', 'https://glasslantern.example');
-  await expect(page.locator('.cf-it')).toHaveCount(1);                      // the live album is left out (Cover Flow, 2026-11-18)
-  await expect(page.locator('.cf-cap')).toContainText('Night Swim');
+  await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveAttribute('href', 'https://glasslantern.bandcamp.com/');
+  await expect(page.locator('.ap-lk a', { hasText: 'Website' })).toHaveAttribute('href', 'https://glasslantern.example');
   await expect(page.locator('.ap-tags')).toContainText('shoegaze');
   // sounds like: artists mentioned together with them, each a way to wander on
   await expect(page.locator('.ap-sim li', { hasText: 'Porch Static' })).toContainText(/mentioned together \d+ time/);
   // where they're showing up: sources and community picks
+  await page.locator('.ap-tabs [data-aptab="writing"]').click();   // its tab (2026-12-10)
   await expect(page.locator('section', { hasText: 'Where they\'re showing up' }).locator('.ap-list li').first()).toBeVisible();
+  await page.locator('.ap-tabs [data-aptab="releases"]').click();   // its tab (2026-12-10)
+  await expect(page.locator('.cf-it')).toHaveCount(1);                      // the live album is left out (Cover Flow, 2026-11-18)
+  await expect(page.locator('.cf-cap')).toContainText('Night Swim');
   // KEXP: plays, songs, who plays them, and the way into KEXP history
+  await page.locator('.ap-tabs [data-aptab="radio"]').click();   // its tab (2026-12-10)
   const kx = page.locator('section', { hasText: 'On KEXP' });
   await expect(kx).toContainText('4 plays');
   await expect(kx).toContainText('John Richards');
@@ -111,11 +114,13 @@ test('artist pages are kept: instant from the NAS copy and this browser, updated
   await page.goto(B + '/');
   await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
   await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');
+  await page.locator('.ap-tabs [data-aptab="radio"]').click();   // its tab (2026-12-10)
   await expect(page.locator('section', { hasText: 'On KEXP' })).toContainText(`${before + 1} plays`);
   await expect.poll(() => page.evaluate(() => new Promise(ok => { const r = indexedDB.open('cadence-artists', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; r.onerror = () => ok(0); }))).toBeGreaterThan(0);
   await page.route(/api\/radar\/artist/, async r => { await new Promise(f => setTimeout(f, 4000)); r.continue().catch(() => {}); });
   await page.reload();
   await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  await page.locator('.ap-tabs [data-aptab="radio"]').click();   // its tab (2026-12-10)
   await expect(page.locator('section', { hasText: 'On KEXP' })).toContainText(`${before + 1} plays`, { timeout: 2000 });
 });
 
@@ -132,7 +137,7 @@ test('TheAudioDB adds the logo, photo, banner and biography, and is compared wit
   await expect(page.locator('.ap-about details summary')).toHaveText('Read the rest');
   await expect(page.locator('.ap-facts')).toContainText('4 members');
   await expect(page.locator('.ap-facts')).toContainText('Arts & Crafts');
-  await expect(page.locator('.ap-links a', { hasText: 'Facebook' })).toHaveAttribute('href', 'https://www.facebook.com/glasslantern');
+  await expect(page.locator('.ap-lk a', { hasText: 'Facebook' })).toHaveAttribute('href', 'https://www.facebook.com/glasslantern');
   const cmp = page.locator('.ap-cmp');
   await expect(cmp.locator('tr', { hasText: 'Formed' })).toHaveClass(/diff/);          // 2019 vs 2018
   await expect(cmp.locator('tr', { hasText: 'From' })).not.toHaveClass(/diff/);        // Toronto vs Toronto, Canada
@@ -219,6 +224,7 @@ test('artist pages: shows from setlist.fm, live recordings, reviews; Shows lists
   expect(live.latest[0]).toMatchObject({ date: '2026-11-01', venue: "Lee's Palace", city: 'Toronto', songs: 12 });
   await page.goto(B + '/#view-radar'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
   await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  await page.locator('.ap-tabs [data-aptab="live"]').click();   // its tab (2026-12-10)
   const lv = page.locator('.ap section', { hasText: '42 shows on setlist.fm' });
   await expect(lv).toContainText('9 in ON, last Nov 1, 2026 at Lee\'s Palace, Toronto, ON', { timeout: 15000 });
   await expect(lv).toContainText('no setlist yet');

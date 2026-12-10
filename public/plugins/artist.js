@@ -546,6 +546,7 @@
         return out.join('');
       };
       const again = (name, k, ms) => setTimeout(() => { if (current && current.toLowerCase() === k && api.ui.currentRoute() === 'view-artist') load(name, true); }, ms);
+      const AP = { tab: 'overview' };   // the artist page's open tab, for this visit
       const load = (name, force) => {
         const k = name.toLowerCase(), c = G[k];
         if (c && !force && (c.busy || Date.now() - c.at < 60e3)) return c.d;
@@ -579,7 +580,7 @@
         const formed = (mb && mb.since && year(mb.since)) || (ad && (ad.formed || ad.born)) || null;
         const facts = [mb && mb.type, (mb && (mb.from || mb.country)) || (ad && ad.country), formed && `since ${formed}${(mb && mb.ended) || (ad && ad.disbanded) ? ' (ended)' : ''}`,
           ad && ad.members > 1 && `${ad.members} members`, ad && ad.label, d.radar && d.radar.listeners && `${d.radar.listeners.toLocaleString()} ${d.radar.listenersFrom === 'lb' ? 'ListenBrainz' : 'Last.fm'} listeners`].filter(Boolean);
-        const tags = [...new Set([...(d.genres || []), ...((mb && mb.tags) || []), ...(ad ? [ad.genre, ad.style, ad.mood].filter(Boolean) : [])].map(t => t.toLowerCase()))].slice(0, 12);
+        const dbTags = [...((mb && mb.tags) || []), ...(ad ? [ad.genre, ad.style].filter(Boolean) : [])], tags = [...new Set((dbTags.length ? dbTags : (d.genres || []).filter(t => !/[\/|]|^(reviews?|tracks?|news|music|new music|video|premiere)$/i.test(t))).map(t => t.toLowerCase()))].slice(0, 8);
         // links: MusicBrainz first, then anything TheAudioDB adds on a site MusicBrainz didn't list
         const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
         const links = [...((mb && mb.links) || [])]; for (const l of (ad && ad.links) || []) if (!links.some(x => host(x.url) === host(l.url))) links.push(l);
@@ -596,88 +597,112 @@
         const art = (ad && ad.photo && kept(ad.photo)) || d.art || (mb && mb.releases[0] && mb.releases[0].cover) || (k && k.image && bigArt(k.image));
         // links KEXP's DJs put in their comments about this artist's songs (Bandcamp, YouTube, their site…)
         const djl = (k && k.links) || [], djBc = djl.find(l => l.kind === 'bandcamp');
-        el.innerHTML = `<div class="ap">
-          ${ad && ad.banner ? `<img class="ap-banner" src="${E(kept(ad.banner))}" alt="" width="1000" height="185" onerror="this.remove()">` : !ad && d.adbPending ? '<i class="ap-banner sk" aria-hidden="true"></i>' : ''}
-          <header class="ap-head${ad && ad.fanart && !ad.banner ? ' ap-fan' : ''}"${ad && ad.fanart && !ad.banner ? ` style="--fan:url('${E(kept(ad.fanart))}')"` : ''}>${art ? `<img class="ap-img" src="${E(art)}" alt="" width="150" height="150" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'ap-img ap-noimg'}))">` : !ad && d.adbPending ? '<i class="ap-img sk"></i>' : `<i class="ap-img ap-noimg">${api.ui.icon('user')}</i>`}
-            <div>${ad && ad.logo && !ad.banner ? `<span class="ap-logo"><img src="${E(kept(ad.logo))}" alt="${E(d.name)} logo" onerror="this.parentNode.remove()"></span>` : ''}<h2>${E(d.name)}</h2>${mb && mb.disambiguation ? `<p class="muted">${E(mb.disambiguation)}</p>` : ''}
-              ${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
-              ${d.called && d.called.lead > 0 ? `<p class="ap-called">${api.ui.icon('trophy')}Radar spotted them on ${E(d.called.via)}, ${d.called.milestones.map(m => `${m.days} days before ${E(m.what)}`).join(' and ')}</p>` : ''}
-              ${d.sound ? `<p class="muted ap-sound" title="Read from the previews you've played">${api.ui.icon('audio-waveform')}${E(d.sound.words)} <span>(from ${d.sound.songs} preview${d.sound.songs === 1 ? '' : 's'})</span></p>` : ''}
-              ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}
-              ${DG.artistBlock(d.name)}${window.CadencePitchfork ? window.CadencePitchfork.artistBlock(d.name) : ''}${window.CadenceCharts ? window.CadenceCharts.artistBlock(d.name) : ''}<div class="ap-links">${(() => { if (!window.CadenceFollow.loaded()) window.CadenceFollow.load(); const f = window.CadenceFollow.has(d.name); return `<button class="btn${f ? '' : ' primary'}" data-follow="${E(d.name)}" aria-pressed="${f}">${api.ui.icon(f ? 'user-check' : 'user-plus')}${f ? 'Following' : 'Follow'}</button>`; })()}<button class="btn" data-pv data-a="${E(d.name)}">${api.ui.icon('play')}Play a preview</button>${(() => { const on = window.CadencePreview.want.has(d.name, null);
-                return `<button class="btn" data-want data-a="${E(d.name)}" data-type="artist" data-from="artist page">${api.ui.icon(on ? 'bookmark-check' : 'bookmark-plus')}${on ? 'In Want to hear' : 'Save to Want to hear'}</button>`; })()}${(() => { const no = window.CadenceNfm.has('artist', d.name);
-                return `<button class="btn ghost" data-nfm-type="artist" data-nfm-value="${E(d.name)}"${no ? ' data-nfm-off="1"' : ''} aria-pressed="${no}" title="${no ? 'Show them in Music Radar again' : 'Hide them in Music Radar, and For you learns from it'}">${api.ui.icon(no ? 'eye' : 'eye-off')}${no ? 'Not for me (undo)' : 'Not for me'}</button>`; })()}</div>
-              ${(() => { const bc = links.find(l => /bandcamp\.com/.test(l.url)) || djBc; return `<div class="ap-links"><a class="btn" href="${E(bc ? bc.url : 'https://bandcamp.com/search?q=' + encodeURIComponent(d.name) + '&item_type=b')}" target="_blank" rel="noopener">${api.ui.logo('bandcamp.com', { size: 15 })}${bc ? 'Buy on Bandcamp' : 'Find on Bandcamp'}</a></div>`; })()}
-              ${djl.filter(l => l !== djBc || links.some(x => /bandcamp\.com/.test(x.url))).length ? `<div class="ap-links ap-listen"><span class="muted">Picked by KEXP's DJs:</span>${djl.filter(l => l !== djBc || links.some(x => /bandcamp\.com/.test(x.url))).map(l => `<a class="btn" href="${E(l.url)}" target="_blank" rel="noopener">${api.ui.logo(l.url, { size: 15 }) || api.ui.icon(l.kind === 'website' ? 'globe' : 'external-link')}${E({ bandcamp: 'Bandcamp', youtube: 'YouTube', soundcloud: 'SoundCloud', spotify: 'Spotify', apple: 'Apple Music', instagram: 'Instagram', website: 'Website' }[l.kind] || l.kind)}</a>`).join('')}</div>` : ''}
-              ${(d.listen || []).length ? `<div class="ap-links ap-listen"><span class="muted">Listen from the blogs:</span>${d.listen.map(l => `<a class="btn" href="${E(l.url)}" target="_blank" rel="noopener" title="${E((l.title || '') + (l.feed ? ' (from ' + l.feed + ')' : ''))}">${api.ui.logo(l.kind + '.com', { size: 15 })}${E({ bandcamp: 'Bandcamp', spotify: 'Spotify', soundcloud: 'SoundCloud' }[l.kind] || l.kind)}${l.feed ? ` <span class="muted">${E(l.feed)}</span>` : ''}</a>`).join('')}</div>` : ''}
-              ${links.some(l => !/bandcamp\.com/.test(l.url)) ? `<div class="ap-links">${links.filter(l => !/bandcamp\.com/.test(l.url)).map(l => A(l.url, `${api.ui.logo(l.url, { size: 15 }) || api.ui.icon(l.kind === 'website' ? 'globe' : 'external-link')}${E(LINK_NAMES[l.kind] || l.kind)}`, 'btn')).join('')}</div>` : ''}
-              ${d.mbPending || d.adbPending ? `<p class="muted ap-wait">Looking up ${d.mbPending ? 'releases and links' : 'photos, logo and biography'}…</p>` : ''}
-              ${d.mainstream ? `<p class="muted">Hidden from Music Radar by your mainstream filter.</p>` : ''}</div></header>
-
-          <div class="ap-grid">
-          ${ad && ad.bio ? `<section class="ap-wide ap-about"><h3>${api.ui.logo('theaudiodb.com')}About</h3>${(() => { const b = ad.bio, cut = b.length > 700 ? b.slice(0, 700).replace(/\s+\S*$/, '') : b;
-            return `<p>${E(cut).replace(/\n+/g, '</p><p>')}${cut !== b ? '…' : ''}</p>${cut !== b ? `<details><summary>Read the rest</summary><p>${E(b.slice(cut.length)).replace(/\n+/g, '</p><p>')}</p></details>` : ''}`; })()}
-            <p class="muted ap-credit">From ${A(ad.page, 'TheAudioDB')}</p></section>` : ''}
-          ${!mb && d.mbPending ? `<section class="ap-wide" aria-busy="true"><h3>${api.ui.logo('musicbrainz.org')}Releases</h3><div class="ap-rel">${'<span class="ap-r"><i class="ap-cover sk"></i><i class="sk sk-l" style="width:80%"></i><i class="sk sk-l" style="width:50%"></i></span>'.repeat(6)}</div></section>` : ''}
-          ${mb && mb.releases.length ? `<section class="ap-wide"><h3>${api.ui.logo('musicbrainz.org')}Releases</h3>${window.CadenceCoverFlow
-            // Cover Flow, the record bin or the grid (public/plugins/coverflow.js; user, 2026-11-18)
-            ? window.CadenceCoverFlow.html(mb.releases.slice(0, 40).map(r => ({ ...r, link: 'https://musicbrainz.org/release-group/' + encodeURIComponent(r.id) })), { key: 'artist:' + d.name.toLowerCase(), artist: d.name })
-            : `<div class="ap-rel">${mb.releases.slice(0, 18).map(r => `<a class="ap-r" href="https://musicbrainz.org/release-group/${E(r.id)}" target="_blank" rel="noopener">
-              <span class="ap-cover"><img src="${E(r.cover)}" alt="" loading="lazy" onerror="this.remove()">${api.ui.icon('disc-3')}</span><b>${E(r.title)}</b><span class="muted">${E([year(r.date), r.type].filter(Boolean).join(' · '))}</span></a>`).join('')}</div>`}
-            ${window.CadenceCoverFlow ? '' : `<p class="ap-relplay">${mb.releases.slice(0, 6).map(r => `<button class="btn" data-pv data-a="${E(d.name)}" data-t="${E(r.title)}">${api.ui.icon('play')}${E(r.title)}</button>`).join('')}</p>`}</section>` : ''}
-
-          ${cmpRows.length ? `<section class="ap-cmp"><h3>MusicBrainz and TheAudioDB side by side</h3><table><tr><th></th><th>${api.ui.logo('musicbrainz.org', { size: 13 })}MusicBrainz</th><th>${api.ui.logo('theaudiodb.com', { size: 13 })}TheAudioDB</th></tr>
-            ${cmpRows.map(([l, a, b]) => `<tr class="${differs(a, b) ? 'diff' : ''}"><th>${E(l)}</th><td>${a ? E(a) : '<span class="muted">not listed</span>'}</td><td>${b ? E(b) : '<span class="muted">not listed</span>'}</td></tr>`).join('')}</table>
-            ${cmpRows.some(([, a, b]) => differs(a, b)) ? '<p class="muted">Highlighted rows: the two disagree.</p>' : '<p class="muted">They agree wherever both have an answer.</p>'}</section>` : ''}
-          ${(() => { const l = tdArtists(d.name, (d.similar || []).map(x => x.name)); return l.length ? `<section class="ap-wide"><h3>${api.ui.icon('users')}Fans also like</h3><ul class="ap-sim">${l.map(x => `<li>${window.CadencePreview.buttons(x.name, null, 'artist', 'Fans of ' + d.name)}<div><a class="ar-link" href="#view-artist" data-artist="${E(x.name)}"><b>${E(x.name)}</b></a>${x.teaser ? `<span class="muted">${E(x.teaser.length > 120 ? x.teaser.slice(0, 120) + '…' : x.teaser)}</span>` : ''}</div></li>`).join('')}</ul><p class="muted ap-credit">Suggestions from TasteDive</p></section>` : ''; })()}
-          ${(d.similar || []).length ? `<section class="ap-wide"><h3>${api.ui.icon('sparkles')}Sounds like</h3><ul class="ap-sim">${d.similar.map(x => `<li>${window.CadencePreview.buttons(x.name, null, 'artist', 'Sounds like ' + d.name)}<div><a class="ar-link" href="#view-artist" data-artist="${E(x.name)}"><b>${E(x.name)}</b></a><span class="muted">${E(x.why)}</span></div></li>`).join('')}</ul></section>` : ''}
-          <section><h3>Where they're showing up</h3>
+        // Laid out again (user, 2026-12-10: "artist page need a design make over, love all the details and data, need a
+        // better way to present"): a header, a row of figures at a glance, and tabs (Overview, Radio, Charts and lists,
+        // Writing, Releases, Live) instead of one long grid. Every section is the same data as before.
+        const fa = xt('api/radio/facts/artist?artist=' + encodeURIComponent(d.name)), so = xt('api/radio/archive/artist?name=' + encodeURIComponent(d.name));
+        const jr = xt('api/radio/kexp?view=journey&artist=' + encodeURIComponent(d.name)), chv = window.CadenceCharts ? window.CadenceCharts.artistData(d.name) : null;
+        const stPlays = so && !so.error && so.stations ? so.stations.reduce((t, x) => t + x.plays, 0) : 0;
+        const peaks = chv && !chv.error ? [...(chv.songs || []).map(r => ({ p: r.peak, c: 'Billboard Hot 100' })), ...(chv.albums || []).map(r => ({ p: r.peak, c: 'Billboard 200' })), ...(chv.canada || []).map(r => ({ p: r.peak, c: 'RPM' })), ...(chv.other || []).flatMap(c => c.rows.map(r => ({ p: r.peak, c: c.name })))] : [];
+        const best = peaks.sort((x, y) => x.p - y.p)[0];
+        const tiles = [
+          k && k.plays && ['radio', k.plays.toLocaleString(), 'KEXP plays', `since ${new Date(k.first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`],
+          stPlays && ['radio', stPlays.toLocaleString(), 'plays on other stations', `${so.stations.length} station${so.stations.length === 1 ? '' : 's'}`],
+          best && ['charts', '#' + best.p, 'best chart peak', best.c.replace(/^UK Official /, 'UK ')],
+          fa && fa.lists && fa.lists.length && ['charts', fa.lists.length, `year-end list${fa.lists.length === 1 ? '' : 's'}`, [...new Set(fa.lists.map(l => l.year))].sort().reverse().slice(0, 3).join(', ')],
+          fa && fa.writers && fa.writers.length && ['writing', fa.writers.length + (fa.writers.length >= 12 ? '+' : ''), `post${fa.writers.length === 1 ? '' : 's'} about them`, fa.writers[0].feed],
+          fa && fa.library && ['releases', fa.library.songs.toLocaleString(), `song${fa.library.songs === 1 ? '' : 's'} in your library`, 'Navidrome'],
+        ].filter(Boolean);
+        // every link once: MusicBrainz and TheAudioDB's, the ones KEXP's DJs posted, and the blogs' listen links
+        const seenL = new Set(), allLinks = [...links.map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind })), ...djl.map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind, dj: true })), ...(d.listen || []).map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind }))]
+          .filter(l => { let pth = ''; try { pth = new URL(l.url, location.href).pathname.replace(/\/$/, ''); } catch (e) {} const key = host(l.url) + pth; if (seenL.has(key) || /bandcamp\.com/.test(l.url) && seenL.has('bc')) return false; seenL.add(key); if (/bandcamp\.com/.test(l.url)) seenL.add('bc'); return true; });
+        const fday = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        const jrOk = !!(jr && !jr.error && jr.events && jr.events.length > 1);
+        const journeyHtml = () => {
+          if (!jrOk) return '';
+          const IC = { begin: 'sprout', radar: 'radar', writers: 'notebook-pen', kexp: 'archive', station: 'radio-tower', chart: 'trending-up', lists: 'trophy' };
+          const when = e => e.kind === 'lists' || (e.kind === 'begin' && !e.exact) ? e.date.slice(0, 4) : e.at ? fday(e.at) : new Date(e.date + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+          return `<section><h3>${api.ui.icon('route')}Their journey</h3><ol class="ap-jr">${jr.events.map(e => `<li class="ap-jr-${e.kind}"><span class="ap-jr-d">${E(when(e))}</span><span class="ap-jr-i">${api.ui.icon(IC[e.kind] || 'circle')}</span><div><b>${e.url ? `<a href="${E(e.url)}" target="_blank" rel="noopener">${E(e.text)}</a>` : E(e.text)}</b>${e.detail ? `<span class="muted">${E(e.detail)}</span>` : ''}${e.late ? '<span class="muted ap-late">its history here starts after KEXP\'s first play</span>' : ''}</div></li>`).join('')}</ol>
+            <p class="muted ap-src-note">Every first Stereo knows: MusicBrainz, Music Radar, Writers, KEXP's playlist, Station histories, the charts and the year-end lists.</p></section>`;
+        };
+        const listsHtml = () => !fa || fa.error || !fa.lists || !fa.lists.length ? '' : `<section><h3>${api.ui.icon('trophy')}On year-end lists</h3><ul class="ap-list">${fa.lists.slice(0, 12).map(l => `<li><span class="ap-src">${l.pos ? '#' + l.pos : l.year}</span><div>${E(l.title)}<span class="muted"><a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.list || l.site)}</a> · ${E(l.site)} · ${l.year}</span></div></li>`).join('')}</ul>
+          ${fa.lists.length > 12 ? `<p class="muted ap-src-note">And ${fa.lists.length - 12} more.</p>` : ''}</section>`;
+        const writersHtml = () => !fa || fa.error || !fa.writers || !fa.writers.length ? '' : `<section><h3>${api.ui.icon('notebook-pen')}Written about</h3><ul class="ap-list">${fa.writers.map(w => `<li><span class="ap-src">${E(new Date(w.at * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }))}</span><div><a href="${E(w.url)}" target="_blank" rel="noopener">${E(w.title || w.feed)}</a><span class="muted">${E(w.feed || '')}${w.releases.length ? ' · ' + E(w.releases.join(', ')) : ''}</span></div></li>`).join('')}</ul><p class="muted ap-src-note">Posts from the blogs on the Writers page.</p></section>`;
+        // the latest few places they're showing up, for the Overview (the full list is under Writing)
+        const latestHtml = () => !other.length ? '' : `<section><h3>${api.ui.icon('radar')}Lately</h3><ul class="ap-list ap-lately">${other.slice(0, 5).map(m => `<li><span class="ap-src">${api.ui.logo(m.url || '', { size: 14 })}${E(m.feed || m.sourceName)}</span><div>${m.url ? A(m.url, E(m.title || d.name)) : E(m.title || d.name)}<span class="muted">${day(m.first)}${m.seen > 1 ? ` · seen ${m.seen} times` : ''}</span></div></li>`).join('')}</ul>
+          ${other.length > 5 ? `<button class="linkish" data-aptab="writing">Everything under Writing</button>` : ''}</section>`;
+        const aboutHtml = ad && ad.bio ? `<section class="ap-about"><h3>${api.ui.logo('theaudiodb.com')}About</h3>${(() => { const b = ad.bio, cut = b.length > 480 ? b.slice(0, 480).replace(/\s+\S*$/, '') : b;
+          return `<p>${E(cut).replace(/\n+/g, '</p><p>')}${cut !== b ? '…' : ''}</p>${cut !== b ? `<details><summary>Read the rest</summary><p>${E(b.slice(cut.length)).replace(/\n+/g, '</p><p>')}</p></details>` : ''}`; })()}<p class="muted ap-credit">From ${A(ad.page, 'TheAudioDB')}</p></section>` : '';
+        if (AP.name !== d.name) { AP.name = d.name; AP.tab = 'overview'; }   // a different artist opens on Overview
+        const T = AP.tab || 'overview';
+        const TABS = [['overview', 'Overview', 'route'], ['radio', 'Radio', 'radio-tower'], ['charts', 'Charts and lists', 'trending-up'], ['writing', 'Writing', 'notebook-pen'], ['releases', 'Releases', 'disc-3'], ['live', 'Live', 'mic-vocal']];
+        const pane = {
+          overview: `<div class="ap-cols"><div class="ap-main">${jrOk ? journeyHtml() : `<section><h3>${api.ui.logo('kexp.org')}On KEXP</h3>
+            ${k ? `<p>${k.plays.toLocaleString()} play${k.plays === 1 ? '' : 's'} · first ${new Date(k.first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · last ${new Date(k.last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
+              <ul class="ap-list">${k.songs.slice(0, 6).map(s => `<li><span class="ap-src">${s.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(current)}">${E(s.song)}</a><span class="muted">${E(s.album || '')}</span></div></li>`).join('')}</ul>
+              ${k.djs && k.djs.length ? `<h4>Who plays them</h4><ul class="ap-list">${k.djs.slice(0, 5).map(x => `<li><span class="ap-src">${x.plays}×</span><div>${E(x.hosts)}<span class="muted">${E(x.program || '')}</span></div></li>`).join('')}</ul>` : ''}
+              <button class="btn" data-ap="kexp">${api.ui.icon('list-music')}Every KEXP play</button>` : '<p class="muted">KEXP hasn\'t played them since your NAS started keeping track.</p>'}</section>`}</div><div class="ap-side">${aboutHtml}${other.length ? latestHtml() : `<section><h3>Where they're showing up</h3>
             ${other.length || d.picks.length ? `<ul class="ap-list">
               ${other.slice(0, 30).map(m => `<li><span class="ap-src">${api.ui.logo(m.url || '', { size: 14 })}${E(m.feed || m.sourceName)}</span><div>${m.url ? A(m.url, E(m.title || d.name)) : E(m.title || d.name)}<span class="muted">${E(m.sourceName)}${m.tier === 'small' ? ' · small blog' : ''} · ${day(m.first)}${m.seen > 1 ? ` · seen ${m.seen} times` : ''}</span></div></li>`).join('')}
               ${d.picks.map(p => `<li><span class="ap-src">${api.ui.logo(p.link || p.thread || '', { size: 14 })}${E((p.subs || []).slice(0, 2).join(', ') || 'Communities')}</span><div>${p.link ? A(p.link, E(p.song || 'recommended')) : E(p.song || 'recommended')}<span class="muted">Lemmy & Mastodon · ${day(p.ts)}${p.thread ? ' · ' + A(p.thread, 'discussion') : ''}</span></div></li>`).join('')}
             </ul>` : `<p class="muted">${(() => {
               const also = [d.stg && d.stg.length ? "Said the Gramophone's best-of lists" : null, k && k.plays ? `KEXP (${k.plays.toLocaleString()} plays)` : null].filter(Boolean);
               return also.length ? `No blog, chart or community has mentioned them lately. They do turn up on ${E(also.join(' and '))}, further down.` : 'No blog, chart or community has mentioned them yet.';
-            })()}</p>`}</section>
-
-          <section><h3>Charts</h3>
-            ${charts.length ? `<ul class="ap-list">${charts.map(m => { const run = (m.run || []).map(x => x.rank); const first = run[0], lastR = run[run.length - 1];
-              return `<li><span class="ap-src">${api.ui.logo(m.url || '', { size: 14 })}${E(m.sourceName)}</span><div>${E(m.feed || '')}${m.title ? ' · ' + E(m.title) : ''}<span class="muted">now #${m.rank}${m.best && m.best !== m.rank ? `, best #${m.best}` : ''}${run.length > 1 ? ` · #${first} → #${lastR} over ${run.length} checks` : ''}</span>
-                ${run.length > 1 ? spark(run) : ''}</div></li>`; }).join('')}</ul>` : '<p class="muted">Not on any chart CRATE DIGGER follows.</p>'}</section>
-
-          ${d.stg && d.stg.length ? `<section><h3>${api.ui.logo('saidthegramophone.com')}On Said the Gramophone's best-of lists</h3><ul class="ap-list ap-stg">${d.stg.map(x => `<li><span class="ap-src">${x.year}</span><div><span>${x.kind === 'song' ? `#${x.rank} song: ` : 'Album of the year: '}${A(x.url, E(x.title))}</span></div>${window.CadencePreview.buttons(d.name, x.title, x.kind, "Said the Gramophone " + x.year)}</li>`).join('')}</ul></section>` : ''}
-
-          <section><h3>${api.ui.logo('kexp.org')}On KEXP</h3>
+            })()}</p>`}</section>`}${(d.similar || []).length ? `<section class="ap-wide"><h3>${api.ui.icon('sparkles')}Sounds like</h3><ul class="ap-sim">${d.similar.map(x => `<li>${window.CadencePreview.buttons(x.name, null, 'artist', 'Sounds like ' + d.name)}<div><a class="ar-link" href="#view-artist" data-artist="${E(x.name)}"><b>${E(x.name)}</b></a><span class="muted">${E(x.why)}</span></div></li>`).join('')}</ul></section>` : ''}${(() => { const l = tdArtists(d.name, (d.similar || []).map(x => x.name)); return l.length ? `<section class="ap-wide"><h3>${api.ui.icon('users')}Fans also like</h3><ul class="ap-sim">${l.map(x => `<li>${window.CadencePreview.buttons(x.name, null, 'artist', 'Fans of ' + d.name)}<div><a class="ar-link" href="#view-artist" data-artist="${E(x.name)}"><b>${E(x.name)}</b></a>${x.teaser ? `<span class="muted">${E(x.teaser.length > 120 ? x.teaser.slice(0, 120) + '…' : x.teaser)}</span>` : ''}</div></li>`).join('')}</ul><p class="muted ap-credit">Suggestions from TasteDive</p></section>` : ''; })()}${cmpRows.length ? `<section class="ap-cmp"><h3>MusicBrainz and TheAudioDB side by side</h3><table><tr><th></th><th>${api.ui.logo('musicbrainz.org', { size: 13 })}MusicBrainz</th><th>${api.ui.logo('theaudiodb.com', { size: 13 })}TheAudioDB</th></tr>
+            ${cmpRows.map(([l, a, b]) => `<tr class="${differs(a, b) ? 'diff' : ''}"><th>${E(l)}</th><td>${a ? E(a) : '<span class="muted">not listed</span>'}</td><td>${b ? E(b) : '<span class="muted">not listed</span>'}</td></tr>`).join('')}</table>
+            ${cmpRows.some(([, a, b]) => differs(a, b)) ? '<p class="muted">Highlighted rows: the two disagree.</p>' : '<p class="muted">They agree wherever both have an answer.</p>'}</section>` : ''}</div></div>`,
+          radio: `<div class="ap-cols2"><section><h3>${api.ui.logo('kexp.org')}On KEXP</h3>
             ${k ? `<p>${k.plays.toLocaleString()} play${k.plays === 1 ? '' : 's'} · first ${new Date(k.first).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} · last ${new Date(k.last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
               <ul class="ap-list">${k.songs.slice(0, 6).map(s => `<li><span class="ap-src">${s.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(s.song)}" data-song-artist="${E(current)}">${E(s.song)}</a><span class="muted">${E(s.album || '')}</span></div></li>`).join('')}</ul>
               ${k.djs && k.djs.length ? `<h4>Who plays them</h4><ul class="ap-list">${k.djs.slice(0, 5).map(x => `<li><span class="ap-src">${x.plays}×</span><div>${E(x.hosts)}<span class="muted">${E(x.program || '')}</span></div></li>`).join('')}</ul>` : ''}
-              <button class="btn" data-ap="kexp">${api.ui.icon('list-music')}Every KEXP play</button>` : '<p class="muted">KEXP hasn\'t played them since your NAS started keeping track.</p>'}</section>
-          ${(() => { // Heard it first, the year-end lists, the writers and your library (2026-12-09, "all of them"): services/facts.js
-            const fa = xt('api/radio/facts/artist?artist=' + encodeURIComponent(d.name)), out = [];
-            const fday = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-            // their journey (2026-12-10): every first Stereo knows, in date order (services/firsts.js journey)
-            const jr = xt('api/radio/kexp?view=journey&artist=' + encodeURIComponent(d.name));
-            if (jr && !jr.error && jr.events && jr.events.length > 1) {
-              const IC = { begin: 'sprout', radar: 'radar', writers: 'notebook-pen', kexp: 'archive', station: 'radio-tower', chart: 'trending-up', lists: 'trophy' };
-              const when = e => e.kind === 'lists' ? e.date.slice(0, 4) : e.kind === 'begin' && e.exact === false ? e.date.slice(0, 4) : (e.kind === 'begin' && !e.exact) ? e.date.slice(0, 4) : fday(e.date);
-              out.push(`<section><h3>${api.ui.icon('route')}Their journey</h3><ol class="ap-jr">${jr.events.map(e => `<li class="ap-jr-${e.kind}"><span class="ap-jr-d">${E(when(e))}</span><span class="ap-jr-i">${api.ui.icon(IC[e.kind] || 'circle')}</span><div><b>${e.url ? `<a href="${E(e.url)}" target="_blank" rel="noopener">${E(e.text)}</a>` : E(e.text)}</b>${e.detail ? `<span class="muted">${E(e.detail)}</span>` : ''}${e.late ? '<span class="muted">its history here starts after KEXP\'s first play</span>' : ''}</div></li>`).join('')}</ol>
-                <p class="muted ap-src-note">From MusicBrainz, Music Radar, Writers, KEXP's playlist, Station histories, the charts and the year-end lists.</p></section>`);
-            }
-            if (fa && !fa.error && fa.lists && fa.lists.length) out.push(`<section><h3>${api.ui.icon('trophy')}On year-end lists</h3><ul class="ap-list">${fa.lists.slice(0, 10).map(l => `<li><span class="ap-src">${l.pos ? '#' + l.pos : l.year}</span><div>${E(l.title)}<span class="muted"><a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.list || l.site)}</a> · ${E(l.site)}</span></div></li>`).join('')}</ul>
-              ${fa.lists.length > 10 ? `<p class="muted ap-src-note">And ${fa.lists.length - 10} more.</p>` : ''}<p class="muted ap-src-note">From the year-end lists Stereo reads.</p></section>`);
-            if (fa && !fa.error && fa.writers && fa.writers.length) out.push(`<section><h3>${api.ui.icon('notebook-pen')}Written about</h3><ul class="ap-list">${fa.writers.slice(0, 8).map(w => `<li><span class="ap-src">${E(new Date(w.at * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }))}</span><div><a href="${E(w.url)}" target="_blank" rel="noopener">${E(w.title || w.feed)}</a><span class="muted">${E(w.feed || '')}${w.releases.length ? ' · ' + E(w.releases.join(', ')) : ''}</span></div></li>`).join('')}</ul><p class="muted ap-src-note">Posts from the blogs on the Writers page.</p></section>`);
-            if (fa && !fa.error && fa.library) out.push(`<p class="muted">${fa.library.songs ? `You have ${fa.library.songs.toLocaleString()} song${fa.library.songs === 1 ? '' : 's'} by them in Navidrome.` : 'Nothing by them in your Navidrome library yet.'}</p>`);
-            return out.join(''); })()}
-          ${(() => { // the other stations (2026-12-09): every station history and the stations you keep, matched across spellings
-            const so = xt('api/radio/archive/artist?name=' + encodeURIComponent(d.name)); if (!so || so.error || !so.stations || !so.stations.length) return '';
+              <button class="btn" data-ap="kexp">${api.ui.icon('list-music')}Every KEXP play</button>` : '<p class="muted">KEXP hasn\'t played them since your NAS started keeping track.</p>'}</section>${(() => { // the other stations (2026-12-09): every station history and the stations you keep, matched across spellings
+            if (!so || so.error || !so.stations || !so.stations.length) return '';
             const mo = m => { const [y, mm] = String(m).split('-'); return new Date(Date.UTC(+y, +mm - 1, 15)).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
             return `<section><h3>${api.ui.icon('radio-tower')}On other stations</h3>
               <ul class="ap-list">${so.stations.slice(0, 8).map(x => `<li><span class="ap-src">${x.plays.toLocaleString()}×</span><div>${E(x.name)}<span class="muted">${x.first === x.last ? mo(x.first) : `${mo(x.first)} to ${mo(x.last)}`}${x.kind === 'kept' ? ' · a station you keep' : ''}</span></div></li>`).join('')}</ul>
               ${so.songs.length ? `<h4>Their songs the stations play most</h4><ul class="ap-list">${so.songs.map(x => `<li><span class="ap-src">${x.plays}×</span><div><a class="ar-link" href="#view-song" data-song="${E(x.song)}" data-song-artist="${E(d.name)}">${E(x.song)}</a><span class="muted">${E(x.stations.join(', '))}</span></div></li>`).join('')}</ul>` : ''}
-              <p class="muted ap-src-note">From Station histories and the stations you keep on Radio.</p></section>`; })()}
-          ${extras(d)}
-          </div>
-          <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist, the other stations' histories, the charts and MusicBrainz.</p></div>`;
+              <p class="muted ap-src-note">From Station histories and the stations you keep on Radio.</p></section>`; })()}</div>`,
+          charts: `<div class="ap-cols2"><section><h3>${api.ui.icon('trending-up')}On the charts</h3>${window.CadenceCharts ? window.CadenceCharts.artistBlock(d.name) || '<p class="muted">Not on any chart Stereo keeps.</p>' : ''}${window.CadencePitchfork ? window.CadencePitchfork.artistBlock(d.name) : ''}</section>${listsHtml()}${d.stg && d.stg.length ? `<section><h3>${api.ui.logo('saidthegramophone.com')}On Said the Gramophone's best-of lists</h3><ul class="ap-list ap-stg">${d.stg.map(x => `<li><span class="ap-src">${x.year}</span><div><span>${x.kind === 'song' ? `#${x.rank} song: ` : 'Album of the year: '}${A(x.url, E(x.title))}</span></div>${window.CadencePreview.buttons(d.name, x.title, x.kind, "Said the Gramophone " + x.year)}</li>`).join('')}</ul></section>` : ''}${charts.length ? `<section><h3>On the charts Radar follows</h3>
+            ${charts.length ? `<ul class="ap-list">${charts.map(m => { const run = (m.run || []).map(x => x.rank); const first = run[0], lastR = run[run.length - 1];
+              return `<li><span class="ap-src">${api.ui.logo(m.url || '', { size: 14 })}${E(m.sourceName)}</span><div>${E(m.feed || '')}${m.title ? ' · ' + E(m.title) : ''}<span class="muted">now #${m.rank}${m.best && m.best !== m.rank ? `, best #${m.best}` : ''}${run.length > 1 ? ` · #${first} → #${lastR} over ${run.length} checks` : ''}</span>
+                ${run.length > 1 ? spark(run) : ''}</div></li>`; }).join('')}</ul>` : ''}</section>` : ''}</div>`,
+          writing: `<div class="ap-cols2">${writersHtml()}<section><h3>Where they're showing up</h3>
+            ${other.length || d.picks.length ? `<ul class="ap-list">
+              ${other.slice(0, 30).map(m => `<li><span class="ap-src">${api.ui.logo(m.url || '', { size: 14 })}${E(m.feed || m.sourceName)}</span><div>${m.url ? A(m.url, E(m.title || d.name)) : E(m.title || d.name)}<span class="muted">${E(m.sourceName)}${m.tier === 'small' ? ' · small blog' : ''} · ${day(m.first)}${m.seen > 1 ? ` · seen ${m.seen} times` : ''}</span></div></li>`).join('')}
+              ${d.picks.map(p => `<li><span class="ap-src">${api.ui.logo(p.link || p.thread || '', { size: 14 })}${E((p.subs || []).slice(0, 2).join(', ') || 'Communities')}</span><div>${p.link ? A(p.link, E(p.song || 'recommended')) : E(p.song || 'recommended')}<span class="muted">Lemmy & Mastodon · ${day(p.ts)}${p.thread ? ' · ' + A(p.thread, 'discussion') : ''}</span></div></li>`).join('')}
+            </ul>` : `<p class="muted">${(() => {
+              const also = [d.stg && d.stg.length ? "Said the Gramophone's best-of lists" : null, k && k.plays ? `KEXP (${k.plays.toLocaleString()} plays)` : null].filter(Boolean);
+              return also.length ? `No blog, chart or community has mentioned them lately. They do turn up on ${E(also.join(' and '))}, further down.` : 'No blog, chart or community has mentioned them yet.';
+            })()}</p>`}</section></div>`,
+          releases: `${!mb && d.mbPending ? `<section class="ap-wide" aria-busy="true"><h3>${api.ui.logo('musicbrainz.org')}Releases</h3><div class="ap-rel">${'<span class="ap-r"><i class="ap-cover sk"></i><i class="sk sk-l" style="width:80%"></i><i class="sk sk-l" style="width:50%"></i></span>'.repeat(6)}</div></section>` : ''}
+          ${mb && mb.releases.length ? `<section class="ap-wide"><h3>${api.ui.logo('musicbrainz.org')}Releases</h3>${window.CadenceCoverFlow
+            // Cover Flow, the record bin or the grid (public/plugins/coverflow.js; user, 2026-11-18)
+            ? window.CadenceCoverFlow.html(mb.releases.slice(0, 40).map(r => ({ ...r, link: 'https://musicbrainz.org/release-group/' + encodeURIComponent(r.id) })), { key: 'artist:' + d.name.toLowerCase(), artist: d.name })
+            : `<div class="ap-rel">${mb.releases.slice(0, 18).map(r => `<a class="ap-r" href="https://musicbrainz.org/release-group/${E(r.id)}" target="_blank" rel="noopener">
+              <span class="ap-cover"><img src="${E(r.cover)}" alt="" loading="lazy" onerror="this.remove()">${api.ui.icon('disc-3')}</span><b>${E(r.title)}</b><span class="muted">${E([year(r.date), r.type].filter(Boolean).join(' · '))}</span></a>`).join('')}</div>`}
+            ${window.CadenceCoverFlow ? '' : `<p class="ap-relplay">${mb.releases.slice(0, 6).map(r => `<button class="btn" data-pv data-a="${E(d.name)}" data-t="${E(r.title)}">${api.ui.icon('play')}${E(r.title)}</button>`).join('')}</p>`}</section>` : ''}${DG.artistBlock(d.name) ? `<section class="ap-wide"><h3>${api.ui.icon('circle-dot')}Your records</h3>${DG.artistBlock(d.name)}</section>` : ''}`,
+          live: `<div class="ap-cols2">${extras(d) || '<p class="muted">No shows or recordings found yet.</p>'}</div>`,
+        };
+        el.innerHTML = `<div class="ap">
+          ${ad && ad.banner ? `<img class="ap-banner" src="${E(kept(ad.banner))}" alt="" width="1000" height="185" onerror="this.remove()">` : ''}
+          <header class="ap-head${ad && ad.fanart && !ad.banner ? ' ap-fan' : ''}"${ad && ad.fanart && !ad.banner ? ` style="--fan:url('${E(kept(ad.fanart))}')"` : ''}>${art ? `<img class="ap-img" src="${E(art)}" alt="" width="150" height="150" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'ap-img ap-noimg'}))">` : !ad && d.adbPending ? '<i class="ap-img sk"></i>' : `<i class="ap-img ap-noimg">${api.ui.icon('user')}</i>`}
+            <div class="ap-hd">${ad && ad.logo && !ad.banner ? `<span class="ap-logo"><img src="${E(kept(ad.logo))}" alt="${E(d.name)} logo" onerror="this.parentNode.remove()"></span>` : ''}<h2>${E(d.name)}</h2>${mb && mb.disambiguation ? `<p class="muted ap-dis">${E(mb.disambiguation)}</p>` : ''}
+              ${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
+              ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}
+              ${d.called && d.called.lead > 0 ? `<p class="ap-called">${api.ui.icon('trophy')}Radar spotted them on ${E(d.called.via)}, ${d.called.milestones.map(m => `${m.days} days before ${E(m.what)}`).join(' and ')}</p>` : ''}
+              ${d.sound ? `<p class="muted ap-sound" title="Read from the previews you've played">${api.ui.icon('audio-waveform')}${E(d.sound.words)} <span>(from ${d.sound.songs} preview${d.sound.songs === 1 ? '' : 's'})</span></p>` : ''}
+              <div class="ap-acts">${(() => { if (!window.CadenceFollow.loaded()) window.CadenceFollow.load(); const f = window.CadenceFollow.has(d.name); return `<button class="btn${f ? '' : ' primary'}" data-follow="${E(d.name)}" aria-pressed="${f}">${api.ui.icon(f ? 'user-check' : 'user-plus')}${f ? 'Following' : 'Follow'}</button>`; })()}<button class="btn" data-pv data-a="${E(d.name)}">${api.ui.icon('play')}Play a preview</button>${(() => { const on = window.CadencePreview.want.has(d.name, null);
+                return `<button class="btn" data-want data-a="${E(d.name)}" data-type="artist" data-from="artist page">${api.ui.icon(on ? 'bookmark-check' : 'bookmark-plus')}${on ? 'In Want to hear' : 'Save to Want to hear'}</button>`; })()}${(() => { const no = window.CadenceNfm.has('artist', d.name);
+                return `<button class="btn ghost" data-nfm-type="artist" data-nfm-value="${E(d.name)}"${no ? ' data-nfm-off="1"' : ''} aria-pressed="${no}" title="${no ? 'Show them in Music Radar again' : 'Hide them in Music Radar, and For you learns from it'}">${api.ui.icon(no ? 'eye' : 'eye-off')}${no ? 'Not for me (undo)' : 'Not for me'}</button>`; })()}</div>
+              ${(() => { const bc = links.find(l => /bandcamp\.com/.test(l.url)) || djBc; return `<div class="ap-links"><a class="btn" href="${E(bc ? bc.url : 'https://bandcamp.com/search?q=' + encodeURIComponent(d.name) + '&item_type=b')}" target="_blank" rel="noopener">${api.ui.logo('bandcamp.com', { size: 15 })}${bc ? 'Buy on Bandcamp' : 'Find on Bandcamp'}</a></div>`; })()}
+              ${allLinks.length ? `<div class="ap-lk">${allLinks.map(l => `<a href="${E(l.url)}" target="_blank" rel="noopener" title="${E(l.label)}${l.dj ? ' (posted by a KEXP DJ)' : ''}">${api.ui.logo(l.url, { size: 15 }) || api.ui.icon(l.kind === 'website' ? 'globe' : 'external-link')}<span>${E(l.label)}</span></a>`).join('')}</div>` : ''}
+              ${d.mbPending || d.adbPending ? `<p class="muted ap-wait">Looking up ${d.mbPending ? 'releases and links' : 'photos, logo and biography'}…</p>` : ''}
+              ${d.mainstream ? `<p class="muted">Hidden from Music Radar by your mainstream filter.</p>` : ''}</div></header>
+          ${tiles.length ? `<div class="ap-tiles">${tiles.map(([t, n, l, sub]) => `<button class="ap-tile" data-aptab="${t}"><b>${E(n)}</b><span>${E(l)}</span>${sub ? `<span class="muted">${E(sub)}</span>` : ''}</button>`).join('')}</div>` : ''}
+          <div class="ap-tabs" role="tablist">${TABS.map(([id, l, i]) => `<button role="tab" data-aptab="${id}" aria-selected="${T === id}" class="${T === id ? 'on' : ''}">${api.ui.icon(i)}${l}</button>`).join('')}</div>
+          <div class="ap-pane">${pane[T] || pane.overview}</div>
+          <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist, the other stations' histories, the charts, the year-end lists, the blogs on Writers, MusicBrainz and TheAudioDB.</p></div>`;
+        el.querySelectorAll('[data-aptab]').forEach(b => b.onclick = () => { AP.tab = b.dataset.aptab; api.ui.refresh(); window.scrollTo({ top: Math.min(window.scrollY, (el.querySelector('.ap-tabs') || el).offsetTop - 60) }); });
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
@@ -689,7 +714,21 @@
       }
 
       const css = document.createElement('style');
-      css.textContent = `.ap{max-width:1100px} .ap-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:18px}
+      css.textContent = `.ap{max-width:1100px} .ap-head{display:flex;gap:22px;align-items:flex-start;margin-bottom:16px}
+        .ap-hd{min-width:0;flex:1}.ap-dis{margin:0 0 2px}
+        .ap-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.ap-acts+.ap-links{margin-top:6px}
+        .ap-lk{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12.5px}.ap-lk a{display:inline-flex;align-items:center;gap:5px;color:var(--muted);text-decoration:none}.ap-lk a:hover{color:var(--text)}.ap-lk svg{width:14px;height:14px}
+        .ap-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:4px 0 18px}
+        .ap-tile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r,10px);background:var(--panel);text-align:left;font:inherit;color:var(--text);cursor:pointer}
+        .ap-tile:hover{border-color:var(--accent)}.ap-tile b{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15}.ap-tile span{font-size:12.5px}.ap-tile .muted{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+        .ap-tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 16px;position:sticky;top:0;background:var(--bg);z-index:2}
+        .ap-tabs button{display:inline-flex;gap:6px;align-items:center;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--muted);cursor:pointer}
+        .ap-tabs button.on{color:var(--text);border-bottom-color:var(--accent)}.ap-tabs button:hover{color:var(--text)}.ap-tabs svg{width:15px;height:15px}
+        .ap-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px}.ap-cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px;align-items:start}
+        .ap-main,.ap-side{display:flex;flex-direction:column;gap:22px;min-width:0}.ap-pane section{min-width:0}.ap-pane>section+section{margin-top:22px}
+        .ap-about p{font-size:13.5px;line-height:1.55;margin:0 0 8px}.ap-lately li{grid-template-columns:120px 1fr}.ap-late{font-style:italic}
+        .ap h3 svg,.ap h3 img{width:16px;height:16px;vertical-align:-3px;margin-right:6px;color:var(--muted)}
+        @media (max-width:820px){.ap-cols{grid-template-columns:1fr}.ap-head{flex-direction:column}.ap-tiles{grid-template-columns:repeat(2,1fr)}}
         .ap-img{width:120px;height:120px;border-radius:var(--r-l);object-fit:cover;flex:none;background:var(--accent-soft)} .ap-noimg{display:grid;place-items:center;color:var(--accent)} .ap-noimg svg{width:40px;height:40px}
         .ap-head h2{margin:0 0 4px;font-size:26px} .ap-facts{margin:4px 0;color:var(--muted)}
         .ap-tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0} .ap-tags span{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}

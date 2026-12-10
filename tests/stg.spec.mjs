@@ -49,6 +49,8 @@ test('the page, and the artist page', async ({ page }) => {
   await expect(page.locator('.sg-songs li')).toHaveCount(12);
   await expect(page.locator('.sg-songs li').first()).toContainText('Borrow Trouble');
   await page.locator('.sg-songs li').first().locator('[data-artist]').click();
+  await expect(page.locator('.ap-tabs')).toBeVisible({ timeout: 10000 });
+  await page.locator('.ap-tabs [data-aptab="charts"]').click();   // its tab (2026-12-10)
   await expect(page.locator('.ap')).toContainText("On Said the Gramophone's best-of lists", { timeout: 10000 });
   await expect(page.locator('.ap')).toContainText('#1 song: Borrow Trouble');
 });

@@ -42,6 +42,7 @@ test('on an artist page: score, credit and link, and the review opens in full', 
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(B + '/'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
   await page.evaluate(() => { window.CadenceArtist.open('Wet Leg'); });
+  await page.locator('.ap-tabs [data-aptab="charts"]').click();   // its tab (2026-12-10)
   const pf = page.locator('.pf'); await expect(pf).toContainText('Pitchfork reviews', { timeout: 15000 });
   await expect(pf.locator('.pf-s')).toHaveText('7.5');
   await expect(pf).toContainText('Review by Jane Critic for Pitchfork, Apr 8, 2022');

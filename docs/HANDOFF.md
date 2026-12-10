@@ -793,3 +793,14 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   where it ended up, time, or the error). lib/browser-fetch.js writes DATA_DIR/logs/flaresolverr.jsonl (any process),
   including pages left alone while it isn't set up. Next: the artist page made over ("love all the details and data,
   need a better way to present").
+- 2026-12-10, artist page made over (user: "artist page need a design make over, love all the details and data, need a
+  better way to present"). Header: photo, name, facts, genres from MusicBrainz/TheAudioDB only (the blogs' tags gave
+  "reviews / tracks" and a remixer's name), the actions, and every link once (MusicBrainz, TheAudioDB, KEXP DJs' and
+  the blogs' links deduplicated; Bandcamp was listed twice). A row of figures (KEXP plays, plays on other stations,
+  best chart peak, year-end lists, posts about them, songs in your library), each opening its tab. Tabs: Overview
+  (their journey; About, Lately, Sounds like, Fans also like, MusicBrainz vs TheAudioDB; for an artist with little
+  data, the KEXP summary and "no blog… yet"), Radio (KEXP and the other stations side by side), Charts and lists
+  (every chart Stereo keeps, Pitchfork, year-end lists, Said the Gramophone, Radar's chart sources only when there's
+  something), Writing (Written about, Where they're showing up, reviews), Releases (Cover Flow laid out properly again,
+  your records), Live. A different artist opens on Overview. Journey dates fixed: a play or post shows in your own time
+  zone, a chart week or list year as written (they showed a day early in Toronto).

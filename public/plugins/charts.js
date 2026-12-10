@@ -23,6 +23,8 @@
       const get = (k, u) => { if (C.has(k)) return C.get(k); C.set(k, null); fetch(u).then(r => r.ok ? r.json() : null).catch(() => null).then(v => { C.set(k, v || { error: true }); api.ui.refresh(); }); return null; };
       const peakLine = r => `#${r.peak}${r.peakWeek ? ` in ${yr(r.peakWeek)}` : ''} · ${r.weeks} week${r.weeks === 1 ? '' : 's'}`;
       window.CadenceCharts = {
+        // the same data for the artist page's figures (null while it loads)
+        artistData(name) { if (!name) return null; return get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`); },
         artistBlock(name) {
           if (!name) return ''; const v = get('a|' + name.toLowerCase(), `api/radio/charts/artist?name=${encodeURIComponent(name)}`);
           if (!v || v.error || (!v.songs.length && !v.albums.length && !(v.yearEnd && v.yearEnd.length) && !(v.canada && v.canada.length) && !(v.other && v.other.length))) return '';

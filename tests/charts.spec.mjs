@@ -65,6 +65,7 @@ test('the Charts page and an artist page', async ({ page }) => {
   await expect(page.locator('.chx-week li').first()).toContainText('130 BPM · A♭ minor · 4:29');
   await expect(page.locator('.chx-t')).toContainText('1980s');
   await page.evaluate(() => window.CadenceArtist.open('Bonnie Tyler'));
+  await page.locator('.ap-tabs [data-aptab="charts"]').click();   // its tab (2026-12-10)
   await expect(page.locator('.chx')).toContainText('peaked at #2 in 1983 · 4 weeks', { timeout: 10000 });
   expect(errs).toEqual([]);
 });

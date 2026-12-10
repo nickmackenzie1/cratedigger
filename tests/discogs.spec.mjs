@@ -62,6 +62,7 @@ test('in the app: the marks, an artist\'s records, the card, and adding to your 
     .toEqual([expect.stringContaining('In your records'), expect.stringContaining('On your wantlist'), '', expect.stringContaining('In your records')]);
   // the artist page
   await page.evaluate(() => { window.CadenceArtist.open('Wet Leg'); location.hash = 'view-artist'; });
+  await page.locator('.ap-tabs [data-aptab="releases"]').click();   // its tab (2026-12-10)
   await expect(page.locator('.dg-ap')).toContainText('In your records', { timeout: 15000 });
   await expect(page.locator('.dg-ap .dg-rec')).toHaveCount(2);
   await expect(page.locator('.dg-ap .dg-rec').first()).toHaveAttribute('href', 'https://www.discogs.com/release/1');
