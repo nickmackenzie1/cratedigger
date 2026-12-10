@@ -877,3 +877,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   On the box (2026-12-10): beets-flask needs user 0:0 under keep-id; its settings want plugins as a list; its beets
   (2.14) keeps paths relative to the music folder and drops columns between versions, so beets.js reads relative
   paths and asks only for columns the library has.
+- 2026-12-10 (user idea, asked "audio muse can be used in stereo?"): AudioMuse-AI (github NeptuneHub/AudioMuse-AI,
+  sonic analysis of the library through Navidrome; Flask + worker + PostgreSQL, web on :8000, CPU on the box since the
+  GPU images are Nvidia-only and the RX 580 is AMD; API documented only at /apidocs/ on a running copy). Possible in
+  Stereo: "Sounds like" (nearest songs you own, by sound) on song pages and in crate mode; a station play's nearest
+  songs you own; a sonic path between two songs as a mix; search by sound; seeding the Friday mix and For you. Shown as
+  your own songs, labelled "matched by sound" (no model text). Not started: needs AudioMuse running on the box first.
