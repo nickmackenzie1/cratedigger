@@ -279,3 +279,13 @@ test('the page shows the jobs that gather the lists, with Run now', async ({ pag
   await box.locator('[data-yl-run="yl-canon"]').click();
   await expect(page.getByText('Started. Progress shows here as it goes.')).toBeVisible(); expect(ran).toEqual({ action: 'run' });
 });
+
+// the number on its own line before each heading (2026-12-10, Stereogum's genre lists): the places come with the picks
+test("a list whose places sit on their own line before each heading is read in its order", async () => {
+  const out = execFileSync(process.execPath, ['-e', `const Y = require('./server/services/yearlists.js'), h = require('fs').readFileSync('tests/fixtures/stereogum-genre-list.html', 'utf8');
+    console.log(JSON.stringify(Y.fromLines([...Y.numberedHeadings(h), ...Y.stackedLines(h)]).map(e => [e.pos, e.artist, e.title])));`], { env: { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'cadence-sg-')), YL: '0' }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r).toHaveLength(10);
+  expect(r[0]).toEqual([10, 'Sisonke Xonti', 'uKholo']); expect(r[9]).toEqual([1, 'Jason Moran', 'Plays Duke Ellington']);
+  expect(r[6]).toEqual([4, 'Cécile McLorin Salvant', 'With Every Breath I Take']);
+});

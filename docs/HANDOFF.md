@@ -862,3 +862,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (index names survive a table rename). Background work's memory limit is 2 GB by default (JOBS_MAX_MB; 384 MB was for
   the Synology; user: "i have a lot"), and every database cache and mmap is ×4 (SQLITE_MEM_X, 1 = the old sizes), and a held-up note now says which jobs finished in that stretch and the heap in use of its limit.
   Still open: NACC "no chart found on the page" (naccchart.com may have changed; not reachable from the agent).
+- 2026-12-10 (user: Stereogum's "The 10 Best Jazz Albums Of 2026", shown on Writers with one record): the year-end reader
+  now takes a place number on its own line before each heading (numberedHeadings; Stereogum's marker span, then the cover,
+  then "Artist - Album (Label)"), so genre lists come in ranked. Writers shows a post that is a read year-end list as
+  the whole list in its order (matched by address), linked to Year-end lists, instead of the AI's picks from the words.

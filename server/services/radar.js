@@ -284,7 +284,24 @@ sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { labe
 // the AI settings module, loaded once (it also starts looking for Ollama on this box)
 let aiMod = null; import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href).then(m => { aiMod = m; }, () => {});
 async function writersFor(name) { const { store } = await load(); return store.writersFor(name); }
-async function writers(q = {}) { const { store } = await load(); return store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null }); }
+async function writers(q = {}) {
+  const { store } = await load(), d = store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null });
+  // a post that is a year-end list Stereo read in full (2026-12-10: Stereogum's "10 Best Jazz Albums Of 2026" showed one
+  // record): the whole list, in its order, instead of what the AI picked out of the words
+  try {
+    const nu = u => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+    const Y = require('./yearlists').open(), pages = Y.prepare("SELECT url, title, kind FROM yl_pages WHERE status = 'read' AND site NOT IN ('megalist', 'canon')").all().map(r => ({ ...r, n: nu(r.url) }));
+    const ent = Y.prepare('SELECT pos, artist, title, kind FROM yl_entries WHERE url = ? ORDER BY COALESCE(pos, 999), n LIMIT 100');
+    for (const p of d.posts) {
+      const n = nu(p.url); if (!n) continue;
+      const pg = pages.find(x => x.n === n || x.n.startsWith(n + '/') || n.startsWith(x.n + '/')); if (!pg) continue;
+      const list = ent.all(pg.url); if (list.length < 3) continue;
+      p.list = { url: pg.url, title: pg.title, n: list.length, ranked: list.some(e => e.pos != null) };
+      p.releases = list.map(e => ({ artist: e.artist, title: e.title, type: pg.kind === 'songs' ? 'track' : 'album', pos: e.pos }));
+    }
+  } catch {}
+  return d;
+}
 
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
 async function listen(b = {}) {

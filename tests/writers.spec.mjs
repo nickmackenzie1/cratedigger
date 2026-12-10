@@ -74,6 +74,7 @@ test('posts are kept, headlines read once, the AI finds every record in a post (
     expect(lg[0].prompt).toContain('Mira Vale'); expect(lg[0].answer).toContain('Made Up Band');
     expect(lg[0].kept).toBe('Glass Lantern / Low Light (track)\nMira Vale / Low Tide (album)\nFog Lake (track)');
 
+
     // Background work: open the job in AI use and read the question
     await page.goto(B + '/#view-jobs');
     await page.locator('[data-jt="ai"]').click();   // its own tab (2026-12-09)
@@ -90,5 +91,16 @@ test('posts are kept, headlines read once, the AI finds every record in a post (
     await expect(post.locator('.wr-r').nth(1)).toContainText('Mira Vale');
     await expect(post.locator('.wr-r').nth(1)).toContainText('Low Tide');
     await expect(page.locator('.wr-feeds .kx-chip')).toHaveText(['All writers', 'Said the Gramophone']);
+    // a post that is a year-end list Stereo read in full (2026-12-10): the whole list, in its order
+    const { DatabaseSync } = await import('node:sqlite'), y = new DatabaseSync(join(dir, 'yearlists.db'));
+    y.exec(`CREATE TABLE IF NOT EXISTS yl_sites (id TEXT PRIMARY KEY, name TEXT NOT NULL, start TEXT NOT NULL, mine INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, last INTEGER, note TEXT);
+      CREATE TABLE IF NOT EXISTS yl_pages (url TEXT PRIMARY KEY, site TEXT NOT NULL, year INTEGER NOT NULL, title TEXT, kind TEXT, status TEXT NOT NULL DEFAULT 'todo', how TEXT, entries INTEGER, ranked INTEGER, dropped INTEGER, found INTEGER, read_at INTEGER, note TEXT);
+      CREATE TABLE IF NOT EXISTS yl_entries (url TEXT NOT NULL, n INTEGER NOT NULL, pos INTEGER, artist TEXT NOT NULL, title TEXT NOT NULL, extra TEXT, kind TEXT, ak TEXT, k TEXT, PRIMARY KEY (url, n)) WITHOUT ROWID;`);
+    y.prepare("INSERT INTO yl_pages (url, site, year, title, kind, status) VALUES ('https://www.stg.example/1/lists/year-in-review', 'stg.example', 2026, 'The 3 Best Records Of 2026', 'albums', 'read')").run();
+    const ye = y.prepare("INSERT INTO yl_entries (url, n, pos, artist, title, kind) VALUES ('https://www.stg.example/1/lists/year-in-review', ?, ?, ?, ?, 'albums')");
+    ye.run(1, 3, 'Mira Vale', 'Low Tide'); ye.run(2, 2, 'Fog Lake', 'Tiny Burials'); ye.run(3, 1, 'Glass Lantern', 'Night Swim'); y.close();
+    const wl = (await (await fetch(B + '/api/radar/writers')).json()).posts[0];
+    expect(wl.list).toMatchObject({ n: 3, ranked: true });
+    expect(wl.releases.map(r => [r.pos, r.artist, r.title])).toEqual([[1, 'Glass Lantern', 'Night Swim'], [2, 'Fog Lake', 'Tiny Burials'], [3, 'Mira Vale', 'Low Tide']]);
   } finally { server.kill(); ollama.close(); }
 });

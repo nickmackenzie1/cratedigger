@@ -150,6 +150,14 @@ function stackedLines(html) {
   }
   return out;
 }
+// the number on its own line just before each heading (2026-12-10, Stereogum's genre lists: "10" then
+// <h2>Artist - Album (Label)</h2>), so the places come with the picks instead of the page order
+function numberedHeadings(html) {
+  const out = [], re = /<(p|div|span|strong)\b[^>]*>\s*(?:<[^>]+>\s*)*#?(\d{1,3})\.?\s*(?:<\/[^>]+>\s*)*<\/\1>\s*(?:<[^h][^>]*>\s*)*<(h[2-4])\b[^>]*>([\s\S]{1,400}?)<\/\3>/gi; let m;
+  const body = noScripts(html);
+  while ((m = re.exec(body))) { const t = strip(m[4]); if (t && t.length < 300 && !/^\d+\.?\s/.test(t)) out.push(`${m[2]}. ${t}`); }
+  return out.length >= 5 ? out : [];
+}
 // the strings a page built by script carries for itself (JSON-LD, __NEXT_DATA__ and the like)
 function scriptStrings(html) {
   const out = [], re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi; let m;
@@ -218,7 +226,7 @@ async function byAI(text) {
 async function readList(url) {
   const { html } = await get(url);
   const title = titleOf(html), kind = kindOf(title, url);
-  let list = fromLines([...stackedLines(html), ...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
+  let list = fromLines([...numberedHeadings(html), ...stackedLines(html), ...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
   if (list.length < 5) { const j = fromLines(scriptStrings(html)); if (j.length > list.length) { list = j; how = 'page data'; } }
   if (list.length < 5) {
     const text = [textOf(html), list.length ? '' : scriptStrings(html).join('\n')].join('\n').slice(0, 60000);
@@ -670,4 +678,4 @@ function canonFor(where, arg) {
   return out;
 }
 if (process.env.YL !== '0' && !process.env.CI || process.env.YL_CANON_RUN === '1') sched.add('yl-canon', canonStep, { label: 'All-time album lists: the Album List of Lists sheet (Rolling Stone, NME, Larkin, the 1001 Albums books)', quiet: true, every: 30 * 24 * 3600e3, first: +process.env.YL_CANON_DELAY || 25 * 60e3, retry: 12 * 3600e3 });
-module.exports = { canonStep, canonParse, canonView, canonFor, megaStep, megaParse, csvRows, radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+module.exports = { canonStep, canonParse, canonView, canonFor, megaStep, megaParse, csvRows, radarFirst, stackedLines, numberedHeadings, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

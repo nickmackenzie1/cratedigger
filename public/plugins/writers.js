@@ -24,14 +24,15 @@
         } catch { if (!S.d) S.d = { feeds: [], posts: [], error: true }; }
         S.busy = false; if (api.ui.currentRoute() === 'view-writers') api.ui.refresh();
       };
-      const rel = r => `<li class="wr-r"><button class="wr-play" data-w="play" data-a="${E(r.artist)}" data-s="${E(r.title || '')}" title="Play a preview" aria-label="Play ${E(r.artist)}">${api.ui.icon('play')}</button>
+      const rel = r => `<li class="wr-r">${r.pos != null ? `<span class="wr-pos">${r.pos}</span>` : ''}<button class="wr-play" data-w="play" data-a="${E(r.artist)}" data-s="${E(r.title || '')}" title="Play a preview" aria-label="Play ${E(r.artist)}">${api.ui.icon('play')}</button>
         <div><a href="#" data-w="artist" data-a="${E(r.artist)}"><b>${E(r.artist)}</b></a>${r.title ? ` <span class="wr-t">${E(r.title)}</span>` : ''}${r.type && KIND[r.type] ? ` <span class="muted wr-k">${KIND[r.type]}</span>` : ''}</div>
         <button class="btn sm ghost wr-want" data-w="want" data-a="${E(r.artist)}" data-s="${E(r.title || '')}" data-k="${E(r.type || '')}" title="Add to Want to hear">${api.ui.icon('bookmark-plus')}</button></li>`;
       const post = p => `<article class="wr-p">
         ${p.image ? `<img class="wr-img" src="${E(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <div class="wr-b"><div class="wr-meta"><button class="wr-feed" data-w="feed" data-f="${E(p.feed)}">${E(p.feed)}</button><span class="muted">${E(day(p.date, p.at))}</span></div>
           <h3 class="wr-h">${p.url ? `<a href="${E(p.url)}" target="_blank" rel="noopener">${E(p.title)}</a>` : E(p.title)}</h3>
-          <ul class="wr-rs">${p.releases.map(rel).join('')}</ul></div></article>`;
+          ${p.list ? `<p class="muted wr-list">A year-end list, read in full: ${p.list.n} pick${p.list.n === 1 ? '' : 's'}${p.list.ranked ? ', in its order' : ''}. <a href="#view-yearlists">On Year-end lists</a></p>` : ''}
+          <ul class="wr-rs${p.list && p.list.n > 5 ? ' wr-long' : ''}">${p.releases.map(rel).join('')}</ul></div></article>`;
       api.views.add({ id: 'writers', group: 'music', order: 48, title: 'Writers', icon: '📝',
         subtitle: 'What the blogs you read are writing about, as they wrote it',
         render(el) {
@@ -61,7 +62,7 @@
         .wr-feed{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer}
         .wr-h{margin:0;font-size:16px;line-height:1.3}.wr-h a{color:inherit;text-decoration:none}.wr-h a:hover{text-decoration:underline}
         .wr-rs{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
-        .wr-r{display:flex;align-items:center;gap:8px;font-size:14px}.wr-r>div{flex:1;min-width:0}.wr-r a{color:inherit;text-decoration:none}.wr-r a:hover b{text-decoration:underline}
+        .wr-r{display:flex;align-items:center;gap:8px;font-size:14px}.wr-pos{min-width:22px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.wr-list{font-size:12.5px;margin:2px 0 6px}.wr-r>div{flex:1;min-width:0}.wr-r a{color:inherit;text-decoration:none}.wr-r a:hover b{text-decoration:underline}
         .wr-t{color:var(--muted)}.wr-k{font-size:12px}
         .wr-play{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none}
         .wr-play svg,.wr-want svg{width:15px;height:15px}.wr-want{opacity:.7}.wr-want:hover{opacity:1}
