@@ -377,7 +377,10 @@ async function kexpFor(artist, title, kind) {
     if (r.first < artistFirst) artistFirst = r.first; plays += r.n;
     if (kind === 'mixed' ? (match(r) || loose(r.song) === t) : match(r)) { n += r.n; if (r.first < first) first = r.first; }
   }
-  return { artistFirst: day(artistFirst), plays, first: first === Infinity ? null : day(first), n };
+  // the DJ who played it first (Who called it, 2026-12-10)
+  let dj = null;
+  if (first !== Infinity) try { const h = await K.query('SELECT s.hosts FROM kexp_plays p LEFT JOIN kexp_shows s ON s.id = p.show_id WHERE p.artist = ? COLLATE NOCASE AND p.airdate = ? LIMIT 1', [artist, first]); dj = h[0] && h[0].hosts ? String(h[0].hosts).split(', ')[0] : null; } catch {}
+  return { artistFirst: day(artistFirst), plays, first: first === Infinity ? null : day(first), firstAt: first === Infinity ? null : first, n, dj };
 }
 // a station's name as people know it ("89.3 The Current", not "mpr:current")
 let stNames = null;
@@ -397,6 +400,32 @@ function stationsFor(artist, title, kind) {
     const f = r.reduce((a, b) => (b.first < a.first ? b : a));
     return { first: f.first.slice(0, 10), station: stationName(f.station), stations: r.length, plays: r.reduce((a, b) => a + b.plays, 0), song: false };
   } catch { return null; }
+}
+// each station's first play of this exact record: the song, or a song from the album (the stations' plays name it)
+function recordStations(artist, title, kind) {
+  try {
+    const d = require('./stations').open(), col = kind === 'songs' ? 'song' : 'album';
+    return d.prepare(`SELECT station, MIN(at) AS first FROM st_plays WHERE artist = ? COLLATE NOCASE AND ${col} = ? COLLATE NOCASE GROUP BY station ORDER BY first`).all(artist, title)
+      .map(r => ({ who: stationName(r.station), where: 'station', at: r.first }));
+  } catch { return []; }
+}
+// Who called it (user, 2026-12-09, "all of them"): for each record on two or more lists, who played or charted that exact
+// record first — a KEXP DJ, a station, a chart (college radio's NACC among them) — and by how long; and a tally.
+// Only what Stereo has saved: a station or chart whose history here starts later can't be first.
+function whoCalled(picks) {
+  const out = [], tally = new Map();
+  for (const g of picks) {
+    const c = [];
+    if (g.kexp && g.kexp.firstAt) c.push({ who: g.kexp.dj || 'KEXP', where: g.kexp.dj ? 'KEXP DJ' : 'KEXP', at: g.kexp.firstAt });
+    for (const x of recordStations(g.artist, g.title, g.kind)) c.push(x);
+    for (const ch of [g.chart, ...(g.charts || [])].filter(x => x && x.first)) c.push({ who: ch.chart, where: 'chart', at: Math.floor(Date.parse(ch.first + 'T12:00:00Z') / 1000) });
+    if (!c.length) continue;
+    c.sort((a, b) => a.at - b.at);
+    const first = c[0], next = c.find(x => x.who !== first.who);
+    out.push({ artist: g.artist, title: g.title, kind: g.kind, sites: g.on.length, first: { who: first.who, where: first.where, date: day(first.at) }, next: next ? { who: next.who, date: day(next.at), days: Math.round((next.at - first.at) / 86400) } : null });
+    const t = tally.get(first.who) || { who: first.who, where: first.where, n: 0, picks: [] }; t.n++; if (t.picks.length < 4) t.picks.push(g.title); tally.set(first.who, t);
+  }
+  return { picks: out, board: [...tally.values()].sort((a, b) => b.n - a.n).slice(0, 15) };
 }
 function chartFor(artist, title, kind) {
   try { const CH = require('./charts'), c = kind === 'songs' ? CH.song(artist, title) : kind === 'albums' ? CH.album(artist, title) : (CH.album(artist, title) || CH.song(artist, title)); return c ? { chart: c.name, first: c.first, peak: c.peak } : null; } catch { return null; }
@@ -483,6 +512,7 @@ async function view(year = thisYear(), { limit = 400 } = {}) {
     rankings: rankLists.map(l => ({ name: l.siteName, url: l.url, n: l.picks.length })), byRank,
     consensus: top.filter(g => g.on.length >= 2).slice(0, 100),        // on more than one list (most sites first)
     // KEXP before the year the lists are about (or before any other station we track)
+    whoCalled: whoCalled(top.filter(g => g.on.length >= 2).slice(0, 100)),
     calledIt: top.filter(g => g.kexp && (g.kexp.first || g.kexp.artistFirst) && (earlier(g.kexp.first || g.kexp.artistFirst, ys) || (g.stations && earlier(g.kexp.first || g.kexp.artistFirst, g.stations.first))))
       .sort((a, b) => String(a.kexp.first || a.kexp.artistFirst).localeCompare(String(b.kexp.first || b.kexp.artistFirst))).slice(0, 100),
     radarFirst: top.filter(g => g.radar && earlier(g.radar, g.kexp && (g.kexp.first || g.kexp.artistFirst))).slice(0, 60),
@@ -508,4 +538,4 @@ async function owned(items = []) {
 if (process.env.YL === '1' || (!process.env.CI && process.env.YL !== '0')) {
   sched.add('year-lists', step, { label: 'Year-end lists: looking for best-of lists on the sites and reading them', quiet: true, every: 6 * 3600e3, first: +process.env.YL_DELAY || 15 * 60e3, retry: 3600e3 });
 }
-module.exports = { stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+module.exports = { radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

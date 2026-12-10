@@ -77,6 +77,10 @@ test('the lists found and read, then checked against KEXP', async () => {
   expect(v.all.find(g => g.title === 'Punching the Clown' && g.kind === 'albums').kexp).toMatchObject({ first: '2026-05-01' });   // the deluxe edition counts
   expect(v.unplayed.map(g => g.artist)).toContain('Tomberlin');
   expect(v.unplayed.map(g => g.artist)).not.toContain('Searows');
+  // Who called it (2026-12-10): KEXP played that record first (no station or chart here has it)
+  const wc = v.whoCalled.picks.find(x => x.title === 'Death in the Business of Whaling');
+  expect(wc.first).toMatchObject({ who: 'KEXP', where: 'KEXP', date: '2025-03-01' });
+  expect(v.whoCalled.board[0]).toMatchObject({ who: 'KEXP' });
 });
 
 test('a ranking shows beside the picks, not as one more list', async () => {
@@ -99,6 +103,11 @@ test('the page', async ({ page }) => {
   await expect(r).toContainText('Album of the Year #1');
   await page.getByRole('tab', { name: 'By Album of the Year' }).click();
   await expect(page.locator('.yl-r').nth(1)).toContainText('Projected Self');
+  await page.getByRole('tab', { name: 'Who called it' }).click();
+  await expect(page.locator('.yl-board')).toContainText('KEXP');
+  await expect(page.locator('.yl-r', { hasText: 'Death in the Business of Whaling' })).toContainText('First: KEXP, March 1, 2025');
+  await page.getByRole('tab', { name: 'You and the critics' }).click();
+  await expect(page.locator('.yl-you')).toContainText('You have 0 of the');
   await page.getByRole('tab', { name: 'KEXP had it first' }).click();
   await expect(page.locator('.yl-r', { hasText: 'Searows' }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'No station played' }).click();

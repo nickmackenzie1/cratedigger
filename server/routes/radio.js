@@ -186,6 +186,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
       if (v === 'day') return require('../services/kexp-djs').onThisDay(q.md);
       if (v === 'bigdays') return require('../services/kexp-djs').bigDays(q.limit);
       if (v === 'rituals') return require('../services/kexp-djs').rituals();
+      if (v === 'journey') return require('../services/firsts').journey(q.artist);
       if (v === 'first') return require('../services/firsts').heardFirst({ artist: q.artist, song: q.song });
       if (v === 'early') return require('../services/firsts').earlyEars({ days: q.days });
       if (v === 'yourdj') return require('../services/kexp-djs').yourDjs({ dj: q.dj });

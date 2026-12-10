@@ -771,3 +771,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   and Pitchfork's score; "Charted too" counts every chart Stereo keeps. Music Radar — three sources read from Stereo's
   own data: College radio (NACC's top 30, an early source), Station histories (artists the stations started playing
   this week, 3+ plays), Year-end lists (records on 2+ publications' lists this year, weight 1.5, not early).
+- 2026-12-10, batch 3. Year-end lists, new tabs: "Who called it" — for each record on 2+ lists, who played or charted
+  that exact record first among KEXP's DJs (each pick now carries the DJ of KEXP's first play), each station (song, or
+  a song from the album: st_plays names the album) and each chart (college radio included), by how long before the
+  next, and a tally of who was first most often; "You and the critics" — how many of the 100 most-listed records you
+  have (Navidrome or your Discogs shelf), yours on the lists, everyone loved and not yours yet. Artist page: "Their
+  journey" (replaces Heard it first there): every first in date order — formed or born (MusicBrainz), Radar first
+  spotted them, first Writers post, KEXP's first play and DJ, each station's first play, each chart entered and peak,
+  the year-end lists by year; a station or chart whose history here starts after KEXP's first play is marked.

@@ -89,3 +89,15 @@ test("a record across the sources, chart rows with KEXP's lead, and Radar's new 
   expect(r.nacc.map(x => [x.rank, x.artist, x.title])).toEqual([[1, 'DIIV', 'ZIRP!'], [2, 'Twisted Teens', 'The Holy Cross Tigers']]);
   expect(r.st.map(x => [x.artist, x.metric])).toEqual([['Brand New Act', 3]]);   // Wet Leg was played before this week: not new
 });
+
+test("an artist's journey: every first, in date order", async () => {
+  const j = await (await fetch(B + '/api/radio/kexp?view=journey&artist=Wet%20Leg')).json();
+  expect(j.events.map(e => [e.date, e.kind, e.text])).toEqual([
+    ['2021-06-15', 'kexp', 'KEXP played them for the first time'],
+    ['2021-06-29', 'station', 'First played on 89.3 The Current'],
+    ['2022-02-04', 'chart', 'Entered the UK Official Singles Chart'],
+    ['2022-04-15', 'chart', 'Entered the UK Official Albums Chart'],
+    ['2022-12-31', 'lists', 'On 1 year-end list for 2022']]);
+  expect(j.events[0].detail).toBe('Chaise Longue · The Morning Show · with John Richards');
+  expect(j.events[3].late).toBe(true);   // no UK albums week here before KEXP's first play
+});

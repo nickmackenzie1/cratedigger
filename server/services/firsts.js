@@ -128,4 +128,25 @@ function earlyEars({ days = 7, limit = 30 } = {}) {
   } finally { if (st) st.close(); if (ch) ch.close(); }
 }
 
-module.exports = { heardFirst, earlyEars };
+// An artist's journey (user, 2026-12-09, "all of them"): every first Stereo knows about, in date order: formed or born
+// (MusicBrainz), Radar first spotted them, the first blog post on Writers, KEXP's first play (and DJ), each station's
+// first play, each chart they entered and how high, and the year-end lists they made. A station or chart whose history
+// here starts after KEXP's first play is marked, so a later date there isn't read as "later".
+async function journey(name) {
+  const nm = String(name || '').trim(), ak = { name: nm, key: SK.artistKey(nm) }; if (!ak.key) return { error: 'Which artist?' };
+  const ev = [], add = (date, kind, text, more = {}) => { if (date) ev.push({ date: String(date).slice(0, 10), kind, text, ...more }); };
+  try { const mb = require('./kexp-mb').forName(nm)[0], a = mb && mb.artist;
+    if (a && a.born) add(a.born.length === 4 ? a.born + '-01-01' : a.born, 'begin', `${a.type === 'Person' ? 'Born' : 'Formed'}${a.begin_area ? ' in ' + a.begin_area : a.area ? ' in ' + a.area : ''}`, { exact: a.born.length >= 10 }); } catch {}
+  try { const r = require('./yearlists').radarFirst(ak.key); if (r) add(r, 'radar', 'Music Radar first spotted them'); } catch {}
+  try { const w = await require('./radar').writersFor(nm); const f = w.slice().sort((a, b) => a.at - b.at)[0]; if (f) add(new Date(f.at * 1000).toISOString(), 'writers', `First written about on ${f.feed}`, { url: f.url, detail: f.title }); } catch {}
+  const kexp = kexpFirst({ ak, k: null });
+  if (kexp) add(kexp.first, 'kexp', kexp.fromStart ? 'Already in KEXP\'s playlist when the saved history starts' : 'KEXP played them for the first time', { detail: [kexp.song, kexp.program, kexp.dj && 'with ' + kexp.dj].filter(Boolean).join(' · '), dj: kexp.dj });
+  const sn = stationNames(), cn = chartNames();
+  for (const s2 of stationFirsts({ ak, k: null }).list) add(iso(s2.first), 'station', `First played on ${sn.get(s2.station) || s2.station}`, { detail: s2.song, late: kexp && s2.since && s2.since > kexp.at ? true : undefined });
+  for (const c of chartFirsts({ ak, k: null })) add(iso(c.first), 'chart', `Entered the ${(cn[c.chart] || {}).name || c.chart}`, { detail: `${c.title} · peaked at #${c.peak}`, late: kexp && c.since > kexp.at ? true : undefined });
+  try { const L = require('./facts').listsFor('e.ak = ?', [ak.key]), by = new Map(); for (const l of L) { const x = by.get(l.year) || { n: 0, best: null, title: l.title }; x.n++; if (l.pos && (!x.best || l.pos < x.best.pos)) x.best = l; by.set(l.year, x); }
+    for (const [y, x] of by) add(`${y}-12-31`, 'lists', `On ${x.n} year-end list${x.n === 1 ? '' : 's'} for ${y}`, { detail: x.best ? `best: #${x.best.pos} on ${x.best.list || x.best.site} (${x.best.title})` : x.title, exact: false }); } catch {}
+  ev.sort((a, b) => a.date.localeCompare(b.date));
+  return { artist: nm, events: ev };
+}
+module.exports = { heardFirst, earlyEars, journey };
