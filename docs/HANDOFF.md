@@ -684,3 +684,16 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   artist or song was already in KEXP's playlist when the saved history starts (2001), it says so and gives plain
   dates instead of gaps. New to KEXP has "Early ears": songs KEXP played at least twice this week that none of the
   other stations has played and no chart has had. Worked out when the page opens (milliseconds warm).
+
+- 2026-12-09, year-end lists and KSUA (from the user's screenshots of Sites and Outside services):
+  - Bandcamp Daily and NPR write a pick as "Artist <br> *Album*" (NPR adds "1." above, and puts songs in quotes), with
+    no dash, so nothing was read. The new stacked reader gets them: on the real pages, Bandcamp's 20 best albums and
+    20 other notable albums, NPR's 26 albums and 50 songs. Pages that gave no list before are read again once.
+  - Bandcamp's year index linked to itself (with and without ?all-nav), shown twice as "no list found": a page's
+    links to itself are no longer lists.
+  - NPR's start page moved from /sections/music/ to /music/.
+  - A year's page that isn't there yet (KEXP's 2026 countdown) says "not posted yet for 2026" instead of HTTP 404.
+  - Seasonal lists left out on purpose now say "left out: a season or a month, not the year" (were "no list found").
+  - KSUA's Spinitron page is gone (404; Spinitron works for other stations, and KSUA's site links no playlist). The
+    stream stays; the playlist and its check are taken out. KCRW (429, too many requests) and CBC (timeout) left
+    as they are: they're the sites' answers on the day, and the daily look tries again.

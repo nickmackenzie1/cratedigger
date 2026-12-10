@@ -24,7 +24,7 @@ const PRESETS = [
   { id: 'wfmu', name: 'WFMU 91.1', place: 'Jersey City', about: 'Freeform, gloriously weird', find: ['WFMU'], home: 'https://wfmu.org' },
   { id: 'wxyc', name: 'WXYC 89.3', place: 'Chapel Hill, NC', about: "UNC's student-run freeform radio, streaming since 1994", find: ['WXYC 89.3', 'WXYC'], home: 'https://wxyc.org', playlist: 'wxyc' },
   { id: 'wfuv', name: 'WFUV 90.7', place: 'New York', about: "Fordham's public radio, New York's music discovery", find: ['WFUV 90.7 Fordham', 'WFUV 90.7', 'WFUV'], home: 'https://wfuv.org', playlist: 'wfuv' },
-  { id: 'ksua', name: 'KSUA 91.5', place: 'Fairbanks, AK', about: 'Student radio at the University of Alaska Fairbanks', find: ['KSUA 91.5', 'KSUA'], home: 'https://www.ksuaradio.com', playlist: 'spinitron:KSUA' },
+  { id: 'ksua', name: 'KSUA 91.5', place: 'Fairbanks, AK', about: 'Student radio at the University of Alaska Fairbanks', find: ['KSUA 91.5', 'KSUA'], home: 'https://www.ksuaradio.com' },   // its Spinitron playlist page is gone (404, 2026-12-09); the stream still plays
   { id: 'nts1', name: 'NTS 1', place: 'London', about: 'Underground everything, live from the studio', find: ['NTS Radio 1', 'NTS 1'], home: 'https://www.nts.live' },
   { id: 'dublab', name: 'dublab', place: 'Los Angeles', about: 'Listener-supported future roots radio', find: ['dublab'], home: 'https://www.dublab.com' },
   { id: 'kcrw', name: 'KCRW Eclectic24', place: 'Santa Monica', about: 'Eclectic music, around the clock', find: ['KCRW Eclectic24', 'Eclectic 24'], home: 'https://www.kcrw.com' },

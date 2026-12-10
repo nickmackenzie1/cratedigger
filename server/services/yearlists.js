@@ -28,7 +28,7 @@ const BUILT_IN = [
   { id: 'kcrw.com', name: 'KCRW', start: ['https://www.kcrw.com/pages/music-best-of-{year}'] },
   // added 2026-12-08 (user: "add those")
   { id: 'pitchfork.com', name: 'Pitchfork', start: ['https://pitchfork.com/features/lists-and-guides/'] },
-  { id: 'npr.org', name: 'NPR Music', start: ['https://www.npr.org/sections/music/'] },
+  { id: 'npr.org', name: 'NPR Music', start: ['https://www.npr.org/music/'] },   // was /sections/music/ (404 by 2026-12-09)
   { id: 'thequietus.com', name: 'The Quietus', start: ['https://thequietus.com/columns/tq-charts/albums-of-the-year'] },
   { id: 'daily.bandcamp.com', name: 'Bandcamp Daily', start: ['https://daily.bandcamp.com/best-of-{year}'] },
   { id: 'kexp.org', name: 'KEXP', start: ['https://www.kexp.org/read/', 'https://www.kexp.org/countdowns/best-albums-of-{year}/'] },
@@ -62,6 +62,14 @@ function open() {
     const upd = db.prepare('UPDATE yl_sites SET start = ? WHERE id = ? AND mine = 0');
     for (const s of BUILT_IN) { add.run(s.id, s.name, JSON.stringify(s.start)); upd.run(JSON.stringify(s.start), s.id); }
   }
+  // 2026-12-09: the stacked reader (Bandcamp, NPR) and the self-link fix: read again what gave no list, once
+  try {
+    if ((db.prepare('PRAGMA user_version').get() || {}).user_version < 1) {
+      db.exec("DELETE FROM yl_pages WHERE status != 'read' AND (url LIKE '%?all-nav' OR url GLOB 'https://daily.bandcamp.com/best-of-[0-9][0-9][0-9][0-9]')");
+      db.exec("UPDATE yl_pages SET status = 'todo', note = NULL WHERE status IN ('none', 'failed') AND COALESCE(note, '') NOT LIKE 'a season%' AND COALESCE(note, '') NOT LIKE 'left out%'");
+      db.exec('PRAGMA user_version = 1');
+    }
+  } catch {}
   // lists for a season or a month already read before they were left out (2026-12-09) go too
   try {
     const off = db.prepare("UPDATE yl_pages SET status = 'none', note = 'a season or a month, not the year' WHERE url = ?");
@@ -116,6 +124,22 @@ function tableLines(html) {
     if (cells.length < 2 || /^(rank|#|artist)$/i.test(cells[0])) continue;
     const num = /^\d{1,3}\.?$/.test(cells[0]), [pos, artist, title, extra] = num ? [parseInt(cells[0], 10), cells[1], cells[2], cells[3]] : [null, cells[0], cells[1], cells[2]];
     if (artist && title) out.push(`${pos != null ? pos + '. ' : ''}${artist} – ${title}${extra ? ` (${extra})` : ''}`);
+  }
+  return out;
+}
+// "stacked" entries (2026-12-09): one short block split by line breaks, an optional number, the artist, then the title
+// in italics. Bandcamp Daily: <h3>Artist<br><a><em>Album</em></a></h3>; NPR: <p><strong>1.</strong><br><strong>Artist</strong><br><em>Album</em></p>.
+// NPR's songs: the title in quotes. Only blocks whose last part is in italics or quotes, so ordinary paragraphs with a line break aren't read as picks.
+function stackedLines(html) {
+  const out = [], re = /<(p|h[2-5]|li|div)\b[^>]*>((?:(?!<\/?\1\b)[\s\S]){1,600}?)<\/\1>/gi; let m;
+  while ((m = re.exec(noScripts(html)))) {
+    const parts = m[2].split(/<br\s*\/?>/i).map(x => x.trim()).filter(x => strip(x));
+    if (parts.length < 2 || parts.length > 3) continue;
+    const last = parts[parts.length - 1]; if (!/<(em|i)\b/i.test(last) && !/^["“][^"“”]{1,140}["”]$/.test(strip(last))) continue;   // an album in italics, a song in quotes
+    const txt = parts.map(strip); if (txt.some(t => t.length > 140)) continue;
+    let pos = null; if (txt.length === 3) { const n = /^#?(\d{1,3})\.?$/.exec(txt[0]); if (!n) continue; pos = +n[1]; txt.shift(); }
+    if (/^\d+\.?$/.test(txt[0])) continue;
+    out.push(`${pos != null ? pos + '. ' : ''}${txt[0]} – ${txt[1]}`);
   }
   return out;
 }
@@ -187,7 +211,7 @@ async function byAI(text) {
 async function readList(url) {
   const { html } = await get(url);
   const title = titleOf(html), kind = kindOf(title, url);
-  let list = fromLines([...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
+  let list = fromLines([...stackedLines(html), ...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
   if (list.length < 5) { const j = fromLines(scriptStrings(html)); if (j.length > list.length) { list = j; how = 'page data'; } }
   if (list.length < 5) {
     const text = [textOf(html), list.length ? '' : scriptStrings(html).join('\n')].join('\n').slice(0, 60000);
@@ -211,6 +235,7 @@ function listLinks(html, base, year) {
   const h = host(base), y = String(year), seen = new Set(), lists = [], more = [];
   for (const l of links(html, base)) {
     if (host(l.url) !== h || seen.has(l.url)) continue; seen.add(l.url);
+    if (l.url.split(/[?#]/)[0].replace(/\/$/, '') === String(base).split(/[?#]/)[0].replace(/\/$/, '')) continue;   // the page itself (2026-12-09)
     const s = l.url + ' ' + l.text;
     if (/\/(page\/\d+|\?page=\d+)\/?$/.test(l.url)) { more.push(l.url); continue; }
     if (/\/(tag|author|category|feed|wp-json|comment)s?\//i.test(l.url) && !/year[\s-]in[\s-]review/i.test(l.url)) continue;
@@ -231,7 +256,7 @@ async function crawlSite(site, year) {
   const queue = starts.map(u => ({ url: u, depth: 0 })), done = new Set();
   while (queue.length && read < 6) {
     const { url, depth } = queue.shift(); if (done.has(url)) continue; done.add(url); read++;
-    let page; try { page = await get(url); } catch (e) { notes.push(`${url}: ${e.message}`); continue; }
+    let page; try { page = await get(url); } catch (e) { notes.push(`${url}: ${/HTTP 404/.test(e.message) && url.includes(String(year)) ? `not posted yet for ${year}` : e.message}`); continue; }
     // a start page can be a list itself
     const { lists, more } = listLinks(page.html, page.url, year);
     // a start page that links to no lists may be a list itself (one you added, or a "best of" page)
@@ -464,4 +489,4 @@ async function owned(items = []) {
 if (process.env.YL === '1' || (!process.env.CI && process.env.YL !== '0')) {
   sched.add('year-lists', step, { label: 'Year-end lists: looking for best-of lists on the sites and reading them', quiet: true, every: 6 * 3600e3, first: +process.env.YL_DELAY || 15 * 60e3, retry: 3600e3 });
 }
-module.exports = { step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+module.exports = { stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

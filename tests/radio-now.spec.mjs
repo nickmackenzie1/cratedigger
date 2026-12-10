@@ -99,5 +99,5 @@ test('WXYC, KSUA and WFUV: now playing from their own playlists; old entries are
   expect(wf).toMatchObject({ artist: 'The Raconteurs', song: 'Top Yourself', at: '2026-11-19T06:35:00.000Z' });
   expect(R.parseWfuv('<tr><td>11/18, 9:00pm</td><td>Late</td><td>Band</td></tr>', now)).toBeNull();
   // each preset knows where its playlist is
-  expect(Object.fromEntries(R.PRESETS.filter(p => p.playlist).map(p => [p.id, p.playlist]))).toEqual({ wxyc: 'wxyc', wfuv: 'wfuv', ksua: 'spinitron:KSUA' });
+  expect(Object.fromEntries(R.PRESETS.filter(p => p.playlist).map(p => [p.id, p.playlist]))).toEqual({ wxyc: 'wxyc', wfuv: 'wfuv' });
 });

@@ -28,7 +28,7 @@ test('Background work: Check outside services lists every service, and keys that
   test.setTimeout(60000);
   const d = await (await fetch(B + '/api/checks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
   const ids = d.results.map(r => r.id);
-  for (const id of ['radiobrowser', 'kexp', 'wxyc', 'ksua', 'wfuv', 'listenbrainz', 'lrclib', 'musicbrainz']) expect(ids).toContain(id);
+  for (const id of ['radiobrowser', 'kexp', 'wxyc', 'wfuv', 'listenbrainz', 'lrclib', 'musicbrainz']) expect(ids).toContain(id);
   for (const r of d.results) expect(['ok', 'nokey', 'unreadable', 'down']).toContain(r.state);
   expect(d.results.find(r => r.id === 'lastfm')).toMatchObject({ state: 'nokey' });
   // the page shows the last check and can run another

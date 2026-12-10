@@ -141,3 +141,18 @@ test('a site behind a bot check is left alone, with a plain note', async () => {
   const v = await (await fetch(B + '/api/radio/year-lists')).json();
   expect(v.sitesList.find(x => x.name === 'Test Weekly')).toMatchObject({ note: expect.stringContaining("browser check (Cloudflare) before showing the page; Stereo doesn't get around that") });
 });
+
+// Stacked entries (2026-12-09): Bandcamp Daily and NPR write a pick as a short block split by line breaks, the title in
+// italics, with no dash; a page's links to itself aren't lists.
+test('stacked picks (Bandcamp, NPR), and a page\'s links to itself', async () => {
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const Y = require('./server/services/yearlists.js');
+    const bc = '<h3>Boards of Canada<br><a href="x"><em>Inferno</em></a> </h3><h3>L&rsquo;Rain<br><a href="y"><em>fata morgana</em></a></h3><p>One line<br>and another, not a pick.</p>';
+    const npr = '<p><strong>1.</strong><br><strong>Phoebe Bridgers</strong><br><em>Lost Weekend</em></p><p><strong>2.</strong><br><strong>Isaiah Rashad</strong><br><em>IT\\'S BEEN AWFUL</em></p><p><strong>3.</strong><br><strong>Mon Laferte</strong><br>&quot;No Le Regales Tu Corazón&quot;</p>';
+    const idx = '<a href="/best-of-2026">Best of 2026</a><a href="/best-of-2026?all-nav">view all</a><a href="/best-of-2026/the-best-albums-of-2026">The Best Albums of 2026</a>';
+    console.log(JSON.stringify({ bc: Y.fromLines(Y.stackedLines(bc)), npr: Y.fromLines(Y.stackedLines(npr)), idx: Y.listLinks(idx, 'https://daily.bandcamp.com/best-of-2026', 2026).lists }));`], { env: { ...process.env, DATA_DIR: tmpdir(), YL: '0', YL_BUILTIN: '0' }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r.bc.map(e => [e.artist, e.title])).toEqual([['Boards of Canada', 'Inferno'], ['L’Rain', 'fata morgana']]);
+  expect(r.npr.map(e => [e.pos, e.artist, e.title])).toEqual([[1, 'Phoebe Bridgers', 'Lost Weekend'], [2, 'Isaiah Rashad', "IT'S BEEN AWFUL"], [3, 'Mon Laferte', 'No Le Regales Tu Corazón']]);
+  expect(r.idx).toEqual(['https://daily.bandcamp.com/best-of-2026/the-best-albums-of-2026']);
+});
