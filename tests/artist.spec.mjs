@@ -260,6 +260,7 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');            // still there, for screen readers
   await expect(page.locator('.ap-head h2')).toHaveClass(/ap-vh/);
   await expect(hero.locator('.ap-cut.ok')).toHaveAttribute('src', /cutout%2Fgl\.png/);   // a real cut-out (see-through edges) shows
+  await expect(hero).toHaveClass(/has-cut/);                                         // and the photo behind turns to a soft backdrop
   await expect(hero.locator('.ap-facts')).toContainText('4 members');
   await expect(page.locator('.ap-banner')).toHaveCount(0); await expect(page.locator('.ap-img')).toHaveCount(0);
   await expect.poll(() => page.locator('.ap').evaluate(e => e.style.getPropertyValue('--ap-tint'))).toMatch(/^rgb\(/);

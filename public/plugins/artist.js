@@ -732,7 +732,8 @@
         if (hero) tintFor(kept(ad.photo || ad.fanart), c => { const a = el.querySelector('.ap'); if (a && c) a.style.setProperty('--ap-tint', c); });
         // the cut-out only when it really is one (2026-12-10: Big Thief's "cut-out" is a whole photo, which looked pasted
         // on): its edges must be mostly see-through
-        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) cut.classList.add('ok'); else cut.remove(); });
+        const lg = el.querySelector('.ap-hlogo'); if (lg) logoDark(lg, dark => { if (dark) lg.classList.add('dark'); });
+        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else cut.remove(); });
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
@@ -754,10 +755,19 @@
         if (CUT.has(url)) return cb(CUT.get(url));
         const img = new Image(); img.onload = () => { try {
           const W = 48, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, W);
-          const d = x.getImageData(0, 0, W, W).data; let clear = 0, n = 0;
-          for (let i = 0; i < W; i++) for (const [px, py] of [[i, 0], [0, i], [W - 1, i]]) { n++; if (d[(py * W + px) * 4 + 3] < 40) clear++; }   // the top and both sides
-          const ok = clear / n > 0.6; CUT.set(url, ok); cb(ok);
+          const d = x.getImageData(0, 0, W, W).data, clear = (px, py) => d[(py * W + px) * 4 + 3] < 40;
+          // the top, and each side down to its last quarter (where a cut-out may stand on the edge), each almost all
+          // see-through (2026-12-10: Big Thief's keeps a grey slab of floor and wall out to its right edge)
+          const share = pts => pts.filter(([px, py]) => clear(px, py)).length / pts.length, H = Math.floor(W * 0.75), R = [...Array(W).keys()], D = [...Array(H).keys()];
+          const ok = share(R.map(i => [i, 0])) > 0.9 && share(D.map(i => [0, i])) > 0.9 && share(D.map(i => [W - 1, i])) > 0.9; CUT.set(url, ok); cb(ok);
         } catch (e) { cb(false); } }; img.onerror = () => cb(false); img.src = url;
+      }
+      // is a logo dark (it would vanish on the dark backdrop)? the brightness of its visible pixels
+      function logoDark(img, cb) {
+        const go = () => { try { const W = 48, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, W);
+          const d = x.getImageData(0, 0, W, W).data; let l = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 120) { l += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++; }
+          cb(n ? l / n < 0.45 : false); } catch (e) { cb(false); } };
+        if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
       }
       // a tiny rank line (lower rank = higher on the chart = higher on the line)
       function spark(ranks) {
@@ -820,9 +830,12 @@
         .ap-hero-bg{position:absolute;inset:0;background:var(--fan) center 30%/cover;filter:brightness(.86) saturate(.95)}
         .ap-hero-tint{position:absolute;inset:0;background:var(--ap-tint,transparent);mix-blend-mode:soft-light;opacity:.35}
         .ap-hero-clip::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,6,9,.78) 0%,rgba(6,6,9,.5) 34%,rgba(6,6,9,.08) 68%,transparent 100%),linear-gradient(to top,rgba(6,6,9,.72),transparent 50%)}
-        .ap-cut{position:absolute;right:3%;bottom:0;height:94%;max-width:44%;object-fit:contain;object-position:bottom right;z-index:0;pointer-events:none;opacity:0;transition:opacity .4s ease;
+        .ap-cut{position:absolute;right:3%;bottom:0;height:96%;max-width:46%;object-fit:contain;object-position:bottom right;z-index:0;pointer-events:none;opacity:0;transition:opacity .4s ease;
           -webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);mask-image:linear-gradient(to top,transparent 0,#000 24%);filter:drop-shadow(0 0 26px rgba(0,0,0,.65))}
-        .ap-cut.ok{opacity:1} @media (prefers-reduced-motion:reduce){.ap-cut{transition:none}}
+        /* with the band cut out in front, the photo behind turns to colour and atmosphere: blurred and darker (2026-12-10:
+           Big Thief's fanart is a collage with a grey panel that the cut-out landed on, like a pasted box) */
+        .ap-hero.has-cut .ap-hero-bg{inset:-40px;filter:blur(18px) brightness(.58) saturate(1.15)} .ap-hero.has-cut .ap-hero-tint{opacity:.5}
+        .ap-cut.ok{opacity:1} .ap-hlogo.dark{filter:drop-shadow(0 0 1px rgba(255,255,255,.85)) drop-shadow(0 0 10px rgba(255,255,255,.45)) drop-shadow(0 0 26px rgba(255,255,255,.2))} @media (prefers-reduced-motion:reduce){.ap-cut{transition:none}}
         .ap-hero-txt{position:relative;z-index:1;padding:26px 30px 28px;max-width:min(620px,62%);color:#fff}
         .ap-hlogo{display:block;max-height:104px;max-width:min(420px,100%);object-fit:contain;object-position:left bottom;margin:0 0 14px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(0,0,0,.6))}
         .ap-hero h2{font-size:clamp(32px,5.2vw,56px);line-height:.98;letter-spacing:-.01em;margin:0 0 10px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.5)}

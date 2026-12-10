@@ -903,3 +903,7 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - 2026-12-10 (user: "a weird refresh happening on pages"): Today redrew every 15 s while any cover was missing (now: asked
   again up to 4 times without redrawing, redrawn only when a cover arrives); the year-end "Gathering the lists" panel
   redrew every 4 s while a job worked (now every 6 s, and only when the jobs' state, progress or last run changed).
+  Hero, third pass (checked against Big Thief's real TheAudioDB pictures in the browser pane): their "cut-out" keeps a
+  grey slab of floor and wall to its right edge, so cutOk now wants the top and each side (down to its last quarter)
+  each over 90% see-through; with a real cut-out the photo behind is blurred to a backdrop (.has-cut). A dark logo
+  (average brightness of its visible pixels under 0.45) gets a soft light halo.
