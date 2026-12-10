@@ -356,6 +356,19 @@ async function move(from, to) {
 }
 async function freeName(p) { if (!fs.existsSync(p)) return p; const x = path.extname(p), b = p.slice(0, -x.length); for (let i = 2; i < 100; i++) { const c = `${b} (${i})${x}`; if (!fs.existsSync(c)) return c; } return `${b} ${Date.now()}${x}`; }
 const rel = p => path.relative(MUSIC(), p).split(path.sep).join('/');
+// the finished file's format, read from the file (ffprobe ships with ffmpeg): "FLAC 16-bit/44.1 kHz", "MP3 320 kbps"
+async function formatOf(file) {
+  if (!inPath('ffprobe')) return null;
+  try {
+    const { out } = await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample,bit_rate:format=bit_rate', '-of', 'json', file], { ms: 30000 });
+    const d = JSON.parse(out), a = (d.streams || [])[0] || {}, c = String(a.codec_name || '').toLowerCase(); if (!c) return null;
+    const name = { flac: 'FLAC', alac: 'ALAC', mp3: 'MP3', aac: 'AAC', opus: 'Opus', vorbis: 'Ogg Vorbis', wavpack: 'WavPack' }[c] || (/^pcm/.test(c) ? 'WAV' : c.toUpperCase());
+    const khz = +a.sample_rate ? `${+(a.sample_rate / 1000).toFixed(1)} kHz` : '', bits = +a.bits_per_raw_sample || +a.bits_per_sample || 0;
+    if (['FLAC', 'ALAC', 'WAV', 'WavPack'].includes(name)) return [name, [bits ? bits + '-bit' : '', khz].filter(Boolean).join('/')].filter(Boolean).join(' ');
+    const br = +a.bit_rate || +(d.format || {}).bit_rate || 0;
+    return br ? `${name} ${Math.round(br / 1000)} kbps` : name;
+  } catch { return null; }
+}
 async function place(j, got) {
   const mf = await musicFolder(); if (!mf.ok) throw new Error(mf.note);
   const artistDir = path.join(MUSIC(), safe(j.artist)), out = [];
@@ -374,8 +387,9 @@ async function place(j, got) {
   for (const r of old) if (!out.includes(r)) { try { await fsp.unlink(path.join(MUSIC(), r)); } catch {} delete st().prov[r]; lib.drop(r); }
   try { await got.cleanup(); } catch {}
   delete j._seen;
+  const format = out.length ? await formatOf(path.join(MUSIC(), out[0])) : null;
   step(j, `${old.length ? 'Swapped in' : 'Saved'} ${out.length === 1 ? out[0] : `${out.length} files in ${path.dirname(out[0])}`}`, true);
-  set(j, { status: 'done', files: out, source: got.source, quality: got.quality, note: '', done: Date.now(), upgrade: false });
+  set(j, { status: 'done', files: out, source: got.source, format, quality: got.quality, note: '', done: Date.now(), upgrade: false });
   try { require('./navidrome').rescan(); } catch {}   // Navidrome sees it within a minute
 }
 
@@ -541,4 +555,4 @@ async function updateYtdlp() { if (env('GET_YTDLP') === '0' || env('GET_YTDLP_BI
 // a restart in the middle: whatever was being looked for starts again
 function resume() { setTimeout(() => lib.scan().catch(() => {}), 5000).unref(); for (const j of st().jobs) if (j.status === 'looking' || j.status === 'getting') set(j, { status: 'waiting' }); if (st().jobs.some(j => j.status === 'waiting')) setTimeout(() => pump().catch(() => {}), 3000).unref(); }
 
-module.exports = { ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk } };
+module.exports = { ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk, formatOf } };

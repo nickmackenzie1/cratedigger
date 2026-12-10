@@ -120,7 +120,7 @@
         const src = (on, name, what) => `<li class="${on ? 'on' : ''}">${ic(on ? 'circle-check' : 'circle')}<b>${name}</b> <span class="muted">${what}</span></li>`;
         const row = j => {
           const busy = ['waiting', 'looking', 'getting'].includes(j.status), what = j.kind === 'album' ? `${E(j.album)} <span class="muted">(record)</span>` : E(j.title);
-          const where = j.status === 'done' ? [j.source, j.qualityLabel, j.files && j.files.length > 1 ? `${j.files.length} files` : ''].filter(Boolean).join(' · ') : '';
+          const where = j.status === 'done' ? [j.source, j.format || j.qualityLabel, j.files && j.files.length > 1 ? `${j.files.length} files` : ''].filter(Boolean).join(' · ') : '';
           return `<li class="dl-r ${E(j.status)}"><span class="dl-i">${ic(busy ? 'loader' : j.status === 'done' ? 'circle-check' : j.status === 'waiting' ? 'clock' : 'circle')}</span>
             <div class="dl-m"><b>${what}</b><span><a class="ar-link" href="#view-artist" data-artist="${E(j.artist)}">${E(j.artist)}</a> · ${E(LABEL[j.status] || j.status)}${j.note ? ' · ' + E(j.note) : ''}${where ? ' · ' + E(where) : ''}${j.from ? ' · ' + E(j.from) : ''} · ${ago(j.at || j.added)}</span>
             ${busy ? progHtml(j) : ''}${stepsHtml(j)}

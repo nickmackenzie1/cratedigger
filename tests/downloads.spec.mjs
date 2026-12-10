@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:net';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readdirSync, chmodSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -135,7 +135,7 @@ test('the Downloads page: the list in plain words, sources set up, Get from the 
   await page.goto(B + '/#today');
   await page.goto(B + '/#view-downloads');
   await expect(page.locator('.dl-r', { hasText: 'Chaise Longue' })).toContainText('In your music');
-  await expect(page.locator('.dl-r', { hasText: 'Chaise Longue' })).toContainText('Soulseek · Lossless');
+  await expect(page.locator('.dl-r', { hasText: 'Chaise Longue' })).toContainText(/Soulseek · (FLAC|Lossless)/);
   await expect(page.locator('.dl-r', { hasText: 'Nothing At All' })).toContainText("Couldn't find it");
   // What happened (2026-12-10): each source tried and why it didn't work; stays open while the page redraws
   const nr = page.locator('.dl-r', { hasText: 'Nothing At All' });
@@ -157,4 +157,15 @@ test('the Downloads page: the list in plain words, sources set up, Get from the 
   await page.evaluate(() => window.CadencePodcasts.audio.pause());
   await page.setViewportSize({ width: 1300, height: 860 }); await page.waitForTimeout(300); await page.screenshot({ path: 'test-results/downloads.png' });
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await page.screenshot({ path: 'test-results/downloads-phone.png' });
+});
+
+// the finished file's format, read from the file (2026-12-10)
+test('the format of a finished file: FLAC bit depth and rate, MP3 bitrate', async () => {
+  test.skip(!['ffmpeg', 'ffprobe'].every(b => { try { execFileSync('which', [b]); return true; } catch { return false; } }), 'needs ffmpeg');
+  const d = mkdtempSync(join(tmpdir(), 'cadence-fmt-'));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1', '-sample_fmt', 's16', '-ar', '44100', join(d, 'a.flac')]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1', '-c:a', 'libmp3lame', '-b:a', '320k', join(d, 'a.mp3')]);
+  const out = execFileSync(process.execPath, ['-e', `const G = require('./server/services/getmusic.js'); Promise.all(${JSON.stringify([join(d, 'a.flac'), join(d, 'a.mp3'), join(d, 'nope.flac')])}.map(G._test.formatOf)).then(r => { console.log(JSON.stringify(r)); process.exit(0); })`], { env: { ...process.env, DATA_DIR: d }, encoding: 'utf8' });
+  expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual(['FLAC 16-bit/44.1 kHz', 'MP3 320 kbps', null]);
+  rmSync(d, { recursive: true, force: true });
 });
