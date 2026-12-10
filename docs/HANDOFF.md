@@ -785,3 +785,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Discogs price when it's on your wantlist. Radar's Close to home: Canadian artists KEXP played in the last 60 days
   (MusicBrainz country/area/begin area; Kingston ones in the Kingston column), and college radio (NACC's latest top 30)
   added as a reason for the ones known to be from here. !earshot's chart page has been stale since 2021.
+- 2026-12-10, FlareSolverr tab (user: "where can i see flaresolver working, there should be details of that log and what
+  its doing, almost dedicated tab, more details better"): Background work → FlareSolverr. Whether it's set up and
+  answering (version, how fast, the browser it uses), "Try it now" (opens Album of the Year's front page through it),
+  the last day in a line (pages, got through, checks solved, average time), by site (for which part of Stereo, how
+  many got through, last), and every page newest first (when, page, why, what FlareSolverr said, HTTP status, size,
+  where it ended up, time, or the error). lib/browser-fetch.js writes DATA_DIR/logs/flaresolverr.jsonl (any process),
+  including pages left alone while it isn't set up. Next: the artist page made over ("love all the details and data,
+  need a better way to present").

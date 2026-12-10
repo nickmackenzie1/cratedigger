@@ -83,7 +83,7 @@
       // Laid out again (user, 2026-12-09: "a mess and hard to read and long ass scrolling and its lacking information and
       // size it takes"): tabs instead of one long page; the jobs as a compact table, grouped, with filters and search;
       // a Storage tab with what each part of the data takes on disk.
-      const TABS = [['jobs', 'Jobs', 'list'], ['queue', 'Now and next', 'activity'], ['sources', 'Sources', 'radio-tower'], ['storage', 'Storage', 'database'], ['ai', 'AI use', 'sparkles'], ['checks', 'Outside services', 'globe']];
+      const TABS = [['jobs', 'Jobs', 'list'], ['queue', 'Now and next', 'activity'], ['sources', 'Sources', 'radio-tower'], ['storage', 'Storage', 'database'], ['ai', 'AI use', 'sparkles'], ['checks', 'Outside services', 'globe'], ['browser', 'FlareSolverr', 'globe']];
       G.tab = G.tab || api.storage.get('jbTab') || 'jobs'; G.filter = G.filter || 'all'; G.q = G.q || ''; G.shut = G.shut || api.storage.get('jbShut') || {};
       const statusOf = j => {
         const p = j.progress, pct = p && p.total ? Math.min(100, Math.floor(p.done / p.total * 100)) : null;
@@ -143,6 +143,28 @@
               ${shut ? '' : `<div class="jt-rows">${g.jobs.sort((a, b) => a.label.localeCompare(b.label)).map(j => rowHtml(j, g)).join('')}</div>`}</section>`; }).join('')
             : '<p class="muted">No job matches that.</p>'}`;
       }
+      // ---- FlareSolverr (2026-12-10, user: "where can i see flaresolver working… details of that log and what its doing"):
+      // is it there, what it opened for which part of Stereo, how long it took and what it said, and a test read
+      const loadBr = () => fetch('api/jobs/browser', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d) { G.br = d; G.brAt = Date.now(); if (G.tab === 'browser') draw(); } }, () => {});
+      function browserHtml() {
+        if (!G.br || Date.now() - (G.brAt || 0) > 10e3) { if (!G.brLoading) { G.brLoading = true; loadBr().finally(() => { G.brLoading = false; }); } if (!G.br) return api.ui.skeleton(4, 'Asking FlareSolverr'); }
+        const { status: st, log } = G.br, day = Date.now() - 864e5, recent = log.filter(x => x.at >= day && !x.skipped), skipped = log.filter(x => x.skipped);
+        const head = !st.on ? `<div class="jb-ck"><p><b>FlareSolverr isn't set up.</b></p><p class="muted">Some free sites (Album of the Year, Acclaimed Music) show a browser check before the page. FlareSolverr opens those pages in a real browser on your box, the way you would, and hands Stereo what it sees. Add the <code>flaresolverr</code> container to Stereo's stack and set <code>FLARESOLVERR_URL=http://flaresolverr:8191/v1</code> (or the FlareSolverr address on the keys page).</p>${skipped.length ? `<p class="muted">${skipped.length} page${skipped.length === 1 ? '' : 's'} asked for a browser check and ${skipped.length === 1 ? 'was' : 'were'} left alone, most recently ${E(ago(skipped[0].at))}: ${[...new Set(skipped.map(x => x.host))].slice(0, 5).map(E).join(', ')}.</p>` : ''}</div>`
+          : st.ok ? `<div class="jb-ck jt-brok"><p>${ic('circle-check')} <b>FlareSolverr is ready</b>${st.version ? ` · version ${E(st.version)}` : ''} · answered in ${st.ms} ms</p><p class="muted">At <code>${E(st.url)}</code>${st.userAgent ? `, browsing as ${E(st.userAgent.replace(/^Mozilla\/5\.0 /, ''))}` : ''}.</p></div>`
+          : `<div class="jb-ck"><p>${ic('circle-alert')} <b>Can't reach FlareSolverr</b> at <code>${E(st.url)}</code>${st.error ? `: ${E(st.error)}` : st.msg ? `: ${E(st.msg)}` : ''}.</p><p class="muted">Check that the <code>flaresolverr</code> container is running in Arcane, in the same stack as Stereo.</p></div>`;
+        const ok = recent.filter(x => x.ok).length, solved = recent.filter(x => /solved/i.test(x.said || '')).length, avg = recent.length ? Math.round(recent.reduce((t, x) => t + (x.ms || 0), 0) / recent.length / 100) / 10 : 0;
+        const by = new Map(); for (const x of log.filter(x => !x.skipped)) { const h = by.get(x.host) || { host: x.host, n: 0, ok: 0, last: 0, why: x.why }; h.n++; if (x.ok) h.ok++; h.last = Math.max(h.last, x.at); by.set(x.host, h); }
+        const sec = ms => ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms';
+        return `${head}
+          ${st.on ? `<div class="jt-bar2"><button class="btn sm" id="jb-brtest" ${G.brTesting ? 'disabled' : ''}>${ic('play')} ${G.brTesting ? 'Trying…' : 'Try it now'}</button><span class="muted">Opens Album of the Year's front page through FlareSolverr${G.brTest ? ` · last try: ${G.brTest.ok ? `got through, ${(G.brTest.bytes / 1024).toFixed(0)} KB${G.brTest.title ? ` ("${E(G.brTest.title.trim().slice(0, 60))}")` : ''}` : E(G.brTest.error || 'didn’t get through')}` : ''}</span></div>` : ''}
+          ${log.length ? `<p class="jt-line">${recent.length ? `In the last day: ${recent.length} page${recent.length === 1 ? '' : 's'}, ${ok} got through${solved ? `, ${solved} after solving a check` : ''}, ${avg} s each on average.` : 'Nothing opened in the last day.'}</p>
+            <h4 class="rd-h">By site</h4><ul class="jt-files">${[...by.values()].sort((a, b) => b.last - a.last).map(h => `<li><span class="jt-fn"><b>${E(h.host)}</b><span class="muted">for ${E(h.why || 'Stereo')} · last ${E(ago(h.last))}</span></span><span class="muted">${h.ok} of ${h.n} got through</span><span class="jt-fs">${h.n}</span></li>`).join('')}</ul>
+            <h4 class="rd-h">Every page, newest first</h4><ol class="jt-brlog">${log.slice(0, 150).map(x => `<li class="${x.ok ? '' : 'no'}"><span class="muted">${E(new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }))}</span>
+              <span class="jt-fn"><b>${E(x.host)}</b><a class="muted" href="${E(x.url)}" target="_blank" rel="noopener">${E((() => { try { const u = new URL(x.url); return (u.pathname + u.search).slice(0, 90) || '/'; } catch { return x.url; } })())}</a><span class="muted">${E(x.why || '')}</span></span>
+              <span>${x.skipped ? '<span class="muted">left alone: FlareSolverr isn’t set up</span>' : x.ok ? `${E(x.said || 'Read')}<span class="muted">HTTP ${x.status} · ${((x.bytes || 0) / 1024).toFixed(0)} KB${x.final ? ' · ended at ' + E(x.final.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) : ''}</span>` : `<b class="jt-no">Didn’t get through</b><span class="muted">${E(x.error || '')}</span>`}</span>
+              <span class="jt-fs">${x.ms != null ? sec(x.ms) : ''}</span></li>`).join('')}</ol>`
+          : `<p class="muted">${st.on ? 'Nothing opened through it yet. It\'s only used when a site answers with a browser check; the year-end lists\' daily look is the first to need it.' : ''}</p>`}`;
+      }
       function draw() {
         if (!root || !root.isConnected) return;
         if (!G.list) { root.innerHTML = api.ui.skeleton(6, 'Loading the jobs'); return; }
@@ -153,7 +175,7 @@
         const line = [run.length ? `${run.length} working now: ${run.slice(0, 2).map(j => E(title(j)[1] || title(j)[0])).join(', ')}${run.length > 2 ? '…' : ''}` : 'Nothing working this moment',
           n('waiting') ? `${n('waiting')} waiting their turn` : '', nxt ? `next: ${E(title(nxt)[1] || title(nxt)[0])} ${E(until(nxt.next))}` : '', paused ? `${paused} paused` : ''].filter(Boolean).join(' · ');
         const tab = G.tab;
-        const body = tab === 'queue' ? `<div id="jb-q">${queueHtml()}</div>` : tab === 'sources' ? (healthHtml() || api.ui.skeleton(3, 'Checking the sources')) : tab === 'storage' ? storageHtml() : tab === 'ai' ? (usageHtml() || '<p class="muted">Loading…</p>') : tab === 'checks' ? checksHtml() : jobsHtml(list);
+        const body = tab === 'queue' ? `<div id="jb-q">${queueHtml()}</div>` : tab === 'sources' ? (healthHtml() || api.ui.skeleton(3, 'Checking the sources')) : tab === 'storage' ? storageHtml() : tab === 'ai' ? (usageHtml() || '<p class="muted">Loading…</p>') : tab === 'checks' ? checksHtml() : tab === 'browser' ? browserHtml() : jobsHtml(list);
         root.innerHTML = `<div class="jb">
           <div class="jt-top"><p class="jt-line">${line}</p>
             <div class="jb-all">${live ? `<button class="btn ghost sm" data-jall="pause">${ic('pause')} Pause all</button>` : ''}${paused ? `<button class="btn ghost sm" data-jall="resume">${ic('play')} Resume all</button>` : ''}<button class="btn ghost sm" id="jb-re">${ic('refresh-cw')} Refresh</button></div></div>
@@ -172,7 +194,9 @@
         root.querySelectorAll('[data-ja]').forEach(b => b.onclick = () => act(job(b), { action: b.dataset.ja }));
         root.querySelectorAll('[data-jp]').forEach(s2 => s2.onchange = () => act(job(s2), { action: 'every', every: +s2.value }));
         root.querySelectorAll('[data-jall]').forEach(b => b.onclick = () => all(b.dataset.jall));
-        const re = root.querySelector('#jb-re'); if (re) re.onclick = () => { load(); loadDb(); };
+        const re = root.querySelector('#jb-re'); if (re) re.onclick = () => { load(); loadDb(); if (G.tab === 'browser') loadBr(); };
+        const bt = root.querySelector('#jb-brtest'); if (bt) bt.onclick = async () => { G.brTesting = true; draw(); try { G.brTest = await (await fetch('api/jobs/browser/test', { method: 'POST' })).json(); } catch (e) { G.brTest = { ok: false, error: e.message }; } G.brTesting = false; await loadBr(); draw(); };
+        if (G.tab === 'browser') { clearTimeout(G.brT); G.brT = setTimeout(() => { if (root.isConnected && G.tab === 'browser') loadBr(); }, 10e3); }
         const ck = root.querySelector('#jb-check'); if (ck) ck.onclick = runChecks;
         root.querySelectorAll('[data-au]').forEach(b => b.onclick = () => { AU.span = b.dataset.au; draw(); loadUsage(); });
         root.querySelectorAll('[data-aulog]').forEach(b => b.onclick = () => { const j = b.dataset.aulog; if (AU.open === j) { AU.open = null; AU.log = null; draw(); return; } AU.open = j; AU.log = null; draw(); loadLog(j); });
@@ -343,6 +367,10 @@
         .jt-fn{display:flex;flex-direction:column;min-width:0}.jt-fn .muted{font-size:12px}.jt-fb{height:8px;border-radius:4px;background:var(--hover);overflow:hidden}.jt-fb i{display:block;height:100%;background:var(--accent);opacity:.7}
         .jt-fs{text-align:right;font-variant-numeric:tabular-nums}
         .jb-aside{display:block;margin-top:16px;font-size:12.5px}
+        .jt-brok svg{color:var(--accent);width:15px;height:15px;vertical-align:-2px}
+        .jt-brlog{list-style:none;margin:0;padding:0}.jt-brlog li{display:grid;grid-template-columns:130px minmax(0,2fr) minmax(0,1.6fr) 60px;gap:12px;align-items:start;padding:7px 4px;border-top:1px solid var(--line);font-size:12.5px}
+        .jt-brlog li>span{display:flex;flex-direction:column;min-width:0}.jt-brlog a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        @media (max-width:760px){.jt-brlog li{grid-template-columns:1fr 60px}.jt-brlog li>span:nth-child(3){grid-column:1/-1}}
         @media (max-width:760px){.jt-main{grid-template-columns:minmax(0,1fr) 16px}.jt-main .jt-s,.jt-main .jt-l{grid-column:1}.jt-h li{grid-template-columns:1fr 1fr}.jt-h li span:last-child{grid-column:1/-1}}
         .jb-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
         .jb-sum{display:flex;gap:8px;flex-wrap:wrap}

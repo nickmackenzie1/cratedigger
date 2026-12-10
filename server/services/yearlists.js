@@ -85,7 +85,7 @@ const BLOCKED = 'the site asks for a browser check (Cloudflare) before showing t
 const challenged = html => /<title>\s*Just a moment|cf-chl-|challenges\.cloudflare\.com|cf_chl_opt/i.test(String(html).slice(0, 20000));
 async function get(url) {
   const BF = require('../lib/browser-fetch');
-  const viaBrowser = async why => { if (!BF.on()) throw new Error(why); const r = await BF.get(url); if (challenged(r.html)) throw new Error('the browser check didn\'t clear (FlareSolverr)'); return r; };
+  const viaBrowser = async why => { if (!BF.on()) { BF.note({ at: Date.now(), url, host: (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } })(), why: 'Year-end lists', ok: false, skipped: true, error: 'asked for a browser check; FlareSolverr isn\'t set up' }); throw new Error(why); } const r = await BF.get(url, { why: 'Year-end lists' }); if (challenged(r.html)) throw new Error('the browser check didn\'t clear (FlareSolverr)'); return r; };
   let r;
   try { r = await get1(url); }
   catch (e) { if (/\b(403|503)\b/.test(e.message) && !/browser check/.test(e.message)) return viaBrowser(`${e.message}: ${BLOCKED}`); throw e; }

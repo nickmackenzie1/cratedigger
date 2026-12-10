@@ -9,6 +9,12 @@ module.exports = async function problemsRoutes(req, res, { p }) {
   if (p === '/api/checks' && req.method === 'POST') return send(res, 200, await require('../services/checks').run());
   if (p === '/api/checks' && req.method === 'GET') return send(res, 200, require('../services/checks').last() || {});
   if (p === '/api/jobs' && req.method === 'GET') return send(res, 200, require('../lib/scheduler').list('app'));
+  // FlareSolverr (2026-12-10): is it there, what it opened, and a test read
+  if (p === '/api/jobs/browser' && req.method === 'GET') { const BF = require('../lib/browser-fetch'); return send(res, 200, { status: await BF.status(), log: BF.log(300) }); }
+  if (p === '/api/jobs/browser/test' && req.method === 'POST') {
+    const BF = require('../lib/browser-fetch'); if (!BF.on()) return send(res, 400, { error: 'FlareSolverr isn\'t set up' });
+    try { const r = await BF.get('https://www.albumoftheyear.org/', { why: 'A test from the FlareSolverr tab' }); return send(res, 200, { ok: true, bytes: r.html.length, title: (/<title>([^<]*)/i.exec(r.html) || [])[1] || null }); }
+    catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
   // run now, pause, resume, how often (the Background work page)
   if (p.startsWith('/api/jobs/')) {
     const m = /^\/api\/jobs\/([\w.:-]{1,60})$/.exec(p);
