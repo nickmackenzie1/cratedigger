@@ -19,7 +19,7 @@ The old `~/beets` folder stays as it is (a backup); beets-flask starts its own l
 ```yaml
 directory: /var/home/admin/music
 library: /config/beets/library.db
-plugins: [fetchart, embedart]   # a list: beets-flask 2.0 refuses "fetchart embedart"
+plugins: [musicbrainz, fetchart, embedart]   # a list (beets-flask 2.0 checks); musicbrainz must be named: in newer beets the lookup is a plugin
 import:
   copy: yes
   move: no
