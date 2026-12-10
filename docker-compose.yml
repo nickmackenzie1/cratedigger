@@ -3,9 +3,10 @@ services:
     build: .
     container_name: cratedigger
     restart: unless-stopped
-    # a ceiling (2026-12-02): if Stereo ever uses too much memory, only Stereo restarts; the NAS itself (DSM, THING,
-    # your files) keeps answering. The NAS has 1.75 GB in all; Stereo normally uses 300 to 500 MB.
-    mem_limit: ${MEM_LIMIT:-900m}
+    # a ceiling (2026-12-02): if Stereo ever uses too much memory, only Stereo restarts. It was 900m for the Synology
+    # (1.75 GB in all); on the TV box (2026-12-10, user: "i have a lot") 6g, room for the background work's 2 GB and
+    # the bigger database caches (SQLITE_MEM_X). MEM_LIMIT in .env changes it.
+    mem_limit: ${MEM_LIMIT:-6g}
     ports:
       - "${HTTP_PORT:-8585}:8484"   # http on the NAS (THING has 8484): redirects to https once certs/ exists
       - "${HTTPS_PORT:-8545}:8443"   # https on the NAS (THING has 8443); mkcert, LAN only
