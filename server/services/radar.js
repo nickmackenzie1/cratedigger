@@ -373,6 +373,8 @@ async function releases() { return (await exLib()).releases(); }
       const n = G.newSingles(((await releases()).thisWeek || []).filter(r => follows.has(X.norm(r.artist)) && r.date <= new Date().toISOString().slice(0, 10)));
       return n ? { note: `Getting ${n} new single${n === 1 ? '' : 's'} from artists you follow` } : undefined;
     }, { api: true, label: 'Downloads: new singles from artists you follow', quiet: true, every: 12 * 3600e3, first: 20 * 60e3, retry: 3600e3 });
+    sched.add('beets-watch', async () => { const B = require('./beets'); if (!B.on()) return undefined; const r = G.beetsCheck(); return r.filed ? { note: `Beets filed ${r.filed} download${r.filed === 1 ? '' : 's'}${r.waiting ? `; ${r.waiting} waiting` : ''}` } : r.waiting ? { note: `${r.waiting} waiting in the beets inbox` } : undefined; },
+      { api: true, label: 'Downloads: what beets filed (beets-flask)', quiet: false, every: 2 * 60e3, first: 60e3, retry: 5 * 60e3 });
     sched.add('get-better', async () => { const n = G.upgradeSome(); return n ? { note: `Looking for better copies of ${n} songs` } : undefined; },
       { api: true, label: 'Downloads: better copies of songs from YouTube or SoundCloud', quiet: true, every: 24 * 3600e3, first: 40 * 60e3, retry: 3600e3 });
     sched.add('ytdlp-update', async () => (await G.updateYtdlp()) ? { note: 'yt-dlp brought up to date' } : undefined,

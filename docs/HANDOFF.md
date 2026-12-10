@@ -866,3 +866,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   now takes a place number on its own line before each heading (numberedHeadings; Stereogum's marker span, then the cover,
   then "Artist - Album (Label)"), so genre lists come in ranked. Writers shows a post that is a read year-end list as
   the whole list in its order (matched by address), linked to Year-end lists, instead of the AI's picks from the words.
+- 2026-12-10 (user: beets "the download page has details of what it got and you can match manually ... a beets tab to
+  show all the jobs"; chose beets-flask, "lets rock it"): services/beets.js. Downloads saves each finished record (songs
+  when "Send songs to beets too" is on) into its own folder in BEETS_INBOX (inside the music folder, with .ndignore);
+  beets-flask (metasauce/beets-flask, autotag auto, copy: yes for undo) files it; the 'beets-watch' job (2 min) reads
+  beets' library.db (BEETS_DB, read-only) for the record's new files and its match (release, year, label, MusicBrainz,
+  format, cover), moves Stereo's file list and provenance to them, and rescans Navidrome. The inbox copy of a filed
+  record is cleared after BEETS_KEEP_DAYS (7). Beets page (Your music): waiting in the inbox, your downloads in beets,
+  filed lately, Pick a match → beets-flask (BEETS_URL). Box setup in docs/BEETS.md.

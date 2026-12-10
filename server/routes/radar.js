@@ -15,6 +15,15 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
   // (no blanket refresh on every POST: each change refreshes only what it touches, in services/radar.js. Clearing it all on a
   // thumbs or a Not for me made the NAS rebuild the whole page, and on a phone that showed as "Load failed".)
   // getting music: the queue, what's in the music folder, and playing a file from it (services/getmusic.js)
+  // Beets (services/beets.js): what's waiting in beets-flask's inbox, what beets filed, and each download's part in it
+  if (p === '/api/radar/beets' && req.method === 'GET') {
+    const B = require('../services/beets'), G = require('../services/getmusic');
+    const jobs = ((await G.view()).jobs || []).filter(j => j.beets).map(j => ({ id: j.id, kind: j.kind, artist: j.artist, title: j.kind === 'album' ? j.album : j.title, source: j.source, format: j.format, at: j.done || j.at, beets: j.beets }));
+    // a filed record's inbox copy (kept a week, for undo in beets-flask) isn't waiting
+    const filed = new Set(jobs.filter(j => j.beets.state === 'filed' && j.beets.dir).map(j => j.beets.dir.split('/').pop()));
+    const all = B.waiting(); return send(res, 200, { status: B.status(), waiting: all.filter(w => !filed.has(w.folder)), kept: all.filter(w => filed.has(w.folder)).length, recent: B.recent(80), jobs });
+  }
+  if (p === '/api/radar/beets/check' && req.method === 'POST') return send(res, 200, require('../services/getmusic').beetsCheck());
   if (p === '/api/radar/get' || p.startsWith('/api/radar/get/')) {
     const G = require('../services/getmusic');
     if (p === '/api/radar/get' && req.method === 'GET') return send(res, 200, await G.view());

@@ -176,7 +176,7 @@ test('CRATE DIGGER opens on Today; the sidebar lists the music pages in five roo
   await expect(nav(0)).toHaveText(['Today', 'Crate mode', 'Radio', 'Friday mix', 'Podcasts']);
   await expect(nav(1)).toHaveText(['Music Radar', 'Artists', 'KEXP history', 'Time machine', 'Station histories', 'Writers', 'Said the Gramophone', 'Shows', 'The long way round']);
   await expect(nav(2)).toHaveText(['Charts', 'Year-end lists', 'Trends', 'KEXP through the years']);
-  await expect(nav(3)).toHaveText(['Want to hear', 'Downloads', 'Your records', 'Your year']);
+  await expect(nav(3)).toHaveText(['Want to hear', 'Downloads', 'Beets', 'Your records', 'Your year']);
   await expect(page.locator('#side-main nav').nth(4)).toBeHidden();                     // Behind the scenes starts folded
   await page.locator('#side-main .sect', { hasText: 'Behind the scenes' }).click();
   await expect(nav(4).first()).toBeVisible();

@@ -356,6 +356,40 @@ async function move(from, to) {
 }
 async function freeName(p) { if (!fs.existsSync(p)) return p; const x = path.extname(p), b = p.slice(0, -x.length); for (let i = 2; i < 100; i++) { const c = `${b} (${i})${x}`; if (!fs.existsSync(c)) return c; } return `${b} ${Date.now()}${x}`; }
 const rel = p => path.relative(MUSIC(), p).split(path.sep).join('/');
+// the beets inbox must be inside the music folder (so Play and "in your music" work while it waits there)
+const inside = d => { if (!d) return false; const r = path.relative(path.resolve(MUSIC()), path.resolve(d)); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
+async function freeDir(p) { if (!fs.existsSync(p)) { await fsp.mkdir(p, { recursive: true }); return p; } for (let i = 2; i < 100; i++) { const c = `${p} (${i})`; if (!fs.existsSync(c)) { await fsp.mkdir(c, { recursive: true }); return c; } } const c = `${p} ${Date.now()}`; await fsp.mkdir(c, { recursive: true }); return c; }
+// What beets did with each download handed to it (the 'beets-watch' job, every two minutes): once its library has the
+// record, the files' new places, and the release it matched; a folder still in the inbox is waiting for a match.
+function beetsCheck() {
+  const B = require('./beets'); if (!B.on()) return { filed: 0, waiting: 0 };
+  let filed = 0, waiting = 0;
+  const KEEP = (+process.env.BEETS_KEEP_DAYS || 7) * 86400e3, B0 = B.inbox();
+  for (const j of st().jobs) {
+    // beets copies (so an import can be undone in beets-flask): the inbox copy of a filed record is cleared after a week
+    if (j.beets && j.beets.state === 'filed' && j.beets.dir && !j.beets.cleared && Date.now() - (j.beets.filedAt || 0) > KEEP) {
+      const dir = path.join(MUSIC(), j.beets.dir), r = path.relative(path.resolve(B0), path.resolve(dir));
+      if (r && !r.startsWith('..') && !path.isAbsolute(r) && !r.includes(path.sep)) { try { fs.rmSync(dir, { recursive: true, force: true }); step(j, 'Cleared its copy from the beets inbox (filed a week ago)', true); } catch {} }
+      set(j, { beets: { ...j.beets, cleared: Date.now() } });
+    }
+    if (!j.beets || j.beets.state !== 'inbox') continue;
+    const m = B.match(j);
+    if (m && m.files.length) {
+      const was = j.files || [];
+      for (const r of was) { const pv = st().prov[r]; delete st().prov[r]; lib.drop(r); if (pv) for (const n of m.files) st().prov[n] = { ...pv }; }
+      for (const n of m.files) lib.add(n, j);
+      const { files, ...info } = m;
+      step(j, `Filed by beets: ${m.artist} – ${m.title}${m.year ? ` (${m.year}${m.label ? ', ' + m.label : ''})` : ''}${m.tracks > 1 ? `, ${m.tracks} tracks` : ''}`, true);
+      set(j, { files, beets: { ...j.beets, state: 'filed', ...info, filedAt: Date.now() } }); filed++;
+      continue;
+    }
+    const dir = path.join(MUSIC(), j.beets.dir || '');
+    if (j.beets.dir && !fs.existsSync(dir)) { step(j, "Beets took it out of the inbox, but it isn't in beets' library (skipped, or removed in beets-flask)", false); set(j, { beets: { ...j.beets, state: 'gone' } }); continue; }
+    waiting++;
+  }
+  if (filed) { try { require('./navidrome').rescan(); } catch {} }
+  return { filed, waiting };
+}
 // the finished file's format, read from the file (ffprobe ships with ffmpeg): "FLAC 16-bit/44.1 kHz", "MP3 320 kbps"
 async function formatOf(file) {
   if (!inPath('ffprobe')) return null;
@@ -373,9 +407,14 @@ async function place(j, got) {
   const mf = await musicFolder(); if (!mf.ok) throw new Error(mf.note);
   const artistDir = path.join(MUSIC(), safe(j.artist)), out = [];
   const old = j.upgrade ? [...(j.files || [])] : [];
+  // beets (2026-12-10): records (and songs, when switched on) go to beets-flask's inbox, a folder each, for it to tag
+  // and file; the watcher below learns where they went. Upgrades replace a file where it is.
+  const B = require('./beets'), toBeets = !old.length && B.on() && (j.kind === 'album' || st().settings.beetsSongs) && inside(B.inbox());
+  const boxDir = toBeets ? await freeDir(path.join(B.inbox(), safe(`${j.artist} - ${j.kind === 'album' ? j.album : j.title}`))) : null;
   for (const f of got.files) {
     const x = extOf(f.name);
-    const to = j.kind === 'album' ? path.join(artistDir, safe(j.album), safe(f.name.replace(/\.[^.]+$/, '')) + '.' + x)
+    const to = boxDir ? path.join(boxDir, j.kind === 'album' ? safe(f.name.replace(/\.[^.]+$/, '')) + '.' + x : `${safe(j.artist)} - ${safe(j.title)}.${x}`)
+      : j.kind === 'album' ? path.join(artistDir, safe(j.album), safe(f.name.replace(/\.[^.]+$/, '')) + '.' + x)
       : path.join(artistDir, safe(j.album || 'Singles'), `${safe(j.artist)} - ${safe(j.title)}.${x}`);
     const dest = await freeName(to);
     await move(f.path, dest);
@@ -388,8 +427,8 @@ async function place(j, got) {
   try { await got.cleanup(); } catch {}
   delete j._seen;
   const format = out.length ? await formatOf(path.join(MUSIC(), out[0])) : null;
-  step(j, `${old.length ? 'Swapped in' : 'Saved'} ${out.length === 1 ? out[0] : `${out.length} files in ${path.dirname(out[0])}`}`, true);
-  set(j, { status: 'done', files: out, source: got.source, format, quality: got.quality, note: '', done: Date.now(), upgrade: false });
+  step(j, `${old.length ? 'Swapped in' : boxDir ? 'Handed to beets:' : 'Saved'} ${out.length === 1 ? out[0] : `${out.length} files in ${path.dirname(out[0])}`}`, true);
+  set(j, { status: 'done', files: out, source: got.source, format, quality: got.quality, note: '', done: Date.now(), upgrade: false, ...(boxDir ? { beets: { state: 'inbox', dir: rel(boxDir), at: Date.now() } } : {}) });
   try { require('./navidrome').rescan(); } catch {}   // Navidrome sees it within a minute
 }
 
@@ -441,10 +480,10 @@ function control({ id, act } = {}) {
 }
 function view() {
   const s = sources();
-  return musicFolder().then(music => ({ sources: s, music, settings: st().settings, running, jobs: st().jobs.slice(0, 300).map(j => { const { _seen, ...o } = j; return { ...o, qualityLabel: j.quality ? qualityLabel(j.quality) : '' }; }) }));
+  return musicFolder().then(music => ({ beets: require('./beets').status(), sources: s, music, settings: st().settings, running, jobs: st().jobs.slice(0, 300).map(j => { const { _seen, ...o } = j; return { ...o, qualityLabel: j.quality ? qualityLabel(j.quality) : '' }; }) }));
 }
 const settingsOn = () => !!st().settings.newSingles;
-function settings(b = {}) { if (b.newSingles !== undefined) st().settings.newSingles = !!b.newSingles; save(); return st().settings; }
+function settings(b = {}) { if (b.newSingles !== undefined) st().settings.newSingles = !!b.newSingles; if (b.beetsSongs !== undefined) st().settings.beetsSongs = !!b.beetsSongs; save(); return st().settings; }
 
 // ---- what's already in the music folder (folders as Artist/Album/file; the file name gives the song) ----
 const lib = {
@@ -555,4 +594,4 @@ async function updateYtdlp() { if (env('GET_YTDLP') === '0' || env('GET_YTDLP_BI
 // a restart in the middle: whatever was being looked for starts again
 function resume() { setTimeout(() => lib.scan().catch(() => {}), 5000).unref(); for (const j of st().jobs) if (j.status === 'looking' || j.status === 'getting') set(j, { status: 'waiting' }); if (st().jobs.some(j => j.status === 'waiting')) setTimeout(() => pump().catch(() => {}), 3000).unref(); }
 
-module.exports = { ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk, formatOf } };
+module.exports = { beetsCheck, ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk, formatOf, place, st } };
