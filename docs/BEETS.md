@@ -53,10 +53,12 @@ one yourself).
 ## 4. The beets project in Arcane (replaces the linuxserver one)
 
 The music folder is mounted at the same path inside as on the box (beets-flask asks for that), and `keep-id` makes files
-it writes yours, like the old project.
+it writes yours, like the old project. `user: 0:0` matters: beets-flask's start-up script must begin as root inside to
+set up its `beetle` user (UID 1000, which keep-id makes you on the box); without it the container restarts over and
+over with `su: Authentication failure` and `groupmod: Permission denied` (seen on the box, 2026-12-10).
 
 ```json
-{"services":{"beets-flask":{"image":"docker.io/metasauce/beets-flask:stable","container_name":"beets-flask","restart":"unless-stopped","ports":["5001:5001"],"userns_mode":"keep-id:uid=1000,gid=1000","security_opt":["label=disable"],"environment":{"TZ":"America/Toronto","USER_ID":"1000","GROUP_ID":"1000"},"volumes":["/var/home/admin/beets-flask:/config","/var/home/admin/music:/var/home/admin/music"]}}}
+{"services":{"beets-flask":{"image":"docker.io/metasauce/beets-flask:stable","container_name":"beets-flask","restart":"unless-stopped","user":"0:0","ports":["5001:5001"],"userns_mode":"keep-id:uid=1000,gid=1000","security_opt":["label=disable"],"environment":{"TZ":"America/Toronto","USER_ID":"1000","GROUP_ID":"1000"},"volumes":["/var/home/admin/beets-flask:/config","/var/home/admin/music:/var/home/admin/music"]}}}
 ```
 
 Open the port for your browser: `sudo firewall-cmd --permanent --add-port=5001/tcp && sudo firewall-cmd --reload`.
