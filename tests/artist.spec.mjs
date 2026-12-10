@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     const j = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (req.url.startsWith('/ws/2/artist/?')) return j({ artists: decodeURIComponent(req.url).includes('Glass Lantern') ? [{ id: 'mb-gl', name: 'Glass Lantern', score: 100 }] : [] });
     if (req.url.startsWith('/ws/2/artist/mb-gl')) return j({ id: 'mb-gl', name: 'Glass Lantern', type: 'Group', area: { name: 'Canada' }, 'begin-area': { name: 'Toronto' }, 'life-span': { begin: '2019-04' },
-      tags: [{ name: 'shoegaze', count: 3 }, { name: 'dream pop', count: 1 }],
+      tags: [{ name: 'shoegaze', count: 3 }, { name: 'dream pop', count: 1 }, { name: '2008 universal fire victim', count: 1 }],
       relations: [{ type: 'bandcamp', url: { resource: 'https://glasslantern.bandcamp.com/' } }, { type: 'official homepage', url: { resource: 'http://glasslantern.example' } }],
       'release-groups': [{ id: 'rg1', title: 'Night Swim', 'first-release-date': '2025-09-01', 'primary-type': 'Album', 'secondary-types': [] },
         { id: 'rg2', title: 'Live at the Horseshoe', 'first-release-date': '2024-01-01', 'primary-type': 'Album', 'secondary-types': ['Live'] }] });
@@ -73,7 +73,7 @@ test('artist page: from a Radar pick to everything about them', async ({ page })
   await expect(page.locator('.ap-facts')).toContainText('since 2019');
   await expect(page.locator('.ap-links a.btn', { hasText: 'Buy on Bandcamp' })).toHaveAttribute('href', 'https://glasslantern.bandcamp.com/');   // Bandcamp: the button, not a second link (2026-12-10)
   await expect(page.locator('.ap-lk a', { hasText: 'Website' })).toHaveAttribute('href', 'https://glasslantern.example');
-  await expect(page.locator('.ap-tags')).toContainText('shoegaze');
+  await expect(page.locator('.ap-tags')).toContainText('shoegaze'); await expect(page.locator('.ap-tags')).not.toContainText('victim');   // not a style of music
   // sounds like: artists mentioned together with them, each a way to wander on
   await expect(page.locator('.ap-sim li', { hasText: 'Porch Static' })).toContainText(/mentioned together \d+ time/);
   // where they're showing up: sources and community picks
@@ -259,7 +259,7 @@ test('with fanart: the hero, with the logo over the photo, the cut-out, and a ti
   await expect(hero.locator('.ap-hlogo')).toHaveAttribute('src', /logo%2Fgl\.png/);
   await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');            // still there, for screen readers
   await expect(page.locator('.ap-head h2')).toHaveClass(/ap-vh/);
-  await expect(hero.locator('.ap-cut.ok')).toHaveAttribute('src', /cutout%2Fgl\.png/);   // a real cut-out (see-through edges) shows
+  await expect(hero.locator('.ap-cut.ok')).toHaveAttribute('src', /^data:image\/png/);   // cleaned of its faint haze   // a real cut-out (see-through edges) shows
   await expect(hero).toHaveClass(/has-cut/);                                         // and the photo behind turns to a soft backdrop
   await expect(hero.locator('.ap-facts')).toContainText('4 members');
   await expect(page.locator('.ap-banner')).toHaveCount(0); await expect(page.locator('.ap-img')).toHaveCount(0);

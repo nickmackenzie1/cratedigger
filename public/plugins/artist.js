@@ -591,7 +591,7 @@
         const formed = (mb && mb.since && year(mb.since)) || (ad && (ad.formed || ad.born)) || null;
         const facts = [mb && mb.type, (mb && (mb.from || mb.country)) || (ad && ad.country), formed && `since ${formed}${(mb && mb.ended) || (ad && ad.disbanded) ? ' (ended)' : ''}`,
           ad && ad.members > 1 && `${ad.members} members`, ad && ad.label, d.radar && d.radar.listeners && `${d.radar.listeners.toLocaleString()} ${d.radar.listenersFrom === 'lb' ? 'ListenBrainz' : 'Last.fm'} listeners`].filter(Boolean);
-        const dbTags = [...((mb && mb.tags) || []), ...(ad ? [ad.genre, ad.style].filter(Boolean) : [])], tags = [...new Set((dbTags.length ? dbTags : (d.genres || []).filter(t => !/[\/|]|^(reviews?|tracks?|news|music|new music|video|premiere)$/i.test(t))).map(t => t.toLowerCase()))].slice(0, 8);
+        const dbTags = [...((mb && mb.tags) || []), ...(ad ? [ad.genre, ad.style].filter(Boolean) : [])], tags = [...new Set((dbTags.length ? dbTags : (d.genres || []).filter(t => !/[\/|]|^(reviews?|tracks?|news|music|new music|video|premiere)$/i.test(t))).map(t => t.toLowerCase()).filter(t => !/\d|victim|seen live|favou?rite/.test(t)))].slice(0, 8);
         // links: MusicBrainz first, then anything TheAudioDB adds on a site MusicBrainz didn't list
         const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
         const links = [...((mb && mb.links) || [])]; for (const l of (ad && ad.links) || []) if (!links.some(x => host(x.url) === host(l.url))) links.push(l);
@@ -733,7 +733,7 @@
         // the cut-out only when it really is one (2026-12-10: Big Thief's "cut-out" is a whole photo, which looked pasted
         // on): its edges must be mostly see-through
         const lg = el.querySelector('.ap-hlogo'); if (lg) logoDark(lg, dark => { if (dark) lg.classList.add('dark'); });
-        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else { const h = cut.closest('.ap-hero'); if (h) h.classList.add('no-cut'); cut.remove(); } });
+        const cut = el.querySelector('img[data-cut]'); if (cut) cutOk(cut.getAttribute('src'), ok => { if (ok) { if (ok !== cut.getAttribute('src')) cut.src = ok; cut.classList.add('ok'); const h = cut.closest('.ap-hero'); if (h) h.classList.add('has-cut'); } else { const h = cut.closest('.ap-hero'); if (h) h.classList.add('no-cut'); cut.remove(); } });
         else { const h = el.querySelector('.ap-hero'); if (h) h.classList.add('no-cut'); }
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
@@ -760,7 +760,13 @@
           // the top, and each side down to its last quarter (where a cut-out may stand on the edge), each almost all
           // see-through (2026-12-10: Big Thief's keeps a grey slab of floor and wall out to its right edge)
           const share = pts => pts.filter(([px, py]) => clear(px, py)).length / pts.length, H = Math.floor(W * 0.75), R = [...Array(W).keys()], D = [...Array(H).keys()];
-          const ok = share(R.map(i => [i, 0])) > 0.9 && share(D.map(i => [0, i])) > 0.9 && share(D.map(i => [W - 1, i])) > 0.9; CUT.set(url, ok); cb(ok);
+          const ok = share(R.map(i => [i, 0])) > 0.9 && share(D.map(i => [0, i])) > 0.9 && share(D.map(i => [W - 1, i])) > 0.9;
+          // many cut-outs keep a faint dark haze where they should be see-through (2026-12-10: a dark box behind The Cure
+          // and Nirvana): wipe the nearly see-through pixels so only the people show
+          let out = ok ? url : '';
+          if (ok) try { const f = document.createElement('canvas'); f.width = img.naturalWidth; f.height = img.naturalHeight; const g = f.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+            const id = g.getImageData(0, 0, f.width, f.height), p = id.data; for (let i = 3; i < p.length; i += 4) if (p[i] < 48) p[i] = 0; g.putImageData(id, 0, 0); out = f.toDataURL('image/png'); } catch (e) { out = url; }
+          CUT.set(url, out); cb(out);
         } catch (e) { cb(false); } }; img.onerror = () => cb(false); img.src = url;
       }
       // is a logo dark (it would vanish on the dark backdrop)? the brightness of its visible pixels
@@ -832,7 +838,7 @@
         .ap-hero-tint{position:absolute;inset:0;background:var(--ap-tint,transparent);mix-blend-mode:soft-light;opacity:.35}
         .ap-hero-clip::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,6,9,.78) 0%,rgba(6,6,9,.5) 34%,rgba(6,6,9,.08) 68%,transparent 100%),linear-gradient(to top,rgba(6,6,9,.72),transparent 50%)}
         .ap-cut{position:absolute;right:3%;bottom:0;height:96%;max-width:46%;object-fit:contain;object-position:bottom right;z-index:0;pointer-events:none;opacity:0;transition:opacity .4s ease;
-          -webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);mask-image:linear-gradient(to top,transparent 0,#000 24%);filter:drop-shadow(0 0 26px rgba(0,0,0,.65))}
+          -webkit-mask-image:linear-gradient(to top,transparent 0,#000 24%);mask-image:linear-gradient(to top,transparent 0,#000 24%)}
         /* with the band cut out in front, the photo behind turns to colour and atmosphere: blurred and darker (2026-12-10:
            Big Thief's fanart is a collage with a grey panel that the cut-out landed on, like a pasted box) */
         /* 2026-12-10 later: "the blur is a little much... maybe slight blur black and white": a light blur, in black and white */
