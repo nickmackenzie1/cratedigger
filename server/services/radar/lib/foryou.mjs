@@ -64,6 +64,13 @@ export function tasteProfile(state) {
     if (l.kind === "preview") { if (l.skipped && l.secs < 8) c.skip++; else if (l.secs >= 20) c.play++; }
     else if (l.secs >= 60) c.live++;
   }
+  // your library (2026-12-10): plays in Navidrome from any app count the most; a star counts too
+  const lp = getKv("libraryPlays");
+  for (const p of (lp && lp.list) || []) {
+    if (!p.name || /^various/i.test(p.name)) continue;
+    if (p.plays) bump(p.name, Math.min(6, 1 + Math.log2(1 + p.plays)), `you've played ${p.name} ${p.plays.toLocaleString()} time${p.plays === 1 ? "" : "s"} in your library`);
+    if (p.starred) bump(p.name, Math.min(2, p.starred), p.plays ? null : `you starred songs by ${p.name}`);
+  }
   for (const c of per.values()) {
     if (c.play) bump(c.name, Math.min(3, c.play), `you played previews of ${c.name}`);
     if (c.live) bump(c.name, Math.min(4, c.live), `you heard ${c.name} on the radio`);

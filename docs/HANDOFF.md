@@ -841,3 +841,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (the Billboard 200, Hot 100 and UK albums #1s when Stereo has that week, KEXP's most played song with 3+ plays).
   3, fewer rooms: the sidebar is Listen (Today, Radio, Friday mix, Podcasts), Discover, Lists and charts, Your music
   (Want to hear, Downloads, Your records, Your year) and Behind the scenes; a page not listed goes under Discover.
+  4, close the loop: Navidrome's song list carries each song's playCount, played and starred; navidrome.js keeps them
+  per record (albumPlays) and per artist (artistPlays). The hourly 'nd-plays' job saves artist plays in the Radar store
+  (kv libraryPlays) and For you weighs them (1 + log2(1 + plays), at most 6; a star counts 1–2) with the plays as the
+  reason. Year-end lists (You have it · played N times; You and the critics: how many of the most-listed you've played,
+  yours sorted by plays) and All time show your plays.

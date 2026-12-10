@@ -535,6 +535,10 @@ async function owned(items = []) {
   // getmusic keys its answer its own way (norm(artist)|norm(title)); given back keyed with the song key the page uses
   try { const got = await GM.owned(songs.map(x => ({ artist: x.artist, title: x.title }))); for (const x of songs) { const v = got[norm(x.artist) + '|' + norm(x.title)]; if (v) out[SK.songKey(x.artist, x.title)] = v; } } catch {}
   try { const got = await GM.ownedAlbums(albums.map(a => ({ artist: a.artist, title: a.title }))); for (const a of albums) if (got[norm(a.artist) + '|' + norm(a.title)]) out[SK.songKey(a.artist, a.title)] = { album: true }; } catch {}
+  // how often you've played each one in Navidrome (2026-12-10, "close the loop"): a record's songs together
+  try { const ND = require('./navidrome'); if (ND.on() && await ND.ready()) for (const x of items) {
+    const k = SK.songKey(x.artist, x.title), p = x.kind === 'songs' ? (ND.find(x.artist, x.title) || {}).plays : (ND.albumPlays(x.artist, x.title) || {}).plays;
+    if (p) out[k] = { ...(out[k] || { album: x.kind !== 'songs' }), plays: p }; } } catch {}
   return out;
 }
 

@@ -31,6 +31,7 @@
             if (v.rows && v.rows.length) fetch('api/radio/year-lists/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: v.rows.slice(0, 300).map(r => ({ artist: r.artist, title: r.title, kind: 'albums' })) }) })
               .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(o => { S.cOwned = o; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); }); });
       };
+      const playsOf = (o, a, t) => { const v = o && window.CadenceSongKey && o[window.CadenceSongKey.songKey(a, t)]; return v && v.plays ? v.plays : 0; };
       const cHave = r => !!(S.cOwned && window.CadenceSongKey && S.cOwned[window.CadenceSongKey.songKey(r.artist, r.title)]);
       const have = g => !!(S.owned && window.CadenceSongKey && S.owned[window.CadenceSongKey.songKey(g.artist, g.title)]);
       // each list it's on: the site, the list's own name (shortened), its number there
@@ -46,7 +47,7 @@
         if (g.chart) f.push(`${E(g.chart.chart)}: peaked at #${g.chart.peak}${g.chart.first ? `, from ${E(longDay(g.chart.first))}` : ''}`);
         for (const c of (g.charts || []).slice(0, 3)) f.push(`${E(c.chart)}: peaked at #${c.peak}`);
         if (g.pitchfork) f.push(g.pitchfork.url ? `<a href="${E(g.pitchfork.url)}" target="_blank" rel="noopener">Pitchfork ${E(g.pitchfork.score)}</a>` : `Pitchfork ${E(g.pitchfork.score)}`);
-        if (have(g)) f.push('<b>You have it</b>');
+        if (have(g)) { const n = playsOf(S.owned, g.artist, g.title); f.push(`<b>You have it</b>${n ? ` · played ${n.toLocaleString()} time${n === 1 ? '' : 's'}` : ''}`); }
         return f.length ? `<div class="yl-f muted">${f.join(' · ')}</div>` : '';
       };
       const row = (g, i) => `<li class="yl-r"><span class="yl-n">${i + 1}</span>${(window.CadenceRow ? window.CadenceRow(g.artist, g.title, g.kind === 'songs' ? 'song' : 'album', 'year-end lists') : '')}<div class="yl-b">
@@ -99,7 +100,7 @@
               <div class="yl-top"><label>Decade <select class="inp" id="yl-dec" aria-label="Decade"><option value="">All</option>${C.decades.map(x => `<option value="${x}"${+S.decade === x ? ' selected' : ''}>${x}s</option>`).join('')}</select></label>
               ${yes != null ? `<span class="yl-you"><b>You have ${yes} of ${S.decade ? `the ${S.decade}s'` : 'the'} top ${top.length}.</b> <span class="muted">Navidrome and your Discogs shelf.</span></span>` : ''}</div>
               <ol class="yl-l">${C.rows.slice(0, 300).map(r => `<li class="yl-r"><span class="yl-n">${r.place}</span>${(window.CadenceRow ? window.CadenceRow(r.artist, r.title, 'album', 'all-time lists') : '')}<div class="yl-b">
-                <div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-artist="${E(r.artist)}">${E(r.artist)}</a>${r.year ? ' · ' + r.year : ''}</span>${cHave(r) ? ' <b class="yl-own">You have it</b>' : ''}</div>
+                <div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-artist="${E(r.artist)}">${E(r.artist)}</a>${r.year ? ' · ' + r.year : ''}</span>${cHave(r) ? ` <b class="yl-own">You have it${playsOf(S.cOwned, r.artist, r.title) ? ` · played ${playsOf(S.cOwned, r.artist, r.title).toLocaleString()} time${playsOf(S.cOwned, r.artist, r.title) === 1 ? '' : 's'}` : ''}</b>` : ''}</div>
                 <div class="yl-w"><span class="yl-c">on ${r.n} list${r.n === 1 ? '' : 's'}</span>${r.lists.map(l => `<span class="yl-on" title="${E(l.list)}">${E(short[l.id] || l.list)}${l.pos != null ? ' #' + l.pos : ''}</span>`).join('')}</div></div></li>`).join('')}</ol>
               ${C.shown > 300 ? `<p class="muted">The first 300 of ${C.shown.toLocaleString('en-CA')}; the rest are on <a href="${E(C.url)}" target="_blank" rel="noopener">the sheet</a>.</p>` : ''}`;
           }
@@ -110,7 +111,8 @@
           if (!top.length) body = '<p class="muted">No record is on two or more lists yet this year.</p>';
           else if (!S.owned) body = api.ui.skeleton(3, 'Checking your music');
           else { const yes = top.filter(have), no = top.filter(g => !have(g));
-            body = `<p class="yl-you"><b>You have ${yes.length} of the ${top.length} most-listed records.</b> <span class="muted">Checked against your Navidrome library and your Discogs shelf.</span></p>
+            const played = yes.filter(g => playsOf(S.owned, g.artist, g.title)); yes.sort((a, b) => playsOf(S.owned, b.artist, b.title) - playsOf(S.owned, a.artist, a.title));
+            body = `<p class="yl-you"><b>You have ${yes.length} of the ${top.length} most-listed records${played.length ? `, and you've played ${played.length} of them` : ''}.</b> <span class="muted">Checked against your Navidrome library (plays from any app) and your Discogs shelf.</span></p>
               ${yes.length ? `<h4 class="rd-h">Yours, and on the lists</h4><ol class="yl-l">${yes.map(row).join('')}</ol>` : ''}
               ${no.length ? `<h4 class="rd-h">Everyone loved, not yours yet</h4><ol class="yl-l">${no.slice(0, 40).map(row).join('')}</ol>` : ''}`; }
         }

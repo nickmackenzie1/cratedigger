@@ -28,24 +28,29 @@ async function call(method, qs = '', { timeout = 20000 } = {}) {
 }
 
 // the library: every song, by song key (and by artist key, for "an artist you have"), read again every half hour
-const lib = { at: 0, songs: new Map(), artists: new Map(), count: 0, reading: null, error: null };
+const lib = { at: 0, songs: new Map(), artists: new Map(), albums: new Map(), plays: new Map(), count: 0, reading: null, error: null };
 async function read() {
   if (lib.reading) return lib.reading;
   lib.reading = (async () => {
-    const songs = new Map(), artists = new Map(); let off = 0;
+    const songs = new Map(), artists = new Map(), albums = new Map(), plays = new Map(), ids = new Set(); let off = 0;
     try {
       for (;;) {
         const sr = await call('search3', `query=&artistCount=0&albumCount=0&songCount=500&songOffset=${off}`, { timeout: 60000 });
         const list = (sr.searchResult3 && sr.searchResult3.song) || [];
         for (const x of list) {
-          const row = { id: x.id, title: x.title, artist: x.artist, album: x.album || null, albumId: x.albumId || null, year: x.year || null, secs: x.duration || null, suffix: x.suffix || null, bitRate: x.bitRate || null, coverArt: x.coverArt || null, starred: !!x.starred };
+          const row = { plays: +x.playCount || 0, id: x.id, title: x.title, artist: x.artist, album: x.album || null, albumId: x.albumId || null, year: x.year || null, secs: x.duration || null, suffix: x.suffix || null, bitRate: x.bitRate || null, coverArt: x.coverArt || null, starred: !!x.starred };
           for (const a of String(x.artist || '').split(/\s*(?:,|&|feat\.?|featuring|with)\s*/i).filter(Boolean)) { const k = SK.songKey(a, x.title); if (k && !songs.has(k)) songs.set(k, row); const ak = SK.artistKey(a); if (ak) artists.set(ak, (artists.get(ak) || 0) + 1); }
           const k0 = SK.songKey(x.artist, x.title); if (k0 && !songs.has(k0)) songs.set(k0, row);
+          // your plays (2026-12-10, "close the loop"): Navidrome counts every play from any app (Amperfy, play:Sub, the web)
+          if (!ids.has(x.id)) { ids.add(x.id); const n = +x.playCount || 0, last = x.played || null;
+            if (x.album) { const ak = SK.songKey(x.artist, x.album), a = albums.get(ak) || { plays: 0, songs: 0, last: null }; a.plays += n; a.songs++; if (last && (!a.last || last > a.last)) a.last = last; albums.set(ak, a); }
+            const pk = SK.artistKey(String(x.artist || '').split(/\s*(?:,|&|feat\.?|featuring|with)\s*/i)[0]);
+            if (pk && (n || x.starred)) { const p = plays.get(pk) || { name: String(x.artist).split(/\s*(?:,|&|feat\.?|featuring|with)\s*/i)[0], plays: 0, songs: 0, starred: 0, last: null }; p.plays += n; if (n) p.songs++; if (x.starred) p.starred++; if (last && (!p.last || last > p.last)) p.last = last; plays.set(pk, p); } }
         }
         if (list.length < 500) break;
         off += 500; if (off > 400000) break;
       }
-      Object.assign(lib, { songs, artists, count: new Set([...songs.values()].map(r => r.id)).size, at: Date.now(), error: null });
+      Object.assign(lib, { songs, artists, albums, plays, count: new Set([...songs.values()].map(r => r.id)).size, at: Date.now(), error: null });
     } catch (e) { lib.error = e.message; if (!lib.at) lib.at = Date.now() - 25 * 60e3; }   // try again in five minutes
     finally { lib.reading = null; }
   })();
@@ -100,4 +105,8 @@ async function status() {
   try { const sr = await call('ping', '', { timeout: 8000 }); await ready(); return { on: true, ok: true, version: sr.serverVersion || sr.version || null, songs: lib.count || 0, read: lib.at || null, error: lib.error }; }
   catch (e) { return { on: true, ok: false, error: e.message }; }
 }
-module.exports = { on, ready, find, owned, stream, cover, playlist, rescan, status, _lib: lib };
+// how often you've played a record (all its songs together) in your library
+function albumPlays(artist, album) { return lib.albums.get(SK.songKey(artist, album)) || null; }
+// per artist: plays, songs played, starred, last played (for Radar's For you)
+function artistPlays() { return [...lib.plays.values()].filter(p => p.plays || p.starred).sort((a, b) => b.plays - a.plays); }
+module.exports = { albumPlays, artistPlays, on, ready, find, owned, stream, cover, playlist, rescan, status, _lib: lib };

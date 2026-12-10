@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const freePort = () => new Promise(r => { const s = netServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
 const SONGS = [
-  { id: 's1', title: 'Night Swim', artist: 'Glass Lantern', album: 'Night Swim', duration: 241, suffix: 'flac', bitRate: 980 },
-  { id: 's2', title: 'Orbit', artist: 'Glass Lantern', album: 'Night Swim', duration: 200, suffix: 'mp3', bitRate: 320 },
-  { id: 's3', title: 'Archie, Marry Me', artist: 'Alvvays', album: 'Alvvays', duration: 200, suffix: 'flac' },
+  { id: 's1', title: 'Night Swim', artist: 'Glass Lantern', album: 'Night Swim', duration: 241, suffix: 'flac', bitRate: 980, playCount: 12, played: '2026-12-08T20:00:00Z' },
+  { id: 's2', title: 'Orbit', artist: 'Glass Lantern', album: 'Night Swim', duration: 200, suffix: 'mp3', bitRate: 320, playCount: 3, played: '2026-12-09T08:00:00Z' },
+  { id: 's3', title: 'Archie, Marry Me', artist: 'Alvvays', album: 'Alvvays', duration: 200, suffix: 'flac', starred: '2026-11-01T00:00:00Z' },
 ];
 const AUDIO = Buffer.alloc(5000, 7);
 let fake, B, server, dir, calls = [];
@@ -62,4 +62,17 @@ test('the library, playing through Stereo, playlists', async ({ page }) => {
   expect(await page.evaluate(() => window.CadenceGet.fileAsync('Alvvays', 'Archie, Marry Me'))).toBe('api/radio/nd/stream?id=s3');
   const html = await page.content(); expect(html).not.toContain('sekret');
   expect(errs).toEqual([]);
+});
+
+// close the loop (2026-12-10): your plays in Navidrome, from any app, per record and per artist
+test('your plays: a record\'s songs together, per artist for Radar, and on the year-end lists', async () => {
+  const own = await (await fetch(B + '/api/radio/year-lists/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ artist: 'Glass Lantern', title: 'Night Swim', kind: 'albums' }, { artist: 'Glass Lantern', title: 'Orbit', kind: 'songs' }, { artist: 'Alvvays', title: 'Alvvays', kind: 'albums' }] }) })).json();
+  const v = Object.values(own);
+  expect(v.find(x => x.plays === 15)).toBeTruthy();             // Night Swim: 12 + 3
+  expect(v.find(x => x.plays === 3 && x.nd === 's2')).toBeTruthy();   // a song: its own plays
+  expect(v.some(x => x.plays === 0)).toBe(false);               // Alvvays: never played, not counted as played
+  // per artist, as Radar's For you gets it (in its own process here, against the same fake Navidrome)
+  const { spawn } = await import('node:child_process');
+  const out = await new Promise(ok => { let o = ''; const c = spawn(process.execPath, ['-e', `const ND = require('./server/services/navidrome.js'); ND.ready().then(() => { console.log(JSON.stringify(ND.artistPlays())); process.exit(0); })`], { env: { ...process.env, DATA_DIR: dir, NAVIDROME_URL: `http://127.0.0.1:${fake.address().port}/`, NAVIDROME_USER: 'stereo', NAVIDROME_PASSWORD: 'sekret' } }); c.stdout.on('data', d => o += d); c.on('close', () => ok(o)); });
+  expect(JSON.parse(out.trim().split('\n').at(-1))).toEqual([{ name: 'Glass Lantern', plays: 15, songs: 2, starred: 0, last: '2026-12-09T08:00:00Z' }, { name: 'Alvvays', plays: 0, songs: 0, starred: 1, last: null }]);
 });

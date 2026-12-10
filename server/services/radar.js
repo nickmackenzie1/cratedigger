@@ -313,6 +313,17 @@ if (!process.env.CI) {   // the token can arrive later (Settings → Connections
     return r && r.records != null ? { note: `Discogs: ${r.records} records, ${r.wants} wanted` } : undefined; },
     { label: 'Discogs: your collection and wantlist', quiet: true, every: 6 * 3600e3, first: 2 * 60e3, retry: 3600e3 });
 }
+// Close the loop (user, 2026-12-10: "rock it"): what you play in Navidrome, from any app, counts toward For you.
+// Per artist: plays, songs played, starred, last played; saved where Radar's picks are worked out (its own thread).
+async function libraryPlays() {
+  const ND = require('./navidrome'); if (!ND.on() || !(await ND.ready())) return null;
+  const list = ND.artistPlays().slice(0, 2000), { store } = await load();
+  store.setKv('libraryPlays', { at: Date.now(), list }); bust();
+  return list;
+}
+if (!process.env.CI || process.env.ND_PLAYS_RUN === '1') sched.add('nd-plays', async () => {
+  const l = await libraryPlays(); return l ? { note: `Your library: ${l.length.toLocaleString('en-CA')} artist${l.length === 1 ? '' : 's'} played` } : undefined;
+}, { label: 'Your library: what you play in Navidrome, for Radar\'s picks', quiet: true, every: 3600e3, first: 10 * 60e3, retry: 3600e3 });
 async function sound(b = {}) {
   const S = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'sound.mjs')).href);
   const r = S.keepSound(b); if (r.ok) bust(); return r;
@@ -760,4 +771,4 @@ async function digestFile(name) {
 }
 async function spotify() { const { spotify } = await load(); return spotify; }
 
-module.exports = { writersFor, writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };
+module.exports = { libraryPlays, writersFor, writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };
