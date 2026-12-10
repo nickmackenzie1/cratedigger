@@ -1,7 +1,7 @@
 # Beets on the box, with Stereo (2026-12-10)
 
 beets-flask (a web page around beets, with import jobs) replaces the plain `linuxserver/beets` project. Downloads
-saves each finished record into its own folder in `~/music/.inbox`; beets-flask tags it, copies it into the library
+saves each finished record into its own folder in `~/music/Inbox`; beets-flask tags it, copies it into the library
 (`~/music/Artist/Album`) with its cover, or leaves it for you to pick a match. Stereo reads beets' library file to learn
 where each download went and what it matched (the Beets page, and each row on Downloads). beets copies rather than
 moves, so an import can be undone in beets-flask; Stereo clears the inbox copy a week after beets files it.
@@ -9,7 +9,7 @@ moves, so an import can be undone in beets-flask; Stereo clears the inbox copy a
 ## 1. Folders (terminal on the box)
 
 ```
-mkdir -p ~/beets-flask/beets ~/beets-flask/beets-flask ~/music/.inbox
+mkdir -p ~/beets-flask/beets ~/beets-flask/beets-flask ~/music/Inbox
 ```
 
 The old `~/beets` folder stays as it is (a backup); beets-flask starts its own library in `~/beets-flask/beets`.
@@ -35,6 +35,9 @@ embedart:
   auto: yes
 ```
 
+The inbox must not have a name starting with a dot: beets-flask 2.0 fails on it (`KeyError: '/var/home/admin/music/.inbox'`,
+seen on the box 2026-12-10). The `.ndignore` file inside keeps Navidrome out of it.
+
 ## 3. beets-flask's settings: `~/beets-flask/beets-flask/config.yaml`
 
 ```yaml
@@ -43,7 +46,7 @@ gui:
     folders:
       Stereo:
         name: "Stereo downloads"
-        path: "/var/home/admin/music/.inbox"
+        path: "/var/home/admin/music/Inbox"
         autotag: "auto"
 ```
 
@@ -69,7 +72,7 @@ beets-flask is then at http://192.168.4.25:5001.
 Add to `environment`:
 
 ```
-"BEETS_INBOX":"/music/.inbox","BEETS_DB":"/beets/library.db","BEETS_HOST_MUSIC":"/var/home/admin/music","BEETS_URL":"http://192.168.4.25:5001"
+"BEETS_INBOX":"/music/Inbox","BEETS_DB":"/beets/library.db","BEETS_HOST_MUSIC":"/var/home/admin/music","BEETS_URL":"http://192.168.4.25:5001"
 ```
 
 and to `volumes`: `"/var/home/admin/beets-flask/beets:/beets:ro"`.

@@ -5,7 +5,7 @@
    there; beets-flask tags it, files it into the library and fetches the cover, or leaves it for you to pick a match.
    Stereo reads beets' own library file (read-only) to learn where each download went and what it matched, and links to
    beets-flask for fixing a match. Nothing here writes to beets.
-   BEETS_INBOX     the inbox as Stereo sees it (e.g. /music/.inbox); off when unset
+   BEETS_INBOX     the inbox as Stereo sees it (e.g. /music/Inbox); off when unset
    BEETS_DB        beets' library.db as Stereo sees it (e.g. /beets/library.db)
    BEETS_HOST_MUSIC the music folder's path as beets sees it (beets-flask mounts it at the same path as on the box),
                    so its paths can be turned into Stereo's (MUSIC_DIR)
