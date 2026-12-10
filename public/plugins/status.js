@@ -140,6 +140,14 @@
         const log = api.cached('api/problems', v => { PR.d = v; });   // hands over the saved copy before anything waits
         const [j1, j2] = await Promise.all([jobs('api/jobs'), jobs('api/radar/jobs')]); PR.jobs = [...j1, ...j2];
         try { await log; } catch (e) { PR.d = PR.d && !PR.d.error ? PR.d : { error: e.message }; } PR.at = Date.now(); if (api.ui.currentRoute() === 'view-problems') api.ui.refresh(); };
+      // the same problem over and over (2026-12-10, "this could be presented better"): one card, how many times, when it
+      // started, and the range of the numbers that differ (seconds held up); the newest copy is the one shown
+      const groups = list => { const m = new Map();
+        for (const x of list) { const k = x.kind + '|' + String(x.msg || '').replace(/\d+(\.\d+)?/g, '#'); const g = m.get(k);
+          const sec = /(\d+(?:\.\d+)?)s\b/.exec(String(x.msg || '')); const v = sec ? +sec[1] * 1000 : null;
+          if (g) { g.n++; if (x.at < g.first) g.first = x.at; if (x.at > g.x.at) g.x = x; if (v != null) g.ms.push(v); }
+          else m.set(k, { x, n: 1, first: x.at, ms: v != null ? [v] : [] }); }
+        return [...m.values()].sort((a, b) => b.x.at - a.x.at); };
       api.views.add({ id: 'problems', title: 'Problems', icon: '🩺', subtitle: 'Errors, freezes and slow spots on the server and in this browser', render: el => {
         if (api.system().mode !== 'nas') { el.innerHTML = '<p class="muted">The Problems log lives on the NAS.</p>'; return; }
         if (!PR.d || Date.now() - PR.at > 15e3) { prLoad(); if (!PR.d) { el.innerHTML = api.ui.skeleton(5, 'Loading the log'); return; } }
@@ -151,8 +159,8 @@
           <div class="pr-bar"><div class="pr-f">${[['all', 'Everything'], ['serious', 'Errors and freezes'], ['slow', 'Slow']].map(([k, l]) => `<button class="chip${f === k ? ' on' : ''}" data-pf="${k}">${l}</button>`).join('')}</div>
             <div><button class="btn ghost" id="pr-re">${api.ui.icon('refresh-cw')}Check again</button>${list.length ? `<button class="btn ghost" id="pr-clear">Clear the log</button>` : ''}</div></div>
           ${!list.length ? '<p class="muted">Nothing has gone wrong that ' + window.CadenceAppName + ' noticed.</p>' : `<p class="muted pr-sum">${[['stopped', 'unexpected stops'], ['error', 'errors'], ['stuck', 'freezes'], ['slow', 'slow spots'], ['browser', 'browser errors']].map(([k, l]) => counts(k) ? counts(k) + ' ' + l : '').filter(Boolean).join(' · ')}</p>
-          <ul class="pr-l">${shown.map(x => { const [label, ic] = KIND[x.kind] || [x.kind, 'circle-alert'];
-            return `<li class="pr-${E(x.kind)}"><span class="pr-ic">${api.ui.icon(ic)}</span><div><div class="pr-h"><b>${E(label)}</b><span class="muted">${E(new Date(x.at).toLocaleString())}${x.mb ? ` · ${x.mb} MB in use` : ''}</span></div><div class="pr-m">${E(x.msg)}</div>
+          <ul class="pr-l">${groups(shown).map(({ x, n, first, ms }) => { const [label, ic] = KIND[x.kind] || [x.kind, 'circle-alert'];
+            return `<li class="pr-${E(x.kind)}"><span class="pr-ic">${api.ui.icon(ic)}</span><div><div class="pr-h"><b>${E(label)}</b>${n > 1 ? `<span class="pr-n">${n} times</span>` : ''}<span class="muted">${n > 1 ? `latest ${E(new Date(x.at).toLocaleString())}, first ${E(new Date(first).toLocaleString())}${ms.length > 1 ? ` · ${(Math.min(...ms) / 1000).toFixed(1)} to ${(Math.max(...ms) / 1000).toFixed(1)} s` : ''}` : E(new Date(x.at).toLocaleString())}${x.mb ? ` · ${x.mb} MB in use` : ''}</span></div><div class="pr-m">${E(x.msg)}</div>
               ${x.stack || x.where || x.doing || x.before || x.lastMb || x.detail ? `<details><summary>Details</summary><pre>${E([x.where && 'Page: ' + x.where, x.detail && 'Sizes: ' + x.detail, x.doing && 'Was serving: ' + x.doing, x.lastMb && 'Memory in use before it stopped: ' + x.lastMb + ' MB', x.lastVersion && 'Version: ' + x.lastVersion, x.version && 'Version: ' + x.version, x.before, x.stack].filter(Boolean).join('\n'))}</pre></details>` : ''}</div></li>`; }).join('')}</ul>`}</div>`;
         el.querySelector('.pr').insertAdjacentHTML('beforeend', jobsHtml(PR.jobs || []));
         el.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { PR.f = b.dataset.pf; api.ui.refresh(); });
@@ -182,7 +190,7 @@
         .pr-jh{font-size:14px;margin:20px 0 2px} .pr-jobs{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
         .pr-jobs li{display:flex;gap:10px;border:1px solid var(--line);border-radius:var(--r-l);padding:8px 12px;background:var(--panel)} .pr-jobs li>div{flex:1;min-width:0}
         .pr-jfail .pr-ic{color:var(--warn,#c08a2c)}
-        .pr-l li>div{flex:1;min-width:0} .pr-h{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:13px} .pr-h .muted{font-size:12px} .pr-m{font-size:13px;margin-top:2px;word-break:break-word}
+        .pr-l li>div{flex:1;min-width:0} .pr-h{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:13px} .pr-h .muted{font-size:12px} .pr-n{font-size:12px;padding:0 8px;border-radius:999px;background:var(--accent-soft)} .pr-m{font-size:13px;margin-top:2px;word-break:break-word}
         .pr-l pre{white-space:pre-wrap;word-break:break-word;font-size:11px;background:var(--hover);padding:8px;border-radius:var(--r-s);max-height:260px;overflow:auto} .pr-l summary{cursor:pointer;font-size:12px;color:var(--muted)}`;
         document.head.appendChild(st); }
       api.onSettings(() => openPanel());

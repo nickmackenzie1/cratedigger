@@ -19,7 +19,9 @@ const pairSql = (src, out) => [
      q AS (SELECT station, at, artist, song, k, LAG(k) OVER w AS k1, LAG(artist) OVER w AS a1, LAG(song) OVER w AS s1, LAG(at) OVER w AS t1 FROM p WINDOW w AS (PARTITION BY station ORDER BY at))
      SELECT station, k1, k AS k2, MIN(a1) AS a1, MIN(s1) AS s1, MIN(artist) AS a2, MIN(song) AS s2, COUNT(*) AS n, MIN(t1) AS first, MAX(at) AS last
      FROM q WHERE k1 IS NOT NULL AND k1 != k AND at - t1 BETWEEN 20 AND ${GAP} GROUP BY station, k1, k HAVING COUNT(*) >= 2`,
-  `CREATE INDEX ${out}_new_n ON ${out}_new(n)`,
+  // an index keeps its name when its table is renamed, so last time's _new_n is still on the live table (2026-12-10:
+  // "index st_seg_new_n already exists"): drop it first
+  `DROP INDEX IF EXISTS ${out}_new_n`, `CREATE INDEX ${out}_new_n ON ${out}_new(n)`,
   `DROP TABLE IF EXISTS ${out}`, `ALTER TABLE ${out}_new RENAME TO ${out}`,
   `DROP INDEX IF EXISTS ${out}_n`, `CREATE INDEX IF NOT EXISTS ${out}_n2 ON ${out}(n)`,
 ];

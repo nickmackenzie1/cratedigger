@@ -68,7 +68,7 @@ function start() {
   port = null;
   child = fork(path.join(__dirname, '..', 'jobs.js'), [], {
     env: { ...process.env, CADENCE_PROC: 'jobs' },
-    execArgv: ['--disable-warning=ExperimentalWarning', `--max-old-space-size=${+process.env.JOBS_MAX_MB || 384}`],
+    execArgv: ['--disable-warning=ExperimentalWarning', `--max-old-space-size=${+process.env.JOBS_MAX_MB || 2048}`],
     stdio: 'inherit',
   });
   const me = child; lastBeat = Date.now(); running = [];

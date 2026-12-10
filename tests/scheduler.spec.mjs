@@ -84,3 +84,15 @@ test('the Problems page lists the background work on the NAS', async ({ page }) 
     expect(seen.slice(-2)).toEqual([false, true]);
   } finally { server.kill(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+// a locked database (2026-12-10): another job was writing the same file; a short wait, not a failure in Problems
+test('database is locked: tried again in two minutes, not counted as a failure', () => {
+  const out = spawnSync(process.execPath, ['-e', `
+    const S = require('./server/lib/scheduler.js');
+    S.add('busy', () => { throw new Error('database is locked'); }, { every: 3600000, first: 0, retry: 3600000 });
+    setTimeout(() => { const j = S.list().find(x => x.name === 'busy'); console.log(JSON.stringify({ last: j.last, fails: j.fails, inMin: Math.round((j.next - Date.now()) / 60000) })); process.exit(0); }, 400);
+  `], { env: { ...process.env, SCHEDULER_TICK: '50', DATA_DIR: process.env.TMPDIR || '/tmp' }, encoding: 'utf8' });
+  expect(out.status, out.stderr).toBe(0);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  expect(r.fails).toBe(0); expect(r.last.ok).toBe(true); expect(r.last.note).toMatch(/another job was writing the same data/); expect(r.inMin).toBe(2);
+});

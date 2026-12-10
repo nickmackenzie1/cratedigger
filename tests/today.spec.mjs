@@ -52,7 +52,7 @@ test('the page: the home, with the date, the years past and the shared buttons; 
   await expect(page.locator('.td-day')).toHaveText(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), { timeout: 15000 });
   const past = page.locator('.td-c', { hasText: 'This week in years past' });
   await expect(past).toContainText('Blackstar'); await expect(past).toContainText('#1 on the Billboard 200');
-  await expect(past).toContainText("KEXP's most played that week (3 plays)");
+  await expect(past).toContainText("KEXP's most played (3 plays)");
   await expect(past.locator('.td-y', { hasText: 'Hello' }).locator('a[data-artist="Adele"]')).toHaveCount(1);   // the lead artist, for the artist page
   await expect(past.locator('[data-facts="album"]').first()).toBeVisible();
   await expect(page.locator('.td-c', { hasText: 'Under your top price' })).toHaveCount(0);

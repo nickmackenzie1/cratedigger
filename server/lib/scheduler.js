@@ -104,11 +104,21 @@ function run(j) {
   const t0 = Date.now(); j.runAt = t0;
   let p; try { p = Promise.resolve(j.fn()); } catch (e) { p = Promise.reject(e); }
   p.then(r => {
-    j.runs++; j.streak = 0; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
+    j.runs++; j.streak = 0; j.locked = 0; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
     if (r && r.done) { j.stopped = true; j.finished = Date.now(); }
     j.next = Date.now() + (r && r.again != null ? ms(r.again, 0) : ms(j.every, 3600e3));
   }, e => {
-    j.runs++; j.fails++; j.last = { at: t0, ms: Date.now() - t0, ok: false, error: String(e && e.message || e).slice(0, 300) }; keep(j); logRun(j);
+    const msg = String(e && e.message || e);
+    // another job was writing the same database file (a big rebuild can hold it longer than the 5 s anyone waits):
+    // not a failure, just a turn to wait for; tried again in two minutes, logged only if it keeps happening (2026-12-10)
+    if (/database is locked|SQLITE_BUSY/i.test(msg)) {
+      j.locked = (j.locked || 0) + 1; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: 'Waited: another job was writing the same data. Trying again in 2 minutes.' }; keep(j);
+      j.next = Date.now() + 2 * 60e3;
+      if (j.locked === 10) try { require('./problems').record('error', `Background job "${j.label}" couldn't get to its data ten times in a row (another job keeps writing it)`, {}); } catch {}
+      return;
+    }
+    j.locked = 0;
+    j.runs++; j.fails++; j.last = { at: t0, ms: Date.now() - t0, ok: false, error: msg.slice(0, 300) }; keep(j); logRun(j);
     j.next = Date.now() + ms(j.retry ?? j.every, 60e3);
     console.error(`job ${j.label}: ${j.last.error}`);
     // a network blip or a slow AI (fetch failed, a timeout, a reset connection) only counts as a problem when it keeps happening

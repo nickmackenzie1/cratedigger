@@ -64,3 +64,22 @@ test('the music side runs in its own process: if it dies, tasks keep working, it
   s.p.kill('SIGTERM'); await new Promise(r => s.p.once('exit', r));
   await expect.poll(() => kids().length).toBe(0);                                     // and it goes when Cadence stops
 });
+
+// the same problem over and over is one card (2026-12-10): how many times, when it started, the range of seconds
+test('repeats are grouped: one card with the count, first and latest, and the range', async ({ page }) => {
+  const s = await start(), t = Date.parse('2026-12-10T16:00:00Z');
+  await page.route('**/api/problems', r => r.request().method() === 'GET' ? r.fulfill({ json: [
+    { kind: 'stuck', at: t, msg: 'background work held up for 8.2s while running KEXP: filling in the past' },
+    { kind: 'slow', at: t - 1000, msg: 'GET /api/radar/jobs took 3.5s' },
+    { kind: 'stuck', at: t - 3600e3, msg: 'background work held up for 8.4s while running KEXP: filling in the past' },
+    { kind: 'slow', at: t - 2000, msg: 'GET /api/radar/jobs took 7.0s' },
+    { kind: 'stuck', at: t - 7200e3, msg: 'background work held up for 6.9s while running KEXP: filling in the past' },
+    { kind: 'error', at: t - 9000e3, msg: 'Background job "Charts: NACC" failed: NACC: no chart found on the page' }] }) : r.continue());
+  await page.goto(s.B + '/#view-problems');
+  const items = page.locator('.pr-l > li'); await expect(items).toHaveCount(3);
+  const fz = items.filter({ hasText: 'Froze' }); await expect(fz.locator('.pr-n')).toHaveText('3 times'); await expect(fz).toContainText('6.9 to 8.4 s');
+  await expect(fz.locator('.pr-m')).toHaveText('background work held up for 8.2s while running KEXP: filling in the past');   // the newest
+  await expect(items.filter({ hasText: 'Slow' }).locator('.pr-n')).toHaveText('2 times');
+  await expect(items.filter({ hasText: 'NACC' }).locator('.pr-n')).toHaveCount(0);
+  s.p.kill('SIGTERM'); await new Promise(r => s.p.once('exit', r));
+});

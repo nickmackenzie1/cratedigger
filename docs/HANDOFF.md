@@ -854,3 +854,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 - 2026-12-10 (user: "where the album of the year jobs and how can i kick that off and view progress"): the Year-end
   lists page now has "Gathering the lists" at the top: year-lists, yl-megalist and yl-canon with what each is doing
   (sched.progress), last run and note, next run, and Run now; open while one works, checked every 4 s.
+- 2026-12-10 (user, screenshots of Today and Problems: "this could be presented better"): Today with covers (Cover Art
+  Archive through /api/radar/art), New on Radar as a shelf, the shorter lists side by side, this week in years past as a
+  card per year; the shared buttons show on hover or focus (always on touch). Problems groups repeats (count, first and
+  latest, the range of seconds). A locked database in a job (another job writing the same file longer than the 5 s
+  wait) is now a quiet two-minute wait, logged only after ten in a row. station-segues drops last time's _new_n index
+  (index names survive a table rename). Background work's memory limit is 2 GB by default (JOBS_MAX_MB; 384 MB was for
+  the Synology; user: "i have a lot"), and every database cache and mmap is ×4 (SQLITE_MEM_X, 1 = the old sizes), and a held-up note now says which jobs finished in that stretch and the heap in use of its limit.
+  Still open: NACC "no chart found on the page" (naccchart.com may have changed; not reachable from the agent).

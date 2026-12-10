@@ -35,7 +35,13 @@ require('./services/radar');                          // Radar's background jobs
 const routes = [require('./routes/radar'), require('./routes/radio')];
 
 let tick = Date.now();
-setInterval(() => { const lag = Date.now() - tick - 1000; tick = Date.now(); if (lag >= 5000) { const run = sched.list().filter(j => j.state === 'running').map(j => j.label); const m = `background work held up for ${(lag / 1000).toFixed(1)}s${run.length ? ' while running ' + run.join(', ') : ''}`; console.warn(m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
+// a held-up note says which jobs were going in that stretch (running then, or finished during it) and how full the
+// memory was, so the cause can be told apart from the job that happened to be waiting (2026-12-10)
+setInterval(() => { const now = Date.now(), lag = now - tick - 1000, from = tick; tick = now; if (lag >= 5000) {
+  const L = sched.list(), run = L.filter(j => j.state === 'running').map(j => j.label), ended = L.filter(j => j.state !== 'running' && j.last && j.last.at + (j.last.ms || 0) >= from - 500).map(j => j.label);
+  let heap = ''; try { const h = require('v8').getHeapStatistics(); heap = ` · memory ${Math.round(h.used_heap_size / 1048576)} of ${Math.round(h.heap_size_limit / 1048576)} MB`; } catch {}
+  const m = `background work held up for ${(lag / 1000).toFixed(1)}s${run.length ? ' while running ' + run.join(', ') : ''}${ended.length ? '; finished in that time: ' + ended.join(', ') : ''}${heap}`;
+  console.warn(m); problems.record('stuck', m, { ms: lag }); } }, 1000).unref();
 
 const server = http.createServer(async (req, res) => {
   if (!KEY || req.headers['x-cadence-music'] !== KEY) { res.writeHead(403); return res.end(); }
