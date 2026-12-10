@@ -592,7 +592,10 @@ async function backfillJob() {
   const t0 = Date.now();
   try {
     state.pageShows = null; state.backfill = await backfillStep(); if (state.pageShows) await fillShows(8, { ids: state.pageShows });
-    state.slow = 0; const took = Date.now() - t0; slowNote('history page', took);
+    state.slow = 0; const took = Date.now() - t0;
+    // KEXP's own API answering one page of old plays, in the background (2026-12-10: logged 161 times as "KEXP history page
+    // took 3.7s", which read like Stereo's page); only worth a note when it's very slow
+    if (took > 20000) slowNote("API, one page of old plays for filling in the past,", took);
     return { again: Math.max(STEP, took * 3) };
   } catch (e) {
     state.error = 'KEXP history: ' + e.message;

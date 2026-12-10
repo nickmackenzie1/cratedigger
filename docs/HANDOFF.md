@@ -883,3 +883,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Stereo: "Sounds like" (nearest songs you own, by sound) on song pages and in crate mode; a station play's nearest
   songs you own; a sonic path between two songs as a mix; search by sound; seeding the Friday mix and For you. Shown as
   your own songs, labelled "matched by sound" (no model text). Not started: needs AudioMuse running on the box first.
+- 2026-12-10 (user, Problems screenshots): the freezes (8 to 20 s) were not memory (22 of 2,096 MB): every one had
+  db-tidy's TRUNCATE checkpoint finishing in it (it holds the write lock while waiting for readers; main-thread writes
+  then wait up to 5 s each, synchronously). db-tidy now checkpoints PASSIVE first, waits at most 250 ms for the
+  TRUNCATE (sql-job busyMs), and first runs 30 min after a start; no-country first runs at 45 min and breathes between
+  its reads. Not logged as slow any more: audio files (/get/file) and KEXP's API pages for the backfill (only over 20 s,
+  named for what it is). HTTP 502/503/504 and timeouts from outside sites: a quiet retry in 5 minutes, a failure only
+  after five in a row. The year-end pages retry the owned check once on a 503 (the music side starting up).

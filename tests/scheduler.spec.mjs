@@ -96,3 +96,15 @@ test('database is locked: tried again in two minutes, not counted as a failure',
   const r = JSON.parse(out.stdout.trim().split('\n').pop());
   expect(r.fails).toBe(0); expect(r.last.ok).toBe(true); expect(r.last.note).toMatch(/another job was writing the same data/); expect(r.inMin).toBe(2);
 });
+
+// an outside server's hiccup (2026-12-10, KEXP's 502): a quiet retry in five minutes; the sixth in a row is a failure
+test('HTTP 502 from an outside site: tried again quietly, a failure only when it keeps happening', () => {
+  const out = spawnSync(process.execPath, ['-e', `
+    const S = require('./server/lib/scheduler.js');
+    S.add('blip', () => { throw new Error('HTTP 502'); }, { every: 3600000, first: 0, retry: 3600000 });
+    setTimeout(() => { const j = S.list().find(x => x.name === 'blip'); console.log(JSON.stringify({ fails: j.fails, ok: j.last.ok, note: j.last.note, inMin: Math.round((j.next - Date.now()) / 60000) })); process.exit(0); }, 400);
+  `], { env: { ...process.env, SCHEDULER_TICK: '50', DATA_DIR: process.env.TMPDIR || '/tmp' }, encoding: 'utf8' });
+  expect(out.status, out.stderr).toBe(0);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  expect(r).toEqual({ fails: 0, ok: true, note: "The other end didn't answer this time (HTTP 502). Trying again in 5 minutes.", inMin: 5 });
+});

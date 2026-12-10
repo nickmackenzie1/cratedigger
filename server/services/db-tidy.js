@@ -13,7 +13,7 @@ const mb = f => { try { return fs.statSync(f + '-wal').size / 1048576; } catch {
 function fold(file) {
   const { Worker } = require('worker_threads');
   return new Promise(ok => {
-    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file, sql: ['PRAGMA journal_size_limit = 67108864', 'PRAGMA wal_checkpoint(TRUNCATE)'] } });
+    const w = new Worker(path.join(__dirname, '..', 'lib', 'sql-job.js'), { workerData: { file, busyMs: 250, sql: ['PRAGMA journal_size_limit = 67108864', 'PRAGMA wal_checkpoint(PASSIVE)', 'PRAGMA wal_checkpoint(TRUNCATE)'] } });
     w.once('message', m => { w.terminate(); ok(!m.error); }); w.once('error', () => { w.terminate(); ok(false); });
   });
 }
@@ -27,5 +27,5 @@ async function tidy() {
   }
   return out.length ? { note: 'Write-ahead logs: ' + out.join(', ') } : undefined;
 }
-sched.add('db-tidy', tidy, { label: 'Databases: keeping the write-ahead logs small', heavy: true, quiet: true, every: 3 * 3600e3, first: +process.env.DB_TIDY_DELAY || 3 * 60e3, retry: 3600e3 });
+sched.add('db-tidy', tidy, { label: 'Databases: keeping the write-ahead logs small', heavy: true, quiet: true, every: 3 * 3600e3, first: +process.env.DB_TIDY_DELAY || 30 * 60e3, retry: 3600e3 });
 module.exports = { tidy };

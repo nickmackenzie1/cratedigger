@@ -20,15 +20,17 @@
       };
       const ownedCheck = () => {
         const all = (S.data && S.data.all) || []; if (!all.length) return;
-        fetch('api/radio/year-lists/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: all.map(g => ({ artist: g.artist, title: g.title, kind: g.kind })) }) })
+        ownedFetch({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: all.map(g => ({ artist: g.artist, title: g.title, kind: g.kind })) }) })
           .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(v => { S.owned = v; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); });
       };
       const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json().catch(() => ({}))).catch(() => ({ error: 'No answer' }));
+      // the music side answers 503 for a few seconds while it starts (after an update): try once more, quietly
+      const ownedFetch = (u, o) => fetch('api/radio/year-lists/owned', o).then(r => r.status === 503 ? new Promise(ok => setTimeout(ok, 4000)).then(() => fetch('api/radio/year-lists/owned', o)) : r);
       const canonLoad = () => {
         if (S.cLoading) return; S.cLoading = true; const dec = S.decade || null;
         fetch('api/radio/year-lists/canon' + (dec ? '?decade=' + dec : '')).then(r => r.ok ? r.json() : { error: true }).catch(() => ({ error: true }))
           .then(v => { S.cLoading = false; v.decade = dec; S.canon = v; S.cOwned = null; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh();
-            if (v.rows && v.rows.length) fetch('api/radio/year-lists/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: v.rows.slice(0, 300).map(r => ({ artist: r.artist, title: r.title, kind: 'albums' })) }) })
+            if (v.rows && v.rows.length) ownedFetch({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: v.rows.slice(0, 300).map(r => ({ artist: r.artist, title: r.title, kind: 'albums' })) }) })
               .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(o => { S.cOwned = o; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); }); });
       };
       const playsOf = (o, a, t) => { const v = o && window.CadenceSongKey && o[window.CadenceSongKey.songKey(a, t)]; return v && v.plays ? v.plays : 0; };

@@ -5,7 +5,7 @@ const { workerData, parentPort } = require('worker_threads');
 const { DatabaseSync } = require('node:sqlite');
 try {
   const db = new DatabaseSync(workerData.file);
-  db.exec('PRAGMA busy_timeout = 30000');
+  db.exec(`PRAGMA busy_timeout = ${Math.max(0, +workerData.busyMs || 30000)}`);
   for (const s of workerData.sql) db.exec(s);
   db.close(); parentPort.postMessage({ ok: true });
 } catch (e) { parentPort.postMessage({ error: e.message }); }

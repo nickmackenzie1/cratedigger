@@ -88,10 +88,11 @@ async function step() {
   // 3. then its song summary and counts; Radar's genres are looked at again every week
   d.prepare('DELETE FROM st_songs WHERE station = ?').run(ID); d.prepare('DELETE FROM st_counts WHERE station = ?').run(ID);
   d.prepare("DELETE FROM st_meta WHERE k LIKE 'abc:country%'").run();
-  const n = NC.saveArtists([...radarCountry(), ...mbCountry()], null, { v: V });
+  const rc = radarCountry(); await tick(); const mc = mbCountry(); await tick();
+  const n = NC.saveArtists([...rc, ...mc], null, { v: V });
   return { done: true, note: `No country: ${n} country artists left out of the pages` };
 }
 if (process.env.NO_COUNTRY === '1' || (process.env.NO_COUNTRY !== '0' && process.env.STATIONS !== '0')) {
-  sched.add('no-country', step, { label: 'No country: finding the country artists to leave out', heavy: true, quiet: true, every: 7 * 864e5, first: +process.env.NO_COUNTRY_DELAY || 3 * 60e3, retry: 3600e3 });
+  sched.add('no-country', step, { label: 'No country: finding the country artists to leave out', heavy: true, quiet: true, every: 7 * 864e5, first: +process.env.NO_COUNTRY_DELAY || 45 * 60e3, retry: 3600e3 });
 }
 module.exports = { step };

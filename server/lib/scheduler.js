@@ -104,13 +104,19 @@ function run(j) {
   const t0 = Date.now(); j.runAt = t0;
   let p; try { p = Promise.resolve(j.fn()); } catch (e) { p = Promise.reject(e); }
   p.then(r => {
-    j.runs++; j.streak = 0; j.locked = 0; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
+    j.runs++; j.streak = 0; j.locked = 0; j.blips = 0; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: r && r.note ? String(r.note).slice(0, 200) : null }; keep(j); logRun(j);
     if (r && r.done) { j.stopped = true; j.finished = Date.now(); }
     j.next = Date.now() + (r && r.again != null ? ms(r.again, 0) : ms(j.every, 3600e3));
   }, e => {
     const msg = String(e && e.message || e);
     // another job was writing the same database file (a big rebuild can hold it longer than the 5 s anyone waits):
     // not a failure, just a turn to wait for; tried again in two minutes, logged only if it keeps happening (2026-12-10)
+    // an outside site's server hiccup (HTTP 502/503/504, a timeout): tried again in five minutes; logged only if it
+    // keeps happening (2026-12-10: "KEXP: new plays" failed once with KEXP's 502)
+    if (/\bHTTP 50[234]\b|ETIMEDOUT|ECONNRESET|socket hang up|timed? ?out/i.test(msg) && (j.blips || 0) < 5) {
+      j.blips = (j.blips || 0) + 1; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: `The other end didn't answer this time (${msg.slice(0, 80)}). Trying again in 5 minutes.` }; keep(j);
+      j.next = Date.now() + 5 * 60e3; return;
+    }
     if (/database is locked|SQLITE_BUSY/i.test(msg)) {
       j.locked = (j.locked || 0) + 1; j.last = { at: t0, ms: Date.now() - t0, ok: true, note: 'Waited: another job was writing the same data. Trying again in 2 minutes.' }; keep(j);
       j.next = Date.now() + 2 * 60e3;
