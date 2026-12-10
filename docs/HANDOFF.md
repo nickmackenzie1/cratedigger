@@ -812,3 +812,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   Rolling Stone left out: its pages answer 402 through TollBit (the paid-gate rule); its 500 Greatest Albums is in the sheet anyway.
 - 2026-12-10 (user): asked about Dave's Music Database (davesmusicdatabase.blogspot.com): one person's rankings (top songs by year 1890–2025,
   #1 pop songs, top 100 albums of each century) on blog pages, no data files, methodology not stated.
+- Tag and cover art for what Stereo downloads (user, 2026-12-10). Stereo already knows what it fetched (artist, title,
+  album), so when a file lands it can write those tags and the album's cover from the Cover Art Archive into the file
+  (ffmpeg, which is already in the image; no npm packages), credited like everything else. The exact, no-guessing
+  version only; beets on the TV box stays as the safety net for the rest of the library (quiet mode, tags and art
+  only, never moves files, because Stereo keeps track of where each file is).
