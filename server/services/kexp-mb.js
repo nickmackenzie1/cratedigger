@@ -141,6 +141,11 @@ function forName(name) {
   const one = d.prepare('SELECT * FROM kexp_mb_artists WHERE mbid = ?');
   return rows.map(r => ({ ...r, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString(), artist: parse(one.get(r.mbid)) || null, lb: listeners(r.mbid) }));
 }
+// Canadian artists KEXP played since a time (Close to home, 2026-12-10): MusicBrainz's country, area and where they began
+function canadianSince(since) {
+  try { return db().prepare(`SELECT MIN(p.artist) AS artist, COUNT(*) AS n, a.country, a.area, a.begin_area FROM kexp_plays p JOIN kexp_play_ids i ON i.id = p.id JOIN kexp_mb_artists a ON a.mbid = i.artist_mbid
+    WHERE p.airdate >= ? AND (a.country = 'CA' OR a.area IN ('Canada', 'Ontario', 'Kingston') OR a.begin_area IN ('Kingston', 'Ontario', 'Toronto', 'Ottawa', 'Montréal', 'Montreal', 'Vancouver')) GROUP BY a.mbid`).all(Math.floor(+since)); } catch { return []; }
+}
 function artist(id) { return parse(db().prepare('SELECT * FROM kexp_mb_artists WHERE mbid = ?').get(String(id || '').toLowerCase())) || null; }
 function listeners(id) { const r = db().prepare('SELECT listens, listeners FROM kexp_lb WHERE mbid = ?').get(String(id || '')); return r && r.listeners != null ? r : null; }
 // the artists whose main genre on MusicBrainz is plainly country (for the no-country rule). Alt-country, country rock,
@@ -174,4 +179,4 @@ if (K().isOn()) {
   sched.add('kexp-lb', lbStep, { label: 'ListenBrainz: how many people listen to KEXP artists now', quiet: true, every: 864e5, first: +process.env.KEXP_LB_DELAY || 20 * 60e3, retry: 6 * 3600e3 });
   sched.add('kexp-mb', mbStep, { label: 'MusicBrainz: KEXP artists (where from, life span, genres, bands)', quiet: true, every: 864e5, first: +process.env.KEXP_MB_DELAY || 9 * 60e3, retry: 30 * 60e3 });
 }
-module.exports = { lbStep, listeners, saveIds, idsStep, mbStep, parseArtist, forName, artist, countryArtists, diedAround, status };
+module.exports = { canadianSince, lbStep, listeners, saveIds, idsStep, mbStep, parseArtist, forName, artist, countryArtists, diedAround, status };

@@ -36,7 +36,7 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
   // Your records (services/records.js): your Discogs collection and wantlist, KEXP, prices, the record store
   if (p === '/api/radar/records' || p.startsWith('/api/radar/records/')) {
     const R = require('../services/records'), q = Object.fromEntries(url.searchParams), leaf = p.slice('/api/radar/records'.length) || '/';
-    const GET = { '/': R.overview, '/shelf': R.shelf, '/radio': R.radio, '/price': R.price, '/wants': R.wants, '/booth': R.booth, '/collector': R.collector, '/year': R.year, '/lookup': R.lookup, '/mix': R.crateMix, '/spins': R.spins, '/sides': R.sides };
+    const GET = { '/': R.overview, '/hunting': R.hunting, '/shelf': R.shelf, '/radio': R.radio, '/price': R.price, '/wants': R.wants, '/booth': R.booth, '/collector': R.collector, '/year': R.year, '/lookup': R.lookup, '/mix': R.crateMix, '/spins': R.spins, '/sides': R.sides };
     const POST = { '/build': R.build, '/pull': R.pull, '/pulled': R.pulledIt, '/rate': R.rate, '/move': R.move, '/crate': R.newCrate, '/top': R.setTop, '/add': R.add, '/note': R.note, '/spin': R.spin };
     const fn = req.method === 'GET' ? GET[leaf] : req.method === 'POST' ? POST[leaf] : null;
     if (!fn) return send(res, 404, { error: 'Not found' });

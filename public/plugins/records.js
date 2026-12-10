@@ -155,6 +155,16 @@
             <button class="btn sm" data-r="booth" data-rid="${+w.rid}">${ic('headphones')} Listen</button><a class="rc-small" href="${dg(w.rid)}" target="_blank" rel="noopener">On Discogs</a></div></li>`).join('')}</ul>`}</div>`;
       };
 
+      // ---- Worth hunting (2026-12-10): records the critics, the vinyl buyers and KEXP agree on, not on your shelf ----
+      const huntHtml = () => {
+        const d = load('hunting', '/hunting', 10 * 60e3); if (!d) return api.ui.skeleton(4);
+        if (d.error) return `<p class="muted">${E(d.error)}</p>`;
+        const why = r => [r.lists && `on ${r.lists} publications' ${d.year} lists${r.best ? ` (best #${r.best})` : ''}`, r.vinyl && `UK vinyl chart, peaked at #${r.vinyl.peak} in the last 8 weeks (${r.vinyl.weeks} week${r.vinyl.weeks === 1 ? '' : 's'})`, r.kexp && `KEXP played it ${r.kexp} times in the last 90 days`].filter(Boolean);
+        return `<div class="rc-card"><h3>Worth hunting</h3><p class="muted">Records the year-end lists, the UK vinyl chart and KEXP agree on that aren't on your shelf${d.shelf ? '' : ' (connect Discogs to leave out what you have)'}. More than one of them agreeing puts a record higher.</p>
+          ${!d.list.length ? '<p class="muted">Nothing yet: the year-end lists, the vinyl chart and KEXP\'s plays fill this in as they come in.</p>' : `<ul class="rc-list">${d.list.map(r => `<li class="rc-li"><div class="rc-pi"><div class="rc-pt"><b>${E(r.title)}</b> <span class="muted">· ${E(r.artist)}</span></div>
+            <div class="muted rc-small">${why(r).map(E).join(' · ')}</div>
+            <div class="rc-small">${r.want ? `On your wantlist${r.want.lowest != null ? ` · from ${E(money(r.want.lowest, r.want.curr))} on Discogs` : ''}` : `<a href="https://www.discogs.com/search/?type=release&format_exact=Vinyl&q=${encodeURIComponent(r.artist + ' ' + r.title)}" target="_blank" rel="noopener">Look for it on Discogs</a>`}</div></div></li>`).join('')}</ul>`}</div>`;
+      };
       // ---- Collector ----
       const cardHtml = (k, label, r, line) => r ? `<button class="rc-holo${S.flipped.has(k) ? ' flip' : ''}" data-r="flip" data-k="${E(k)}" aria-label="${E(label)}: ${E(r.artist + ' – ' + r.title)}"><span class="rc-face rc-front"><span class="rc-hl">${E(label)}</span>${cover(r)}<span class="rc-tt">${E(r.title)}</span><span class="rc-ta">${E(r.artist)}</span></span><span class="rc-face rc-back"><span class="rc-hl">${E(label)}</span><span class="rc-line">${line}</span></span></button>` : '';
       const collectorHtml = () => {
@@ -244,8 +254,8 @@
         else if (ov.off) body = `<div class="rc-card"><h3>Connect Discogs</h3><p class="muted">Paste a Discogs token in Settings → Connections (discogs.com → Settings → Developers → Generate new token). Your collection and wantlist are copied to your NAS every few hours.</p></div>`;
         else if (ov.pending) body = `<div class="rc-card"><p class="muted">Copying your Discogs collection and wantlist. This takes a minute or two the first time.</p></div>`;
         else {
-          const tabs = chips('tab', S.tab, [['shelf', 'Shelf'], ['radio', 'On the radio'], ['wants', 'Wantlist'], ['collector', 'Collector'], ['store', 'Record store'], ['turntable', 'On the turntable']]);
-          const inner = S.tab === 'radio' ? radioHtml() : S.tab === 'wants' ? wantsHtml(ov) : S.tab === 'collector' ? collectorHtml() : S.tab === 'store' ? storeHtml(ov) : S.tab === 'turntable' ? turntableHtml() : shelfHtml(ov);
+          const tabs = chips('tab', S.tab, [['shelf', 'Shelf'], ['radio', 'On the radio'], ['hunt', 'Worth hunting'], ['wants', 'Wantlist'], ['collector', 'Collector'], ['store', 'Record store'], ['turntable', 'On the turntable']]);
+          const inner = S.tab === 'hunt' ? huntHtml() : S.tab === 'radio' ? radioHtml() : S.tab === 'wants' ? wantsHtml(ov) : S.tab === 'collector' ? collectorHtml() : S.tab === 'store' ? storeHtml(ov) : S.tab === 'turntable' ? turntableHtml() : shelfHtml(ov);
           body = `<p class="muted rc-sum">${pl(ov.records, 'record')} · ${pl(ov.wants, 'want')}${ov.value && ov.value.latest ? ` · worth about ${E(money(ov.value.latest.med, ov.curr))}` : ''} · copied from Discogs ${E(when(ov.at))}${ov.details && ov.details.cached < ov.details.total ? ` · details for ${ov.details.cached.toLocaleString()} of ${ov.details.total.toLocaleString()} filled in` : ''}</p>${tabs}<div class="rc-in">${inner}</div>`;
         }
         // keep what you're typing when the page redraws

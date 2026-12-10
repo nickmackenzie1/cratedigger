@@ -20,6 +20,7 @@ test.beforeAll(async () => {
   const ins = k.prepare('INSERT INTO kexp_plays (airdate, artist, song, album, show_id) VALUES (?, ?, ?, ?, ?)');
   ins.run(T('2020-01-01T18:00:00Z'), 'Old Band', 'Old Song', 'Old', null);
   ins.run(T('2021-06-15T16:00:00Z'), 'Wet Leg', 'Chaise Longue', 'Wet Leg', 1); ins.run(T('2021-07-15T16:00:00Z'), 'Wet Leg', 'Chaise Longue', 'Wet Leg', null);
+  for (let i = 0; i < 9; i++) ins.run(Math.floor(Date.now() / 1000) - 86400 * (i + 2), 'DIIV', 'Soul-net', 'Zirp!', null);   // KEXP's recent rotation
   k.exec(`CREATE TABLE kexp_songs (k TEXT PRIMARY KEY, artist TEXT, song TEXT, plays INTEGER NOT NULL, first_at INTEGER, last_at INTEGER) WITHOUT ROWID;
     INSERT INTO kexp_songs VALUES ('wet leg|chaise longue', 'Wet Leg', 'Chaise Longue', 2, ${T('2021-06-15T16:00:00Z')}, ${T('2021-07-15T16:00:00Z')});`);
   k.close();
@@ -37,6 +38,7 @@ test.beforeAll(async () => {
     CREATE TABLE ch_songs (chart TEXT NOT NULL, k TEXT NOT NULL, ak TEXT, title TEXT, artist TEXT, peak INTEGER, peak_week TEXT, first_week TEXT, last_week TEXT, weeks INTEGER, PRIMARY KEY (chart, k)) WITHOUT ROWID;
     INSERT INTO ch_entries (chart, week, pos, title, artist) VALUES ('uk_singles', '2019-01-04', 1, 'x', 'x'), ('uk_singles', '2022-02-04', 56, 'Chaise Longue', 'Wet Leg'),
       ('nacc', '2026-12-08', 1, 'ZIRP!', 'DIIV'), ('nacc', '2026-12-08', 2, 'The Holy Cross Tigers', 'Twisted Teens');
+    INSERT INTO ch_entries (chart, week, pos, title, artist, k) VALUES ('uk_vinyl_albums', '${new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)}', 3, 'Zirp!', 'DIIV', 'diiv|zirp'), ('uk_vinyl_albums', '${new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)}', 9, 'Only Vinyl', 'Wax Band', 'wax band|only vinyl');
     INSERT INTO ch_songs VALUES ('uk_singles', 'wet leg|chaise longue', 'wet leg', 'Chaise Longue', 'Wet Leg', 56, '2022-02-04', '2022-02-04', '2022-02-11', 2),
       ('uk_albums', 'wet leg|wet leg', 'wet leg', 'Wet Leg', 'Wet Leg', 1, '2022-04-15', '2022-04-15', '2022-06-01', 8);`);
   c.close();
@@ -46,7 +48,11 @@ test.beforeAll(async () => {
     CREATE TABLE yl_entries (url TEXT NOT NULL, n INTEGER NOT NULL, pos INTEGER, artist TEXT NOT NULL, title TEXT NOT NULL, extra TEXT, kind TEXT, ak TEXT, k TEXT, PRIMARY KEY (url, n)) WITHOUT ROWID;
     INSERT INTO yl_sites (id, name, start) VALUES ('npr.org', 'NPR Music', '[]');
     INSERT INTO yl_pages (url, site, year, title, kind, status) VALUES ('https://npr.example/best-2022', 'npr.org', 2022, 'The 50 Best Albums of 2022', 'albums', 'read');
-    INSERT INTO yl_entries VALUES ('https://npr.example/best-2022', 1, 7, 'Wet Leg', 'Wet Leg', NULL, 'albums', 'wet leg', 'wet leg|wet leg');`);
+    INSERT INTO yl_entries VALUES ('https://npr.example/best-2022', 1, 7, 'Wet Leg', 'Wet Leg', NULL, 'albums', 'wet leg', 'wet leg|wet leg');
+    INSERT INTO yl_sites (id, name, start) VALUES ('pitchfork.com', 'Pitchfork', '[]');
+    INSERT INTO yl_pages (url, site, year, title, kind, status) VALUES ('https://npr.example/best-now', 'npr.org', ${new Date().getUTCMonth() >= 5 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1}, 'Best albums', 'albums', 'read'),
+      ('https://pf.example/best-now', 'pitchfork.com', ${new Date().getUTCMonth() >= 5 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1}, 'Best albums', 'albums', 'read');
+    INSERT INTO yl_entries VALUES ('https://npr.example/best-now', 1, 2, 'DIIV', 'Zirp!', NULL, 'albums', 'diiv', 'diiv|zirp'), ('https://pf.example/best-now', 1, 5, 'DIIV', 'Zirp!', NULL, 'albums', 'diiv', 'diiv|zirp');`);
   y.close();
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), KEXP_LOG: '1', KEXP_LOG_DELAY: '99999999', KEXP_BACKFILL_DAYS: '0', RADIO_HISTORY: '0', STATIONS: '0', CHARTS: '0', YL: '0', YL_BUILTIN: '0', KEXP_API: 'http://127.0.0.1:9' }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { if ((await fetch(B + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
@@ -100,4 +106,10 @@ test("an artist's journey: every first, in date order", async () => {
     ['2022-12-31', 'lists', 'On 1 year-end list for 2022']]);
   expect(j.events[0].detail).toBe('Chaise Longue · The Morning Show · with John Richards');
   expect(j.events[3].late).toBe(true);   // no UK albums week here before KEXP's first play
+});
+
+test('records worth hunting: where the lists, the vinyl chart and KEXP agree', async () => {
+  const h = await (await fetch(B + '/api/radar/records/hunting')).json();
+  expect(h.list.map(r => r.title)).toEqual(['Zirp!', 'Only Vinyl']);                         // agreeing puts it first
+  expect(h.list[0]).toMatchObject({ lists: 2, best: 2, vinyl: { peak: 3, weeks: 1 }, kexp: 9 });
 });

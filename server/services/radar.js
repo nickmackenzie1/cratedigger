@@ -400,6 +400,9 @@ async function closeToHome() {
   let shows = []; try { const S = await showsLib(); shows = S.cachedShows(); if (!shows.length) { await (await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'shows.mjs')).href)).shows([]).catch(() => {}); shows = S.cachedShows(); } } catch (e) {}
   for (const e of shows.filter(x => String(x.id).startsWith('kl:'))) for (const a of (e.artists || []).slice(0, 4)) hit(a, 'kingston', `playing ${e.venue || 'Kingston'}${e.date ? ' on ' + new Date(e.date + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : ''}`, 3);
   for (const s of store.signals({ since: t - 60 * 86400, source: 'earshot', limit: 2000 })) hit(s.artist, 'canada', `on the !earshot charts${s.best_rank ? ' (best #' + s.best_rank + ')' : ''}`, 2);
+  // KEXP (2026-12-10, "marrying the data"): Canadian artists KEXP played in the last 60 days, by MusicBrainz's country and area
+  try { for (const r of require('./kexp-mb').canadianSince(t - 60 * 86400)) { const kingston = /kingston/i.test((r.begin_area || '') + ' ' + (r.area || ''));
+    hit(r.artist, kingston ? 'kingston' : 'canada', `played on KEXP${r.n > 1 ? ` ${r.n} times` : ''}`, kingston ? 3 : Math.min(3, 1 + r.n / 4)); } } catch (e) {}
   // MusicBrainz / TheAudioDB answers already kept for these (no new look-ups from here)
   for (const a of A.values()) {
     const mb = store.getKv('mba:' + a.key) || {}, ad = store.getKv('adb:' + a.key) || {}, wd = store.getKv('wdo:' + a.key);
@@ -410,6 +413,9 @@ async function closeToHome() {
     } else if (/kingston/i.test(mb.from || '') && mb.country !== 'JM') { a.kingston += 3; a.why.unshift('from Kingston'); }
     else if (mb.country === 'CA' || /canada/i.test(ad.country || '')) { a.canada += 2; a.why.unshift('Canadian'); }
   }
+  // college radio (NACC's latest top 30) for the ones already known to be from here (2026-12-10)
+  try { const CHd = require('./charts').open(), w = (CHd.prepare("SELECT MAX(week) AS w FROM ch_entries WHERE chart = 'nacc'").get() || {}).w;
+    if (w) for (const r of CHd.prepare("SELECT pos, artist FROM ch_entries WHERE chart = 'nacc' AND week = ?").all(w)) { const a = A.get(norm(r.artist)); if (a && (a.kingston > 0 || a.canada > 0)) { a.canada += 1; a.why.push(`on college radio's chart (NACC #${r.pos})`); } } } catch (e) {}
   // how much Radar's sources are talking about them: mentions in the last 30 days
   const buzz = new Map(); try { for (const r of store.signals({ since: t - 30 * 86400, limit: 50000 })) { const k = r.artist_key || norm(r.artist); if (A.has(k)) buzz.set(k, (buzz.get(k) || 0) + 1); } } catch (e) {}
   let nfm = new Set(); try { nfm = new Set((await fyLib()).nfmCfg().artists.map(norm)); } catch (e) {}

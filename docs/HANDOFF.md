@@ -779,3 +779,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   journey" (replaces Heard it first there): every first in date order — formed or born (MusicBrainz), Radar first
   spotted them, first Writers post, KEXP's first play and DJ, each station's first play, each chart entered and peak,
   the year-end lists by year; a station or chart whose history here starts after KEXP's first play is marked.
+- 2026-12-10, batch 4. Your records, new tab "Worth hunting" (records.hunting, /api/radar/records/hunting): records
+  not on your shelf that this year's year-end lists (2+ publications), the UK Official Vinyl Albums Chart (last 8
+  weeks) and KEXP (8+ plays in 90 days) agree on; more of them agreeing ranks higher; each with its reasons and the
+  Discogs price when it's on your wantlist. Radar's Close to home: Canadian artists KEXP played in the last 60 days
+  (MusicBrainz country/area/begin area; Kingston ones in the Kingston column), and college radio (NACC's latest top 30)
+  added as a reason for the ones known to be from here. !earshot's chart page has been stale since 2021.

@@ -350,4 +350,25 @@ async function sides({ rid } = {}) {
   let r = await d.release(+rid); if (!r.tl) r = await d.release(+rid, { fresh: true });
   return { rid: +rid, artist: r.artist, title: r.title, year: r.year, cover: r.cover, tracks: r.tl || [] };
 }
-module.exports = { spin, spins, sides, build, overview, shelf, pull, pulledIt, rate, move, newCrate, crateMix, radio, radioStep, price, wants, setTop, priceStep, booth, collector, collectorStep, year, lookup, add, note, verdict };
+// Records worth hunting (user, 2026-12-09, "all of them"): records the critics, the vinyl buyers and KEXP agree on,
+// that aren't on your shelf: this year's albums on 2+ year-end lists, the UK Official Vinyl Albums Chart of the last
+// 8 weeks, and KEXP's most-played albums of the last 90 days. Each with why it's here, and the Discogs price when it's
+// on your wantlist. Nothing invented: every reason is a count from saved data.
+async function hunting() {
+  const SK = require('../lib/songkey'), path = require('path'), fs = require('fs'), DATA = process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data');
+  const ro = (f, fn) => { const file = path.join(DATA, f); if (!fs.existsSync(file)) return []; const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(file, { readOnly: true }); try { return fn(db); } catch { return []; } finally { db.close(); } };
+  const m = new Map(), get = (artist, title) => { const k = SK.songKey(String(artist).split(/,\s*|\s+&\s+/)[0], title); let x = m.get(k); if (!x) m.set(k, x = { k, artist, title, lists: 0, best: null, vinyl: null, kexp: 0 }); return x; };
+  const y = new Date().getUTCMonth() >= 5 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+  for (const r of ro('yearlists.db', db => db.prepare(`SELECT MIN(e.artist) AS artist, MIN(e.title) AS title, COUNT(DISTINCT p.site) AS sites, MIN(COALESCE(e.pos, 999)) AS best FROM yl_entries e JOIN yl_pages p ON p.url = e.url
+      WHERE p.status = 'read' AND p.year = ? AND e.kind = 'albums' AND p.site != 'albumoftheyear.org' GROUP BY e.k HAVING sites >= 2`).all(y))) { const x = get(r.artist, r.title); x.lists = r.sites; x.best = r.best < 999 ? r.best : null; }
+  const since = new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10);
+  for (const r of ro('charts.db', db => db.prepare("SELECT MIN(artist) AS artist, MIN(title) AS title, MIN(pos) AS peak, COUNT(*) AS weeks FROM ch_entries WHERE chart = 'uk_vinyl_albums' AND week >= ? GROUP BY k").all(since))) { const x = get(r.artist, r.title); x.vinyl = { peak: r.peak, weeks: r.weeks }; }
+  try { for (const r of require('./kexp-log').open().prepare("SELECT MIN(artist) AS artist, MIN(album) AS album, COUNT(*) AS n FROM kexp_plays WHERE airdate >= ? AND album IS NOT NULL AND album != '' AND artist NOT LIKE 'Various%' GROUP BY artist COLLATE NOCASE, album COLLATE NOCASE HAVING n >= 8").all(Math.floor(Date.now() / 1000) - 90 * 86400)) get(r.artist, r.album).kexp = r.n; } catch {}
+  const d = await D(), x = d.discogsData(), mine = new Set(), wanted = new Map();
+  const key = r => SK.songKey(String(r.artist).split(/,\s*|\s+&\s+/)[0], String(r.title).replace(/\s*\((deluxe|expanded|remaster(ed)?|\d+(th|st|nd|rd) anniversary)[^)]*\)\s*$/i, ''));
+  if (x) { for (const r of x.collection) mine.add(key(r)); for (const w of x.wants) { const c = d.releaseCached(w.rid), st = (await ST()).getKv('dgs:' + w.rid); wanted.set(key(w), { rid: w.rid, lowest: st?.lowest ?? c?.lowest ?? null, curr: st?.curr || c?.curr || d.CURR() }); } }
+  const list = [...m.values()].filter(r => !mine.has(r.k)).map(r => ({ ...r, score: r.lists * 3 + (r.vinyl ? 4 + r.vinyl.weeks : 0) + Math.min(10, r.kexp / 5) + ((r.lists ? 1 : 0) + (r.vinyl ? 1 : 0) + (r.kexp ? 1 : 0) - 1) * 6, want: wanted.get(r.k) || null }))
+    .sort((a, b) => b.score - a.score).slice(0, 60);
+  return { year: y, list, shelf: !!x };
+}
+module.exports = { hunting, spin, spins, sides, build, overview, shelf, pull, pulledIt, rate, move, newCrate, crateMix, radio, radioStep, price, wants, setTop, priceStep, booth, collector, collectorStep, year, lookup, add, note, verdict };
