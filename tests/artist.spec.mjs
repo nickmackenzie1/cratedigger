@@ -71,7 +71,7 @@ test('artist page: from a Radar pick to everything about them', async ({ page })
   // MusicBrainz fills in a few seconds later (looked up in the background)
   await expect(page.locator('.ap-facts')).toContainText('Toronto', { timeout: 15000 });
   await expect(page.locator('.ap-facts')).toContainText('since 2019');
-  await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveAttribute('href', 'https://glasslantern.bandcamp.com/');
+  await expect(page.locator('.ap-links a.btn', { hasText: 'Buy on Bandcamp' })).toHaveAttribute('href', 'https://glasslantern.bandcamp.com/');   // Bandcamp: the button, not a second link (2026-12-10)
   await expect(page.locator('.ap-lk a', { hasText: 'Website' })).toHaveAttribute('href', 'https://glasslantern.example');
   await expect(page.locator('.ap-tags')).toContainText('shoegaze');
   // sounds like: artists mentioned together with them, each a way to wander on
@@ -235,4 +235,34 @@ test('artist pages: shows from setlist.fm, live recordings, reviews; Shows lists
   const loc = await (await fetch(B + '/api/radio/artist-extra/local')).json();
   expect(loc.shows.map(x => x.artist)).toEqual(['Glass Lantern']);      // Kingston, NY left out
   expect(errs).toEqual([]);
+});
+
+// the hero (2026-12-10: "the top part could be cooler using the images in a creative way"): fanart across the top, the
+// band's logo over it (the name kept for screen readers), the cut-out on the right, the page tinted from the photo
+test('with fanart: the hero, with the logo over the photo, the cut-out, and a tint; links one of each', async ({ page }) => {
+  // a 2×2 reddish PNG for every picture, so the tint has a colour to find
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHxkzMDAwMAAAMf4E/K7KyzIAAAAASUVORK5CYII=', 'base64');
+  await page.route(/\/api\/(logo|favicon)\?/, r => r.fulfill({ status: 200, contentType: 'image/png', body: png }));
+  await page.route(/\/api\/radar\/artist\?/, async r => {
+    const res = await r.fetch(), j = await res.json();
+    if (j && j.adb) { j.adb.fanart = 'https://r2.theaudiodb.com/images/media/artist/fanart/gl.jpg'; j.adb.cutout = 'https://r2.theaudiodb.com/images/media/artist/cutout/gl.png'; }
+    if (j && j.listen) j.listen.push({ kind: 'website', url: 'https://label.example/glass-lantern' }, { kind: 'website', url: 'https://label.example/glass-lantern/' });
+    r.fulfill({ response: res, json: j });
+  });
+  await expect.poll(async () => !!(await fetch(B + '/api/radar/artist?fresh=1&name=Glass%20Lantern').then(r => r.json())).adb, { timeout: 20000 }).toBe(true);
+  await page.goto(B + '/');
+  await page.evaluate(() => window.CadenceArtist.open('Glass Lantern'));
+  const hero = page.locator('.ap-hero');
+  await expect(hero).toHaveAttribute('style', /fanart%2Fgl\.jpg/);
+  await expect(hero.locator('.ap-hlogo')).toHaveAttribute('src', /logo%2Fgl\.png/);
+  await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');            // still there, for screen readers
+  await expect(page.locator('.ap-head h2')).toHaveClass(/ap-vh/);
+  await expect(hero.locator('.ap-cut')).toHaveAttribute('src', /cutout%2Fgl\.png/);
+  await expect(hero.locator('.ap-facts')).toContainText('4 members');
+  await expect(page.locator('.ap-banner')).toHaveCount(0); await expect(page.locator('.ap-img')).toHaveCount(0);
+  await expect.poll(() => page.locator('.ap').evaluate(e => e.style.getPropertyValue('--ap-tint'))).toMatch(/^rgb\(/);
+  // links: Bandcamp has its button, and each kind shows once (a second website by its own address)
+  await expect(page.locator('.ap-lk a', { hasText: 'Bandcamp' })).toHaveCount(0);
+  const names = await page.locator('.ap-lk a span').allTextContents();
+  expect(new Set(names).size).toBe(names.length);
 });

@@ -890,3 +890,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   its reads. Not logged as slow any more: audio files (/get/file) and KEXP's API pages for the backfill (only over 20 s,
   named for what it is). HTTP 502/503/504 and timeouts from outside sites: a quiet retry in 5 minutes, a failure only
   after five in a row. The year-end pages retry the owned check once on a 503 (the music side starting up).
+- 2026-12-10 (user: "the top part could be cooler using the images in a creative way"): artist pages with TheAudioDB
+  fanart get a hero: the fanart across the top (slow drift, off with reduced motion), the band's logo over it (the h2
+  kept for screen readers, shown if the logo fails), the cut-out standing on the right, and --ap-tint from the photo's
+  livelier pixels on the gradient, the stat tiles and the tab underline. Without fanart: banner and photo as before.
+  Links: Bandcamp only as its button; one of each kind (a second website by its address).

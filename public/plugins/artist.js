@@ -626,7 +626,10 @@
         ].filter(Boolean);
         // every link once: MusicBrainz and TheAudioDB's, the ones KEXP's DJs posted, and the blogs' listen links
         const seenL = new Set(), allLinks = [...links.map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind })), ...djl.map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind, dj: true })), ...(d.listen || []).map(l => ({ url: l.url, label: LINK_NAMES[l.kind] || l.kind, kind: l.kind }))]
-          .filter(l => { let pth = ''; try { pth = new URL(l.url, location.href).pathname.replace(/\/$/, ''); } catch (e) {} const key = host(l.url) + pth; if (seenL.has(key) || /bandcamp\.com/.test(l.url) && seenL.has('bc')) return false; seenL.add(key); if (/bandcamp\.com/.test(l.url)) seenL.add('bc'); return true; });
+          .filter(l => { let pth = ''; try { pth = new URL(l.url, location.href).pathname.replace(/\/$/, ''); } catch (e) {} const key = host(l.url) + pth; if (seenL.has(key) || /bandcamp\.com/.test(l.url) && seenL.has('bc')) return false; seenL.add(key); if (/bandcamp\.com/.test(l.url)) seenL.add('bc'); return true; })
+          // one of each (2026-12-10: "Website" and "YouTube" showed twice): Bandcamp has its own button; a second website
+          // shows its own address; any other second one of a kind goes
+          .filter(l => !/bandcamp\.com/.test(l.url)).filter((l, i, a) => { const before = a.slice(0, i).some(x => x.label === l.label); if (!before) return true; if (l.kind === 'website') { l.label = host(l.url).replace(/^www\./, ''); return !a.slice(0, i).some(x => x.label === l.label); } return false; });
         const fday = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
         const jrOk = !!(jr && !jr.error && jr.events && jr.events.length > 1);
         const journeyHtml = () => {
@@ -696,12 +699,22 @@
             ${window.CadenceCoverFlow ? '' : `<p class="ap-relplay">${mb.releases.slice(0, 6).map(r => `<button class="btn" data-pv data-a="${E(d.name)}" data-t="${E(r.title)}">${api.ui.icon('play')}${E(r.title)}</button>`).join('')}</p>`}</section>` : ''}${DG.artistBlock(d.name) ? `<section class="ap-wide"><h3>${api.ui.icon('circle-dot')}Your records</h3>${DG.artistBlock(d.name)}</section>` : ''}`,
           live: `<div class="ap-cols2">${extras(d) || '<p class="muted">No shows or recordings found yet.</p>'}</div>`,
         };
-        el.innerHTML = `<div class="ap">
-          ${ad && ad.banner ? `<img class="ap-banner" src="${E(kept(ad.banner))}" alt="" width="1000" height="185" onerror="this.remove()">` : ''}
-          <header class="ap-head${ad && ad.fanart && !ad.banner ? ' ap-fan' : ''}"${ad && ad.fanart && !ad.banner ? ` style="--fan:url('${E(kept(ad.fanart))}')"` : ''}>${art ? `<img class="ap-img" src="${E(art)}" alt="" width="150" height="150" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'ap-img ap-noimg'}))">` : !ad && d.adbPending ? '<i class="ap-img sk"></i>' : `<i class="ap-img ap-noimg">${api.ui.icon('user')}</i>`}
-            <div class="ap-hd">${ad && ad.logo && !ad.banner ? `<span class="ap-logo"><img src="${E(kept(ad.logo))}" alt="${E(d.name)} logo" onerror="this.parentNode.remove()"></span>` : ''}<h2>${E(d.name)}</h2>${mb && mb.disambiguation ? `<p class="muted ap-dis">${E(mb.disambiguation)}</p>` : ''}
+        // the hero (2026-12-10: "the top part could be cooler using the images in a creative way"): TheAudioDB's wide
+        // fanart photo across the top, drifting slowly; the band's own logo over it (the name in big type when there's
+        // none); their cut-out photo standing on the right; the page tinted with a colour from the photo. Artists
+        // without fanart keep the banner and photo as before.
+        const hero = !!(ad && ad.fanart);
+        const heroHtml = hero ? `<section class="ap-hero" style="--fan:url('${E(kept(ad.fanart))}')"><div class="ap-hero-clip" aria-hidden="true"><i class="ap-hero-bg"></i></div>
+            ${ad.cutout ? `<img class="ap-cut" src="${E(kept(ad.cutout))}" alt="" onerror="this.remove()">` : ''}
+            <div class="ap-hero-txt">${ad.logo ? `<img class="ap-hlogo" src="${E(kept(ad.logo))}" alt="" onerror="var h=this.parentNode.querySelector('h2');if(h)h.classList.remove('ap-vh');this.remove()">` : ''}<h2${ad.logo ? ' class="ap-vh"' : ''}>${E(d.name)}</h2>
+              ${mb && mb.disambiguation ? `<p class="ap-dis">${E(mb.disambiguation)}</p>` : ''}${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
+              ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}</div></section>` : '';
+        el.innerHTML = `<div class="ap${hero ? ' ap-hashero' : ''}">
+          ${!hero && ad && ad.banner ? `<img class="ap-banner" src="${E(kept(ad.banner))}" alt="" width="1000" height="185" onerror="this.remove()">` : ''}
+          <header class="ap-head">${heroHtml}${hero ? '' : art ? `<img class="ap-img" src="${E(art)}" alt="" width="150" height="150" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'ap-img ap-noimg'}))">` : !ad && d.adbPending ? '<i class="ap-img sk"></i>' : `<i class="ap-img ap-noimg">${api.ui.icon('user')}</i>`}
+            <div class="ap-hd">${hero ? '' : `${ad && ad.logo && !ad.banner ? `<span class="ap-logo"><img src="${E(kept(ad.logo))}" alt="${E(d.name)} logo" onerror="this.parentNode.remove()"></span>` : ''}<h2>${E(d.name)}</h2>${mb && mb.disambiguation ? `<p class="muted ap-dis">${E(mb.disambiguation)}</p>` : ''}
               ${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
-              ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}
+              ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}`}
               ${d.called && d.called.lead > 0 ? `<p class="ap-called">${api.ui.icon('trophy')}Radar spotted them on ${E(d.called.via)}, ${d.called.milestones.map(m => `${m.days} days before ${E(m.what)}`).join(' and ')}</p>` : ''}
               ${d.sound ? `<p class="muted ap-sound" title="Read from the previews you've played">${api.ui.icon('audio-waveform')}${E(d.sound.words)} <span>(from ${d.sound.songs} preview${d.sound.songs === 1 ? '' : 's'})</span></p>` : ''}
               <div class="ap-acts">${(() => { if (!window.CadenceFollow.loaded()) window.CadenceFollow.load(); const f = window.CadenceFollow.has(d.name); return `<button class="btn${f ? '' : ' primary'}" data-follow="${E(d.name)}" aria-pressed="${f}">${api.ui.icon(f ? 'user-check' : 'user-plus')}${f ? 'Following' : 'Follow'}</button>`; })()}<button class="btn" data-pv data-a="${E(d.name)}">${api.ui.icon('play')}Play a preview</button>${(() => { const on = window.CadencePreview.want.has(d.name, null);
@@ -716,9 +729,22 @@
           <div class="ap-pane">${pane[T] || pane.overview}</div>
           <p class="muted ap-src-note">From Music Radar's sources, KEXP's playlist, the other stations' histories, the charts, the year-end lists, the blogs on Writers, MusicBrainz and TheAudioDB.</p></div>`;
         el.querySelectorAll('[data-aptab]').forEach(b => b.onclick = () => { AP.tab = b.dataset.aptab; api.ui.refresh(); window.scrollTo({ top: Math.min(window.scrollY, (el.querySelector('.ap-tabs') || el).offsetTop - 60) }); });
+        if (hero) tintFor(kept(ad.photo || ad.fanart), c => { const a = el.querySelector('.ap'); if (a && c) a.style.setProperty('--ap-tint', c); });
         const kb = el.querySelector('[data-ap="kexp"]'); if (kb) kb.onclick = () => window.CadenceKexpHistory ? window.CadenceKexpHistory.artist(d.name) : api.ui.navigate('view-kexp-history');
       } });
 
+      // a colour from the artist's photo, for the page's tint: the average of its livelier pixels (kept per photo)
+      const TINT = new Map();
+      function tintFor(url, cb) {
+        if (!url) return cb(null); if (TINT.has(url)) return cb(TINT.get(url));
+        const img = new Image(); img.onload = () => { try {
+          const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 32, 32);
+          const d = x.getImageData(0, 0, 32, 32).data; let r = 0, g = 0, b = 0, w = 0;
+          for (let i = 0; i < d.length; i += 4) { const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx ? (mx - mn) / mx : 0, lum = (mx + mn) / 510;
+            if (lum < .08 || lum > .92) continue; const k = .15 + sat * sat; r += R * k; g += G * k; b += B * k; w += k; }
+          const v = w ? `rgb(${Math.round(r / w)}, ${Math.round(g / w)}, ${Math.round(b / w)})` : null; TINT.set(url, v); cb(v);
+        } catch (e) { cb(null); } }; img.onerror = () => cb(null); img.src = url;
+      }
       // a tiny rank line (lower rank = higher on the chart = higher on the line)
       function spark(ranks) {
         const w = 120, h = 24, max = Math.max(...ranks), min = Math.min(...ranks), span = Math.max(1, max - min);
@@ -771,6 +797,22 @@
         .mx-t{flex:1;min-width:0;display:flex;flex-direction:column} .mx-t .muted{font-size:12px} .mx-bc{font-size:12px;color:var(--muted);white-space:nowrap} .mx h3{margin:14px 0 4px;font-size:15px}
         .ap-sim{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 16px} .ap-sim li{display:flex;align-items:center;gap:8px;min-width:0} .ap-sim li>div{display:flex;flex-direction:column;min-width:0} .ap-sim .muted{font-size:12px} .ap-wide h3 svg{width:16px;height:16px;vertical-align:-2px;margin-right:6px;color:var(--muted)}
         .ap-called{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--accent);margin:2px 0 6px} .ap-called svg{width:14px;height:14px;flex:none}
+        .ap-hashero .ap-head{flex-direction:column;align-items:stretch;gap:14px}
+        .ap-hero{position:relative;isolation:isolate;min-height:clamp(260px,34vw,400px);display:flex;align-items:flex-end;margin:0 0 2px}
+        .ap-hero-clip{position:absolute;inset:0;overflow:hidden;border-radius:var(--r-l);z-index:-1}
+        .ap-hero-bg{position:absolute;inset:-5%;background:var(--fan) center 30%/cover;animation:ap-drift 38s ease-in-out infinite alternate}
+        .ap-hero-clip::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.78) 0%,color-mix(in srgb,var(--ap-tint,#000) 45%,rgba(0,0,0,.35)) 42%,transparent 78%),linear-gradient(to right,rgba(0,0,0,.45),transparent 65%)}
+        @keyframes ap-drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.08) translate(-1.5%,1%)}} @media (prefers-reduced-motion:reduce){.ap-hero-bg{animation:none}}
+        .ap-cut{position:absolute;right:3%;bottom:-10px;height:calc(100% - 2px);max-width:46%;object-fit:contain;object-position:bottom right;z-index:0;filter:drop-shadow(0 14px 28px rgba(0,0,0,.55));pointer-events:none}
+        .ap-hero-txt{position:relative;z-index:1;padding:24px 28px 26px;max-width:min(640px,60%);color:#fff}
+        .ap-hlogo{display:block;max-height:110px;max-width:min(440px,100%);object-fit:contain;object-position:left bottom;margin:0 0 12px;filter:drop-shadow(0 3px 14px rgba(0,0,0,.55))}
+        .ap-hero h2{font-size:clamp(32px,5.2vw,58px);line-height:.98;letter-spacing:-.01em;margin:0 0 10px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45)}
+        .ap-vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+        .ap-hero .ap-dis{margin:0 0 4px;font-size:15px;color:rgba(255,255,255,.9)} .ap-hero .ap-facts{color:rgba(255,255,255,.78);margin:0 0 10px}
+        .ap-hero .ap-tags span{background:rgba(0,0,0,.32);border-color:rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(6px)}
+        .ap-hashero .ap-tile{border-color:color-mix(in srgb,var(--ap-tint,var(--line)) 45%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--ap-tint,transparent) 14%,transparent),transparent 70%)}
+        .ap-hashero .ap-tabs button.on{border-color:color-mix(in srgb,var(--ap-tint,var(--accent)) 70%,var(--accent))}
+        @media (max-width:700px){.ap-cut{opacity:.35;max-width:70%} .ap-hero-txt{max-width:100%;padding:18px}}
         .ap-banner{display:block;width:100%;height:auto;aspect-ratio:1000/185;max-height:200px;object-fit:cover;border-radius:var(--r-l);margin:0 0 14px}
         /* placeholders while parts are still on their way (user, 2026-11-16: parts coming in were jarring) */
         .sk{display:block;background:linear-gradient(90deg,var(--hover) 0%,color-mix(in srgb,var(--line) 70%,var(--hover)) 50%,var(--hover) 100%);background-size:200% 100%;animation:ap-sk 1.6s ease-in-out infinite;border-radius:var(--r-s)}
