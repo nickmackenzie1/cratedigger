@@ -764,3 +764,10 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   On the charts (UK/Spotify/NACC, song and album), On year-end lists, Pitchfork on the album, In your music. Artist page:
   Heard it first, On year-end lists, Written about (Writers' posts, store.writersFor), your library. Heard it first and
   the station lookups read the plays until the station song summary is built (they showed nothing before).
+- 2026-12-10, marrying the data, batch 2: Your records — each record's details list every album chart (UK albums,
+  indie, vinyl, NACC as well as the Billboard 200), the year-end lists it made, and how often KEXP and the other
+  stations played songs from it (/api/radio/facts/album; st_plays names the album). Charts page — each song row says
+  how long before it charted KEXP had it, and whether it's in your library. Year-end lists — every chart a pick made
+  and Pitchfork's score; "Charted too" counts every chart Stereo keeps. Music Radar — three sources read from Stereo's
+  own data: College radio (NACC's top 30, an early source), Station histories (artists the stations started playing
+  this week, 3+ plays), Year-end lists (records on 2+ publications' lists this year, weight 1.5, not early).

@@ -69,10 +69,10 @@
     </svg>`;
   }
 
-  const SRC_NAMES = { community: 'Lemmy & Mastodon', listenbrainz: 'ListenBrainz', lbcharts: 'ListenBrainz charts', apple: 'Apple Music', audius: 'Audius', lastfm: 'Last.fm', bandcamp: 'Bandcamp', hypem: 'Hype Machine', blogs: 'Blogs', kexp: 'KEXP', kexpchart: 'KEXP charts', earshot: '!earshot' };
-  const SRC_COL = { community: '#6364ff', listenbrainz: '#eb743b', lbcharts: '#d9a441', apple: '#ec4899', audius: '#8b5cf6', lastfm: '#ef4444', bandcamp: '#14b8a6', hypem: '#3b82f6', blogs: '#eab308', kexp: '#64748b', kexpchart: '#475569', earshot: '#0d9488' };
+  const SRC_NAMES = { community: 'Lemmy & Mastodon', listenbrainz: 'ListenBrainz', lbcharts: 'ListenBrainz charts', apple: 'Apple Music', audius: 'Audius', lastfm: 'Last.fm', bandcamp: 'Bandcamp', hypem: 'Hype Machine', blogs: 'Blogs', kexp: 'KEXP', kexpchart: 'KEXP charts', earshot: '!earshot', nacc: 'College radio (NACC)', stations: 'Station histories', yearlists: 'Year-end lists' };
+  const SRC_COL = { community: '#6364ff', listenbrainz: '#eb743b', lbcharts: '#d9a441', apple: '#ec4899', audius: '#8b5cf6', lastfm: '#ef4444', bandcamp: '#14b8a6', hypem: '#3b82f6', blogs: '#eab308', kexp: '#64748b', kexpchart: '#475569', earshot: '#0d9488', nacc: '#0891b2', stations: '#0c8599', yearlists: '#2b8a3e' };
   // logos next to each source (user, 2026-11-16): the source's own site, or for blogs the blog's site
-  const SRC_SITE = { community: 'joinmastodon.org', listenbrainz: 'listenbrainz.org', lbcharts: 'listenbrainz.org', apple: 'music.apple.com', audius: 'audius.co', lastfm: 'last.fm', bandcamp: 'bandcamp.com', hypem: 'hypem.com', kexp: 'kexp.org', kexpchart: 'kexp.org', earshot: 'earshot-online.com' };
+  const SRC_SITE = { community: 'joinmastodon.org', listenbrainz: 'listenbrainz.org', lbcharts: 'listenbrainz.org', apple: 'music.apple.com', audius: 'audius.co', lastfm: 'last.fm', bandcamp: 'bandcamp.com', hypem: 'hypem.com', kexp: 'kexp.org', kexpchart: 'kexp.org', earshot: 'earshot-online.com', nacc: 'naccchart.com' };
   let BLOG_SITE = {};
   const srcLogo = (id, feed) => { const K = window.CadenceKit; if (!K || !K.logo) return ''; const site = id === 'blogs' ? BLOG_SITE[feed] : SRC_SITE[id]; return site ? K.logo(site, { size: 14 }) : ''; };
   const learnSites = S0 => { if (!S0) return; for (const b of (S0.cfg && S0.cfg.blogs) || []) BLOG_SITE[b.name] = b.url; for (const x of S0.list || []) if (x.site && !SRC_SITE[x.id]) SRC_SITE[x.id] = x.site; };

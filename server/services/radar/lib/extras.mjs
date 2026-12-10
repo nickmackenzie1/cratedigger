@@ -50,7 +50,7 @@ export function releases({ back = 7, ahead = 60 } = {}) {
 // The database groups first sightings; KEXP's heavy rotation is read once for the stretch since Radar started (by
 // date index). Kept an hour (2026-11-17: loading every signal and asking KEXP per artist froze the NAS).
 let calledCache = { at: 0, v: null };
-const EARLY = ["blogs", "hypem", "bandcamp", "kexp", "earshot", "kexpchart", "audius", "community"];
+const EARLY = ["blogs", "hypem", "bandcamp", "kexp", "earshot", "kexpchart", "audius", "community", "nacc", "stations"];
 // Starts from who reached the Apple chart or KEXP's heavy rotation (a few hundred), not every artist Radar knows.
 export function calledIt(state, { heavySince = () => [], limit = 12, fresh = false, artistOf = () => null } = {}) {
   if (!fresh && calledCache.v && Date.now() - calledCache.at < 3600e3) return { ...calledCache.v, list: calledCache.v.all.slice(0, limit) };
@@ -82,7 +82,7 @@ export function calledIt(state, { heavySince = () => [], limit = 12, fresh = fal
 }
 // the line for one artist's page: only their own signals (indexed), not every artist's
 export function calledItFor(state, name, { kexpHeavy = () => null } = {}) {
-  const k = norm(name), early = new Set(["blogs", "hypem", "bandcamp", "kexp", "earshot", "kexpchart", "audius", "community"]);
+  const k = norm(name), early = new Set(["blogs", "hypem", "bandcamp", "kexp", "earshot", "kexpchart", "audius", "community", "nacc", "stations"]);
   let first = null, apple = null;
   for (const s of signalsFor(k, 2000)) {
     if (s.source === "apple") { if (!apple || s.first_seen < apple) apple = s.first_seen; }

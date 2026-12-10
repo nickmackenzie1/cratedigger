@@ -36,6 +36,8 @@
         if (g.stations) f.push(`${g.stations.song ? 'Other stations from' : 'The artist on other stations from'} ${E(longDay(g.stations.first))} (${E(g.stations.station)}${g.stations.stations > 1 ? ` and ${g.stations.stations - 1} more` : ''})`);
         if (g.radar) f.push(`Radar spotted ${E(g.artist)} ${E(longDay(g.radar))}`);
         if (g.chart) f.push(`${E(g.chart.chart)}: peaked at #${g.chart.peak}${g.chart.first ? `, from ${E(longDay(g.chart.first))}` : ''}`);
+        for (const c of (g.charts || []).slice(0, 3)) f.push(`${E(c.chart)}: peaked at #${c.peak}`);
+        if (g.pitchfork) f.push(g.pitchfork.url ? `<a href="${E(g.pitchfork.url)}" target="_blank" rel="noopener">Pitchfork ${E(g.pitchfork.score)}</a>` : `Pitchfork ${E(g.pitchfork.score)}`);
         if (have(g)) f.push('<b>You have it</b>');
         return f.length ? `<div class="yl-f muted">${f.join(' · ')}</div>` : '';
       };
@@ -72,7 +74,7 @@
         else body = S.tab === 'most' ? listOf(d.consensus, 'Nothing is on more than one list yet.', 'On more than one list, the most publications first. Each publication counts once.')
           : S.tab === 'first' ? listOf(d.calledIt, 'Nothing here yet.', `Picks KEXP played before ${d.year}, or before any other station Stereo follows. Oldest first.`)
           : S.tab === 'unplayed' ? listOf(d.unplayed, 'Every pick was played somewhere.', 'Picks that neither KEXP nor the other stations Stereo follows have played.')
-          : listOf(d.charted, 'None of the picks reached the Billboard charts.', 'Picks that also made the Billboard charts.');
+          : listOf(d.charted, 'None of the picks reached the charts Stereo keeps.', 'Picks that also made the charts: Billboard, the UK charts (indie and vinyl too), Spotify and college radio.');
         el.innerHTML = `<div class="yl">
           <div class="yl-top"><label>Year <select class="inp" id="yl-y" aria-label="Year">${years().map(y => `<option${y === S.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>${head}</div>
           <div class="kx-chips yl-t" role="tablist">${TABS.map(([id, t]) => `<button class="kx-chip${S.tab === id ? ' on' : ''}" role="tab" aria-selected="${S.tab === id}" data-yl-tab="${id}">${t}</button>`).join('')}</div>

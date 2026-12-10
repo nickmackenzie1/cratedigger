@@ -20,18 +20,23 @@ test.beforeAll(async () => {
   const ins = k.prepare('INSERT INTO kexp_plays (airdate, artist, song, album, show_id) VALUES (?, ?, ?, ?, ?)');
   ins.run(T('2020-01-01T18:00:00Z'), 'Old Band', 'Old Song', 'Old', null);
   ins.run(T('2021-06-15T16:00:00Z'), 'Wet Leg', 'Chaise Longue', 'Wet Leg', 1); ins.run(T('2021-07-15T16:00:00Z'), 'Wet Leg', 'Chaise Longue', 'Wet Leg', null);
+  k.exec(`CREATE TABLE kexp_songs (k TEXT PRIMARY KEY, artist TEXT, song TEXT, plays INTEGER NOT NULL, first_at INTEGER, last_at INTEGER) WITHOUT ROWID;
+    INSERT INTO kexp_songs VALUES ('wet leg|chaise longue', 'Wet Leg', 'Chaise Longue', 2, ${T('2021-06-15T16:00:00Z')}, ${T('2021-07-15T16:00:00Z')});`);
   k.close();
   const s = new DatabaseSync(join(dir, 'stations.db'));
   s.exec(`CREATE TABLE st_plays (id INTEGER PRIMARY KEY, station TEXT NOT NULL, at INTEGER NOT NULL, artist TEXT, song TEXT, album TEXT, year INTEGER, label TEXT, show TEXT, src_id TEXT, extra TEXT);
     CREATE TABLE st_meta (k TEXT PRIMARY KEY, v TEXT); CREATE TABLE st_counts (station TEXT PRIMARY KEY, n INTEGER NOT NULL, first INTEGER, last INTEGER) WITHOUT ROWID; INSERT INTO st_meta VALUES ('counts_ready', '1');`);
   s.prepare('INSERT INTO st_plays (station, at, artist, song) VALUES (?, ?, ?, ?)').run('mpr:current', T('2019-01-01T00:00:00Z'), 'Someone', 'Else');
-  for (const d of ['2021-06-29', '2021-07-02', '2021-08-10']) s.prepare('INSERT INTO st_plays (station, at, artist, song) VALUES (?, ?, ?, ?)').run('mpr:current', T(d + 'T16:00:00Z'), 'Wet Leg', 'Chaise Longue');
+  for (const d of ['2021-06-29', '2021-07-02', '2021-08-10']) s.prepare('INSERT INTO st_plays (station, at, artist, song, album) VALUES (?, ?, ?, ?, ?)').run('mpr:current', T(d + 'T16:00:00Z'), 'Wet Leg', 'Chaise Longue', 'Wet Leg');
+  // three plays this week by an artist the stations never played before: a Radar signal
+  for (let i = 0; i < 3; i++) s.prepare('INSERT INTO st_plays (station, at, artist, song) VALUES (?, ?, ?, ?)').run(i ? 'kcrw:music' : 'mpr:current', Math.floor(Date.now() / 1000) - 86400 * (i + 1), 'Brand New Act', 'First Single');
   s.prepare('INSERT INTO st_counts VALUES (?, ?, ?, ?)').run('mpr:current', 4, T('2019-01-01T00:00:00Z'), T('2021-08-10T16:00:00Z'));
   s.close();
   const c = new DatabaseSync(join(dir, 'charts.db'));
   c.exec(`CREATE TABLE ch_entries (chart TEXT NOT NULL, week TEXT NOT NULL, pos INTEGER NOT NULL, title TEXT, artist TEXT, k TEXT, ak TEXT, last INTEGER, peak INTEGER, weeks INTEGER, PRIMARY KEY (chart, week, pos)) WITHOUT ROWID;
     CREATE TABLE ch_songs (chart TEXT NOT NULL, k TEXT NOT NULL, ak TEXT, title TEXT, artist TEXT, peak INTEGER, peak_week TEXT, first_week TEXT, last_week TEXT, weeks INTEGER, PRIMARY KEY (chart, k)) WITHOUT ROWID;
-    INSERT INTO ch_entries (chart, week, pos, title, artist) VALUES ('uk_singles', '2019-01-04', 1, 'x', 'x');
+    INSERT INTO ch_entries (chart, week, pos, title, artist) VALUES ('uk_singles', '2019-01-04', 1, 'x', 'x'), ('uk_singles', '2022-02-04', 56, 'Chaise Longue', 'Wet Leg'),
+      ('nacc', '2026-12-08', 1, 'ZIRP!', 'DIIV'), ('nacc', '2026-12-08', 2, 'The Holy Cross Tigers', 'Twisted Teens');
     INSERT INTO ch_songs VALUES ('uk_singles', 'wet leg|chaise longue', 'wet leg', 'Chaise Longue', 'Wet Leg', 56, '2022-02-04', '2022-02-04', '2022-02-11', 2),
       ('uk_albums', 'wet leg|wet leg', 'wet leg', 'Wet Leg', 'Wet Leg', 1, '2022-04-15', '2022-04-15', '2022-06-01', 8);`);
   c.close();
@@ -66,4 +71,21 @@ test('the song page shows them', async ({ page }) => {
   await expect(page.locator('.so-sec', { hasText: 'On other stations' })).toContainText('3 plays');
   await expect(page.locator('.so-sec', { hasText: 'On the charts' })).toContainText('the album Wet Leg · peaked at #1');
   await expect(page.locator('.so-sec', { hasText: 'On year-end lists' })).toContainText('#7 The 50 Best Albums of 2022');
+});
+
+test("a record across the sources, chart rows with KEXP's lead, and Radar's new sources", async () => {
+  const a = await (await fetch(B + '/api/radio/facts/album?artist=Wet%20Leg&album=Wet%20Leg')).json();
+  expect(a.kexp.plays).toBe(2);
+  expect(a.stations.map(s => [s.id, s.plays])).toEqual([['mpr:current', 3]]);
+  expect(a.charts.map(c => [c.chart, c.peak])).toEqual([['uk_albums', 1]]);
+  expect(a.lists.map(l => l.pos)).toEqual([7]);
+  const w = await (await fetch(B + '/api/radio/charts/week?chart=uk_singles&date=2022-02-06')).json();
+  expect(w.list.find(r => r.title === 'Chaise Longue').kexp).toMatchObject({ lead: 234 });   // KEXP had it 234 days before it charted
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    const { SOURCES } = await import('./server/services/radar/lib/sources.mjs');
+    console.log(JSON.stringify({ nacc: await SOURCES.nacc.fetch(), st: await SOURCES.stations.fetch() }));`], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r.nacc.map(x => [x.rank, x.artist, x.title])).toEqual([[1, 'DIIV', 'ZIRP!'], [2, 'Twisted Teens', 'The Holy Cross Tigers']]);
+  expect(r.st.map(x => [x.artist, x.metric])).toEqual([['Brand New Act', 3]]);   // Wet Leg was played before this week: not new
 });

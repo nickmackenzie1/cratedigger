@@ -86,6 +86,22 @@
             ${list.length > 300 ? `<p class="muted rc-small">Showing 300 of ${list.length.toLocaleString()}. Find narrows it down.</p>` : ''}${openHtml(list, folders)}`}
           </div>`;
       };
+      // the record across the other sources (2026-12-09, services/facts.js): every album chart, the year-end lists, and how
+      // often KEXP and the other stations played songs from it
+      const FA = {};
+      const factsHtml = r => {
+        const key = (r.artist + '|' + r.title).toLowerCase();
+        if (FA[key] === undefined) { FA[key] = null; fetch(`api/radio/facts/album?artist=${encodeURIComponent(r.artist)}&album=${encodeURIComponent(r.title)}`).then(x => x.ok ? x.json() : null).then(v => { FA[key] = v || {}; api.ui.refresh(); }, () => { FA[key] = {}; }); }
+        const f = FA[key]; if (!f || f.error) return '';
+        const mo = m => new Date(m + (m.length === 7 ? '-15' : '')).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+        const lines = [
+          f.kexp && `KEXP played songs from it ${f.kexp.plays.toLocaleString()} time${f.kexp.plays === 1 ? '' : 's'}, ${mo(f.kexp.first.slice(0, 7))} to ${mo(f.kexp.last.slice(0, 7))}`,
+          f.stations && f.stations.length && `On other stations: ${f.stations.slice(0, 4).map(s => `${E(s.name)} ${s.plays.toLocaleString()}`).join(', ')}${f.stations.length > 4 ? ` and ${f.stations.length - 4} more` : ''}`,
+          ...(f.charts || []).map(c => `${E(c.name)}: peaked at #${c.peak}${c.peakWeek ? ` in ${E(String(c.peakWeek).slice(0, 4))}` : ''}${c.weeks ? ` · ${c.weeks} week${c.weeks === 1 ? '' : 's'}` : ''}`),
+          ...(f.lists || []).slice(0, 6).map(l => `${l.pos ? `#${l.pos} on ` : 'On '}<a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.list || l.site)}</a> (${E(l.site)})`),
+        ].filter(Boolean);
+        return lines.length ? `<ul class="rc-facts muted rc-small">${lines.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+      };
       const openHtml = (list, folders) => {
         const r = S.open && list.find(x => x.iid === S.open); if (!r) return '';
         const ov = S.ov || {}, f = ov.fields || {};
@@ -94,7 +110,7 @@
           <div class="muted rc-small">${[r.year, r.label, r.catno, r.country, (r.desc || []).join(', ')].filter(Boolean).map(E).join(' · ')}</div>
           <div class="muted rc-small">${r.have != null ? `${r.have.toLocaleString()} people have it, ${r.want.toLocaleString()} want it` : ''}${r.lowest != null ? ` · from ${E(money(r.lowest, r.curr))} on Discogs` : ''}</div>
           <div class="rc-row">${stars(r)}${crateSel(r, folders)}</div><div class="rc-row">${note('paid', 'Paid')}${note('found', 'Found at')}</div>
-          ${window.CadenceCharts ? window.CadenceCharts.albumLine(r.artist, r.title) : ''}
+          ${factsHtml(r)}
           ${window.CadencePitchfork ? window.CadencePitchfork.albumBlock(r.artist, r.title) : ''}
           <div class="rc-row"><button class="btn sm" data-r="pull-this" data-rid="${+r.rid}">${ic('disc-3')} Pull this one</button><button class="btn sm ghost" data-r="booth" data-rid="${+r.rid}">${ic('headphones')} Listen</button><a class="rc-small" href="${dg(r.rid)}" target="_blank" rel="noopener">On Discogs</a><button class="btn sm ghost" data-r="close">Close</button></div></div></div>`;
       };
@@ -339,7 +355,7 @@
     .rc-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
     .rc-card h3{margin:0;font-size:16px}.rc-card h4{margin:6px 0 0;font-size:14px}.rc-card p{margin:0}
     .rc-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rc-between{justify-content:space-between}
-    .rc-small{font-size:12px}.rc-big{font-size:22px;font-weight:600}
+    .rc-small{font-size:12px}.rc-facts{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:2px}.rc-big{font-size:22px;font-weight:600}
     .rc-cv{width:48px;height:48px;border-radius:6px;object-fit:cover;flex:none;background:var(--hover,rgba(0,0,0,.06))}
     .rc-cv.big{width:132px;height:132px;border-radius:10px}.rc-nocv{display:inline-block}
     .rc-pull{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}.rc-pull.on{align-items:flex-start;justify-content:flex-start}

@@ -15,6 +15,9 @@ import { now, DAY } from "./config.mjs";
 import { lastfmTurnedDown, lastfmJson } from "./enrich.mjs";
 
 const require = createRequire(import.meta.url);
+// read one of Stereo's own databases (read-only), for the sources made from saved data
+const ownDb = (file, fn) => { const fs2 = require("fs"), path2 = require("path"); const f = path2.join(process.env.DATA_DIR || path2.join(path2.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "..", "data"), file);
+  if (!fs2.existsSync(f)) return []; const { DatabaseSync } = require("node:sqlite"); const d = new DatabaseSync(f, { readOnly: true }); try { return fn(d); } catch { return []; } finally { d.close(); } };
 let parseFeed = null;
 try { ({ parseFeed } = require("../../../lib/feedparse.js")); } catch (e) { console.error("radar: feed parser", e); }   // Cadence's RSS/Atom parser (no config, no disk)
 
@@ -90,7 +93,7 @@ export function blogList(cfg) {
   return b.map((x) => { const d = DEFAULT_BLOGS.find((d) => d.url === x.url || d.name === x.name); return { ...x, tier: x.tier || d?.tier, skip: x.skip || d?.skip }; });
 }
 export const DEFAULT_CFG = {
-  on: { listenbrainz: true, lbcharts: true, apple: true, audius: true, lastfm: true, bandcamp: true, hypem: true, blogs: true, kexp: true, earshot: true, kexpchart: true },
+  on: { listenbrainz: true, lbcharts: true, apple: true, audius: true, lastfm: true, bandcamp: true, hypem: true, blogs: true, kexp: true, earshot: true, kexpchart: true, nacc: true, stations: true, yearlists: true },
   lbUser: "",            // ListenBrainz username for your own fresh releases
   appleCountry: "ca",
   audiusGenres: ["", "Electronic", "Hip-Hop/Rap", "Alternative"],   // "" = all genres
@@ -253,6 +256,38 @@ export const SOURCES = {
       if (!v.length) throw new Error(f.items.length ? "couldn't read the chart's format (first item: " + String(f.items[0].title).slice(0, 80) + ")" : "the chart feed was empty");
       earshotCache = { at: Date.now(), v };
       return v;
+    },
+  },
+  // Stereo's own saved data as Radar sources (2026-12-09, "marrying the data"): nothing fetched, read from the files
+  nacc: {
+    // NACC, college and community radio in the US and Canada: this week's top 30 albums (services/nacc-chart.js)
+    name: "College radio (NACC)", kind: "College radio chart", site: "https://naccchart.com/charts/",
+    async fetch() {
+      const rows = ownDb("charts.db", (d) => { const w = (d.prepare("SELECT MAX(week) AS w FROM ch_entries WHERE chart = 'nacc'").get() || {}).w; return w ? d.prepare("SELECT pos, title, artist, last, week FROM ch_entries WHERE chart = 'nacc' AND week = ? ORDER BY pos").all(w) : []; });
+      return rows.filter((r) => r.artist && isArtist(r.artist) && !/^various/i.test(r.artist)).map((r) => ({ uid: "nacc:" + norm(r.artist) + "|" + norm(r.title || ""), artist: cleanName(r.artist) || r.artist, title: r.title, type: "album",
+        url: "https://naccchart.com/charts/", image: null, genres: [], rank: r.pos, metric: Math.max(1, 31 - r.pos), feed: "NACC top 30" + (r.last == null ? " · new this week" : ""), date: r.week }));
+    },
+  },
+  stations: {
+    // the station histories Stereo keeps (The Current, KCRW, Double J, 6 Music…): artists they started playing this week
+    name: "Station histories", kind: "Radio airplay", site: "",
+    async fetch() {
+      const since = Math.round(Date.now() / 1000) - 7 * 86400;
+      const rows = ownDb("stations.db", (d) => d.prepare(`SELECT artist, COUNT(*) AS plays, COUNT(DISTINCT station) AS stations, MIN(song) AS song, GROUP_CONCAT(DISTINCT station) AS ids FROM st_plays
+        WHERE at >= ? AND artist IS NOT NULL GROUP BY artist COLLATE NOCASE HAVING plays >= 3 AND NOT EXISTS (SELECT 1 FROM st_plays o WHERE o.artist = st_plays.artist COLLATE NOCASE AND o.at < ?) ORDER BY stations DESC, plays DESC LIMIT 60`).all(since, since));
+      return rows.filter((r) => isArtist(r.artist)).map((r, i) => ({ uid: "stations:" + norm(r.artist), artist: cleanName(r.artist) || r.artist, title: r.song, type: "track", url: null, image: null, genres: [], rank: i + 1,
+        metric: r.plays, feed: `new on ${r.stations} station${r.stations === 1 ? "" : "s"} (${String(r.ids).split(",").slice(0, 3).join(", ")})`, date: null }));
+    },
+  },
+  yearlists: {
+    // this year's best-of lists (services/yearlists.js): the records on two or more publications' lists
+    name: "Year-end lists", kind: "Critics' lists", site: "",
+    async fetch() {
+      const y = new Date().getUTCMonth() >= 5 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+      const rows = ownDb("yearlists.db", (d) => d.prepare(`SELECT MIN(e.artist) AS artist, MIN(e.title) AS title, MIN(e.kind) AS kind, COUNT(DISTINCT p.site) AS sites, MIN(COALESCE(e.pos, 999)) AS best, MIN(p.url) AS url
+        FROM yl_entries e JOIN yl_pages p ON p.url = e.url WHERE p.status = 'read' AND p.year = ? AND p.site != 'albumoftheyear.org' GROUP BY e.k HAVING sites >= 2 ORDER BY sites DESC, best LIMIT 80`).all(y));
+      return rows.filter((r) => isArtist(r.artist)).map((r, i) => ({ uid: "yearlists:" + y + ":" + norm(r.artist) + "|" + norm(r.title), artist: cleanName(r.artist) || r.artist, title: r.title, type: r.kind === "songs" ? "track" : "album",
+        url: r.url, image: null, genres: [], rank: i + 1, metric: r.sites, feed: `on ${r.sites} publications' ${y} lists`, date: null }));
     },
   },
   kexpchart: {

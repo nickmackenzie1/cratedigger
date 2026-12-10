@@ -23,6 +23,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
   // station histories (services/stations.js, data/stations.db): ABC, SomaFM, Radio Paradise, 6 Music
   // everything the other sources know about a song or an artist (services/facts.js, 2026-12-09)
   if (p === '/api/radio/facts/song') return send(res, 200, await require('../services/facts').song({ artist: url.searchParams.get('artist'), title: url.searchParams.get('title'), album: url.searchParams.get('album') }));
+  if (p === '/api/radio/facts/album') return send(res, 200, require('../services/facts').album({ artist: url.searchParams.get('artist'), album: url.searchParams.get('album') }));
   if (p === '/api/radio/facts/artist') return send(res, 200, await require('../services/facts').artist({ artist: url.searchParams.get('artist') }));
   if (p.startsWith('/api/radio/archive')) {
     const ST = require('../services/stations'), id = url.searchParams.get('id');
@@ -124,7 +125,22 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     if (p === '/api/radio/charts/rpm/again' && req.method === 'POST') return send(res, 200, require('../services/rpm').again(q.name));
     if (p === '/api/radio/charts/rpm/step' && req.method === 'POST') { try { return send(res, 200, await require('../services/rpm').step()); } catch (e) { return send(res, 502, { error: e.message }); } }
     if (p === '/api/radio/charts/year-end') return send(res, 200, { ...CH.yearEnd(q.year), decades: CH.decades() });
-    if (p === '/api/radio/charts/week') return send(res, 200, CH.week(q.chart, q.date));
+    if (p === '/api/radio/charts/week') {
+      // each row with KEXP's first play and how far ahead of this chart that was, and whether it's in your library (2026-12-09)
+      const w = CH.week(q.chart, q.date), SKk = require('../lib/songkey');
+      if (w.list && w.list.length && (CH.CHARTS[w.chart] || {}).kind === 'song') {
+        let ks = null, cf = null, nd = null;
+        try { ks = require('../services/kexp-log').open().prepare('SELECT first_at FROM kexp_songs WHERE k = ?'); } catch {}
+        try { cf = CH.open().prepare('SELECT first_week FROM ch_songs WHERE chart = ? AND k = ?'); } catch {}
+        try { const ND = require('../services/navidrome'); if (ND.on() && await ND.ready()) nd = ND; } catch {}
+        for (const r of w.list) {
+          const k = SKk.songKey(r.artist, r.title), kf = ks && (ks.get(k) || {}).first_at, fw = cf && (cf.get(w.chart, k) || {}).first_week;
+          if (kf) r.kexp = { first: new Date(kf * 1000).toISOString(), lead: fw ? Math.round((Date.parse(fw + 'T12:00:00Z') / 1000 - kf) / 86400) : null };
+          if (nd) r.mine = !!nd.find(r.artist, r.title);
+        }
+      }
+      return send(res, 200, w);
+    }
     return send(res, 404, { error: 'Not found' });
   }
   // KEXP segues (services/kexp-segues.js): pairs DJs played back to back more than once, and sets

@@ -401,6 +401,16 @@ function stationsFor(artist, title, kind) {
 function chartFor(artist, title, kind) {
   try { const CH = require('./charts'), c = kind === 'songs' ? CH.song(artist, title) : kind === 'albums' ? CH.album(artist, title) : (CH.album(artist, title) || CH.song(artist, title)); return c ? { chart: c.name, first: c.first, peak: c.peak } : null; } catch { return null; }
 }
+// every other chart it made (UK, the indie and vinyl charts, Spotify, college radio), best peak first (2026-12-09)
+function chartsFor(artist, title, kind) {
+  try { const rows = require('./facts').chartsFor([[SK.songKey(artist, title), kind]]).filter(c => !['hot100', 'bb200', 'rpm'].includes(c.chart) && (!kind || kind === 'mixed' || c.kind === (kind === 'songs' ? 'song' : 'album')));
+    return rows.sort((a, b) => a.peak - b.peak).map(c => ({ chart: c.name, peak: c.peak, first: c.first })); } catch { return []; }
+}
+// Pitchfork's score for an album pick
+function pitchforkFor(artist, title, kind) {
+  if (kind === 'songs') return null;
+  try { const r = require('./pitchfork').forAlbum(artist, title, false)[0]; return r ? { score: r.score, url: r.url || null } : null; } catch { return null; }
+}
 let radarSeen = null;
 function radarFirst(ak) {
   if (!radarSeen || Date.now() - radarSeen.at > 3600e3) {
@@ -432,6 +442,8 @@ async function enrich(g) {
   g.kexp = await kexpFor(g.artist, g.title, g.kind);
   g.stations = stationsFor(g.artist, g.title, g.kind);
   g.chart = chartFor(g.artist, g.title, g.kind);
+  g.charts = chartsFor(g.artist, g.title, g.kind);
+  g.pitchfork = pitchforkFor(g.artist, g.title, g.kind);
   g.radar = radarFirst(SK.artistKey(g.artist));
   return g;
 }
@@ -476,7 +488,7 @@ async function view(year = thisYear(), { limit = 400 } = {}) {
     radarFirst: top.filter(g => g.radar && earlier(g.radar, g.kexp && (g.kexp.first || g.kexp.artistFirst))).slice(0, 60),
     // critics' picks the radio never played (none of KEXP or the stations), and the ones it did
     unplayed: top.filter(g => !(g.kexp && g.kexp.plays) && !g.stations).slice(0, 100),
-    charted: top.filter(g => g.chart).slice(0, 60),
+    charted: top.filter(g => g.chart || (g.charts && g.charts.length)).slice(0, 60),   // any chart Stereo keeps (2026-12-09)
     all: top,
   };
   meta.set(key, { at: Date.now(), v });

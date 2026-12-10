@@ -56,4 +56,15 @@ async function artist({ artist } = {}) {
   const lib = await library(a, '');
   return { lists: listsFor('e.ak = ?', [ak]), writers, library: lib ? { songs: lib.artistSongs } : null };
 }
-module.exports = { song, artist, chartsFor, listsFor };
+// one album (Your records): every album chart, the year-end lists, and how often KEXP and the other stations played
+// songs from it (the stations' plays name their album)
+function album({ artist, album } = {}) {
+  const a = String(artist || '').split(/,\s*/)[0].trim(), t = String(album || '').trim(); if (!a || !t) return { error: 'Which record?' };
+  const k = SK.songKey(a, t);
+  let kexp = null; try { const r = require('./kexp-log').open().prepare("SELECT COUNT(*) AS n, MIN(airdate) AS first, MAX(airdate) AS last FROM kexp_plays WHERE artist = ? COLLATE NOCASE AND album = ? COLLATE NOCASE").get(a, t); if (r && r.n) kexp = { plays: r.n, first: new Date(r.first * 1000).toISOString(), last: new Date(r.last * 1000).toISOString() }; } catch {}
+  const stations = withDb('stations.db', d => { const names = new Map(); try { for (const s2 of require('./stations').stations().list) names.set(s2.id, s2.name); } catch {}
+    return d.prepare("SELECT station, COUNT(*) AS plays, MIN(at) AS first, MAX(at) AS last FROM st_plays WHERE artist = ? COLLATE NOCASE AND album = ? COLLATE NOCASE GROUP BY station ORDER BY plays DESC").all(a, t)
+      .map(r => ({ id: r.station, name: names.get(r.station) || r.station, plays: r.plays, first: new Date(r.first * 1000).toISOString().slice(0, 7), last: new Date(r.last * 1000).toISOString().slice(0, 7) })); }, []);
+  return { charts: chartsFor([[k, 'album']]).filter(c => c.kind === 'album'), lists: listsFor('e.k = ?', [k]), kexp, stations };
+}
+module.exports = { song, artist, album, chartsFor, listsFor };
