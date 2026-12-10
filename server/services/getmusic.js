@@ -70,7 +70,13 @@ function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => { try { const f = FILE(); fs.writeFileSync(f + '.tmp', JSON.stringify(S)); fs.renameSync(f + '.tmp', f); } catch (e) { console.error('get: save', e.message); } }, 200);
 }
-function set(j, patch) { Object.assign(j, patch, { at: Date.now() }); save(); }
+function set(j, patch) { Object.assign(j, patch, { at: Date.now() }); if (patch.status && !['looking', 'getting'].includes(patch.status)) delete j.progress; save(); }
+// Live progress (user, 2026-12-10: "the fuller Downloads page"): what happened, step by step, kept with the job, and how
+// far along a transfer is, as the source reports it (slskd's transfer, SABnzbd's or NZBGet's queue, yt-dlp's own lines).
+// Progress lives in memory only (it changes every few seconds); the steps are saved.
+function step(j, text, ok = null) { j.steps = [...(j.steps || []), { at: Date.now(), text: String(text).slice(0, 300), ok }].slice(-40); save(); }
+const num = v => { const n = +v; return Number.isFinite(n) && n >= 0 ? n : null; };
+function prog(j, p) { j.progress = { ...p, at: Date.now() }; }
 
 function sources() {
   return {
@@ -87,13 +93,14 @@ async function musicFolder() {
 }
 
 // ---- running a program (yt-dlp, ffmpeg) ----
-function run(cmd, args, { ms = 120000, cwd } = {}) {
+function run(cmd, args, { ms = 120000, cwd, onLine } = {}) {
   return new Promise((resolve, reject) => {
     let out = '', err = '', done = false;
     const c = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} } };
     const t = setTimeout(() => { if (!done) { done = true; kill(); reject(new Error(`${path.basename(cmd)} took too long`)); } }, ms);
-    c.stdout.on('data', d => { if (out.length < 8e6) out += d; });
+    let part = '';
+    c.stdout.on('data', d => { if (out.length < 8e6) out += d; if (onLine) { part += d; const ls = part.split(/\r?\n|\r/); part = ls.pop(); for (const l of ls) try { onLine(l); } catch {} } });
     c.stderr.on('data', d => { if (err.length < 2e5) err += d; });
     c.on('error', e => { if (!done) { done = true; clearTimeout(t); reject(e.code === 'ENOENT' ? new Error(`${path.basename(cmd)} isn't installed`) : e); } });
     c.on('close', code => { if (done) return; done = true; clearTimeout(t); code === 0 ? resolve({ out, err }) : reject(new Error((err.split('\n').filter(l => /ERROR/.test(l)).pop() || err.trim().split('\n').pop() || `exit ${code}`).replace(/^ERROR:\s*/, '').slice(0, 300))); });
@@ -118,7 +125,7 @@ async function ytCmd() {
   if (!fs.existsSync(zipapp()) && !inPath('yt-dlp')) await fetchYtdlp();
   return fs.existsSync(zipapp()) ? [zipapp(), []] : ['yt-dlp', []];
 }
-async function yt(args, ms) { const [cmd, pre] = await ytCmd(); return run(cmd, [...pre, ...(inPath('node') ? ['--js-runtimes', 'node'] : []), ...args], { ms }); }
+async function yt(args, ms, onLine) { const [cmd, pre] = await ytCmd(); return run(cmd, [...pre, ...(inPath('node') ? ['--js-runtimes', 'node'] : []), ...args], { ms, onLine }); }
 const jsonLines = out => out.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 
 // ---- yt-dlp: YouTube Music, then YouTube, then SoundCloud ----
@@ -126,7 +133,8 @@ async function ytFind(j, where) {
   const q = `${j.artist} ${j.title}`;
   const url = where === 'soundcloud' ? `scsearch8:${q}` : where === 'youtube' ? `ytsearch8:${q}` : `https://music.youtube.com/search?q=${encodeURIComponent(q)}#songs`;
   const { out } = await yt(['--flat-playlist', '--dump-json', '--no-warnings', '--playlist-end', '8', '--', url], 90000);
-  for (const e of jsonLines(out)) {
+  const found = jsonLines(out); j._seen = found.length;
+  for (const e of found) {
     const title = String(e.track || e.title || ''), who = [e.artist, ...(Array.isArray(e.artists) ? e.artists : []), e.uploader, e.channel].filter(Boolean).join(' ');
     if (!has(title, j.title) || !extraOk(title, j.title)) continue;
     if (!(has(who + ' ' + title, j.artist) || (where === 'music' && !who))) continue;
@@ -137,12 +145,16 @@ async function ytFind(j, where) {
   return null;
 }
 async function viaYt(j, where) {
-  const hit = await ytFind(j, where); if (!hit) return null;
-  set(j, { status: 'getting', note: `From ${where === 'soundcloud' ? 'SoundCloud' : where === 'youtube' ? 'YouTube' : 'YouTube Music'}` });
+  const name = where === 'soundcloud' ? 'SoundCloud' : where === 'youtube' ? 'YouTube' : 'YouTube Music';
+  const hit = await ytFind(j, where);
+  if (!hit) { step(j, j._seen ? `${name}: ${j._seen} result${j._seen === 1 ? '' : 's'}, none matched the song` : `${name}: nothing found`, false); return null; }
+  step(j, `${name}: picked "${hit.title}"`, true);
+  set(j, { status: 'getting', note: `From ${name}` }); prog(j, { from: name, done: 0 });
   await fsp.mkdir(path.join(DATA(), 'get-tmp'), { recursive: true });
   const dir = await fsp.mkdtemp(path.join(DATA(), 'get-tmp', 'yt-'));
   const fmt = where === 'soundcloud' ? ['-f', 'ba/b', '-x'] : ['-f', 'ba[ext=m4a]/ba', '-x', '--audio-format', 'm4a', '--audio-quality', '0'];
-  await yt(['--no-playlist', '--no-warnings', ...fmt, '--embed-metadata', '-o', path.join(dir, '%(id)s.%(ext)s'), '--', hit.url], 15 * 60e3);
+  await yt(['--no-playlist', '--no-warnings', '--newline', '--progress-template', 'download:CDPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s', ...fmt, '--embed-metadata', '-o', path.join(dir, '%(id)s.%(ext)s'), '--', hit.url], 15 * 60e3,
+    l => { const m = /^CDPROG (\S+) (\S+) (\S+) (\S+)/.exec(l.trim()); if (m) prog(j, { from: name, done: num(m[1]), total: num(m[2]) || num(m[3]), speed: num(m[4]) }); else if (/\[(ExtractAudio|Metadata|FixupM4a)\]/.test(l)) prog(j, { from: name, stage: 'Finishing the file' }); });
   const f = (await fsp.readdir(dir)).find(n => AUDIO.test(n));
   if (!f) { await fsp.rm(dir, { recursive: true, force: true }); throw new Error("yt-dlp finished but there's no audio file"); }
   const file = path.join(dir, f);
@@ -204,6 +216,7 @@ function pickFolder(responses, j, minQ) {
 }
 async function slskFetch(j, pick) {
   set(j, { status: 'getting', note: `From Soulseek (${qualityLabel(pick.q)})` });
+  const total = pick.files.reduce((t, f) => t + (+f.size || 0), 0); prog(j, { from: `Soulseek, from ${pick.user}`, done: 0, total, files: pick.files.length, filesDone: 0 });
   await slsk(`/transfers/downloads/${encodeURIComponent(pick.user)}`, { method: 'POST', body: JSON.stringify(pick.files.map(f => ({ filename: f.filename, size: f.size }))) });
   const want = new Set(pick.files.map(f => f.filename)), end = Date.now() + (+process.env.GET_SLSKD_WAIT_MS || 30 * 60e3);
   for (;;) {
@@ -212,6 +225,11 @@ async function slskFetch(j, pick) {
     const d = await slsk(`/transfers/downloads/${encodeURIComponent(pick.user)}`);
     const all = ((d && d.directories) || []).flatMap(x => x.files || []).filter(f => want.has(f.filename));
     if (all.some(f => /Rejected|Errored|TimedOut|Cancelled|Aborted/i.test(String(f.state)))) throw new Error('The Soulseek user stopped the transfer');
+    const q = all.filter(f => /Queued/i.test(String(f.state))).map(f => num(f.placeInQueue)).filter(x => x != null);
+    prog(j, { from: `Soulseek, from ${pick.user}`, total, files: pick.files.length, filesDone: all.filter(f => /Succeeded/i.test(String(f.state))).length,
+      done: all.reduce((t, f) => t + (num(f.bytesTransferred) || (/Succeeded/i.test(String(f.state)) ? +f.size || 0 : 0)), 0),
+      speed: all.filter(f => /InProgress/i.test(String(f.state))).reduce((t, f) => t + (num(f.averageSpeed) || 0), 0) || null,
+      stage: all.length && all.every(f => /Queued/i.test(String(f.state))) ? (q.length ? `Waiting in ${pick.user}'s queue (place ${Math.min(...q)})` : `Waiting in ${pick.user}'s queue`) : null });
     if (all.length >= want.size && all.every(f => /Succeeded/i.test(String(f.state)))) break;
   }
   const files = [];
@@ -237,8 +255,11 @@ async function walkFind(dir, test, size, depth) {
 async function viaSlskd(j, minQ) {
   set(j, { status: 'looking', note: 'Looking on Soulseek' });
   const res = await slskSearch(`${j.artist} ${j.kind === 'album' ? j.album : j.title}`);
-  const pick = j.kind === 'album' ? pickFolder(res, j, minQ) : pickTrack(res, j, minQ);
-  return pick ? slskFetch(j, pick) : null;
+  const pick = j.kind === 'album' ? pickFolder(res, j, minQ) : pickTrack(res, j, minQ), files = res.reduce((t, r) => t + ((r.files || []).length), 0);
+  const heard = `${res.length} ${res.length === 1 ? 'person' : 'people'} answered with ${files.toLocaleString('en-CA')} file${files === 1 ? '' : 's'}`;
+  if (!pick) { step(j, res.length ? `Soulseek: ${heard}, none a good enough match${j.upgrade ? ' (better than what you have)' : ''}` : 'Soulseek: nobody answered', false); return null; }
+  step(j, `Soulseek: ${heard}; picked ${j.kind === 'album' ? `a ${pick.files.length}-file folder` : 'a file'} (${qualityLabel(pick.q)}) from ${pick.user}`, true);
+  return slskFetch(j, pick);
 }
 
 // ---- Usenet: a newznab indexer, then SABnzbd or NZBGet ----
@@ -249,7 +270,7 @@ async function nzbSearch(j) {
   const r = await fetch(u, { signal: AbortSignal.timeout(40000) });
   if (!r.ok) throw new Error(`The Usenet indexer answered ${r.status}`);
   const d = await r.json().catch(() => ({}));
-  const items = arr((d.channel && d.channel.item) || d.item || d.items);
+  const items = arr((d.channel && d.channel.item) || d.item || d.items); j._seen = items.length;
   const attrs = it => Object.fromEntries(arr(it.attr || it['newznab:attr']).map(a => a['@attributes'] || a).map(a => [a.name, a.value]));
   let best = null;
   for (const it of items) {
@@ -278,8 +299,10 @@ async function nzbget(method, params = []) {
 }
 async function viaUsenet(j) {
   set(j, { status: 'looking', note: 'Looking on Usenet' });
-  const rel = await nzbSearch(j); if (!rel) return null;
-  set(j, { status: 'getting', note: `From Usenet (${qualityLabel(rel.q)})` });
+  const rel = await nzbSearch(j);
+  if (!rel) { step(j, j._seen ? `Usenet: ${j._seen} release${j._seen === 1 ? '' : 's'}, none a match for the record` : 'Usenet: nothing found', false); return null; }
+  step(j, `Usenet: ${j._seen} release${j._seen === 1 ? '' : 's'}; picked "${rel.title}" (${qualityLabel(rel.q)})`, true);
+  set(j, { status: 'getting', note: `From Usenet (${qualityLabel(rel.q)})` }); prog(j, { from: 'Usenet', release: rel.title, done: 0 });
   const cat = env('USENET_CATEGORY') || 'music', useSab = !!(base('SABNZBD_URL') && env('SABNZBD_API_KEY'));
   let id;
   if (useSab) { const r = await sab({ mode: 'addurl', name: rel.link, nzbname: rel.title, cat }); id = arr(r.nzo_ids)[0]; if (!id) throw new Error("SABnzbd didn't take the release"); }
@@ -290,10 +313,17 @@ async function viaUsenet(j) {
     if (Date.now() > end) throw new Error('Usenet took too long');
     await sleep(TICK(10000));
     if (useSab) {
+      try { const qd = await sab({ mode: 'queue', nzo_ids: id }), qs = arr(qd.queue && qd.queue.slots)[0];
+        if (qs) { const mb = num(qs.mb), left = num(qs.mbleft); prog(j, { from: 'Usenet, through SABnzbd', release: rel.title, total: mb != null ? mb * 1048576 : null, done: mb != null && left != null ? (mb - left) * 1048576 : null, speed: /Downloading/i.test(qs.status) && num(qd.queue.kbpersec) ? qd.queue.kbpersec * 1024 : null, stage: /Queued|Paused|Fetching|Grabbing/i.test(qs.status) ? `Waiting in SABnzbd (${String(qs.status).toLowerCase()})` : null }); } } catch {}
       const h = await sab({ mode: 'history', nzo_ids: id }), s = arr(h.history && h.history.slots)[0];
+      if (s && /Verifying|Repairing|Extracting|Moving|Running|QuickCheck/i.test(s.status)) prog(j, { ...(j.progress || {}), from: 'Usenet, through SABnzbd', release: rel.title, speed: null, stage: /Extract/i.test(s.status) ? 'Unpacking' : /Repair/i.test(s.status) ? 'Repairing' : /Verif|QuickCheck/i.test(s.status) ? 'Checking the files' : 'Finishing' });
       if (s && /Failed/i.test(s.status)) throw new Error(`SABnzbd couldn't finish it${s.fail_message ? ': ' + s.fail_message : ''}`);
       if (s && /Completed/i.test(s.status)) where = s.storage || s.path || s.name;
     } else {
+      try { const g = arr(await nzbget('listgroups', [0])).find(x => x.NZBID === id);
+        if (g) { const st2 = String(g.Status || ''), rate = st2 === 'DOWNLOADING' ? num((await nzbget('status', [])).DownloadRate) : null;
+          prog(j, { from: 'Usenet, through NZBGet', release: rel.title, total: num(g.FileSizeMB) != null ? g.FileSizeMB * 1048576 : null, done: num(g.FileSizeMB) != null && num(g.RemainingSizeMB) != null ? (g.FileSizeMB - g.RemainingSizeMB) * 1048576 : null, speed: rate || null,
+            stage: /QUEUED|PAUSED/.test(st2) ? 'Waiting in NZBGet' : /UNPACK/.test(st2) ? 'Unpacking' : /REPAIR|VERIFY|PP_/.test(st2) ? 'Checking the files' : null }); } } catch {}
       const s = arr(await nzbget('history', [false])).find(x => x.NZBID === id);
       if (s && /^(FAILURE|DELETED|WARNING)/.test(String(s.Status))) throw new Error(`NZBGet couldn't finish it (${s.Status})`);
       if (s && /^SUCCESS/.test(String(s.Status))) where = s.FinalDir || s.DestDir || s.NZBName;
@@ -343,6 +373,8 @@ async function place(j, got) {
   // an upgrade: the better copy is in, so the old one goes
   for (const r of old) if (!out.includes(r)) { try { await fsp.unlink(path.join(MUSIC(), r)); } catch {} delete st().prov[r]; lib.drop(r); }
   try { await got.cleanup(); } catch {}
+  delete j._seen;
+  step(j, `${old.length ? 'Swapped in' : 'Saved'} ${out.length === 1 ? out[0] : `${out.length} files in ${path.dirname(out[0])}`}`, true);
   set(j, { status: 'done', files: out, source: got.source, quality: got.quality, note: '', done: Date.now(), upgrade: false });
   try { require('./navidrome').rescan(); } catch {}   // Navidrome sees it within a minute
 }
@@ -358,16 +390,18 @@ async function runJob(j) {
   const src = sources(), minQ = j.upgrade ? Math.max(25, (j.quality || 0) + 5) : 8;
   const order = j.kind === 'album' ? ['usenet', 'slskd'] : j.upgrade ? ['slskd'] : ['slskd', 'music', 'youtube', 'soundcloud'];
   let err = null; const tried = [];
-  set(j, { status: 'looking', note: '' });
+  set(j, { status: 'looking', note: '' }); prog(j, { stage: 'Looking' });
+  step(j, j.upgrade ? `Looking for a better copy than ${qualityLabel(j.quality || 0)}` : j.steps && j.steps.length ? 'Trying again' : (j.from ? `Asked for (${j.from})` : 'Asked for'));
   for (const s of order) {
     if (s === 'usenet' ? !src.usenet : s === 'slskd' ? !src.slskd : !src.ytdlp) continue;
     tried.push({ usenet: 'Usenet', slskd: 'Soulseek', music: 'YouTube Music', youtube: 'YouTube', soundcloud: 'SoundCloud' }[s]);
     try {
       const got = s === 'usenet' ? await viaUsenet(j) : s === 'slskd' ? await viaSlskd(j, minQ) : await viaYt(j, s);
       if (got && got.files.length) { await place(j, got); return; }
-    } catch (e) { err = e; console.error('get:', s, e.message); set(j, { status: 'looking' }); }
+    } catch (e) { err = e; console.error('get:', s, e.message); step(j, `${tried[tried.length - 1]}: ${e.message}`, false); set(j, { status: 'looking' }); prog(j, { stage: 'Looking' }); }
   }
-  if (j.upgrade) return set(j, { status: 'done', upgrade: false, note: 'No better copy yet', checked: Date.now() });
+  delete j._seen;
+  if (j.upgrade) { step(j, 'No better copy yet; kept the one you have'); return set(j, { status: 'done', upgrade: false, note: 'No better copy yet', checked: Date.now() }); }
   const none = !Object.values(src).some(v => v === true);
   set(j, { status: none ? 'failed' : err ? 'failed' : 'none', done: Date.now(), note: none ? 'No sources are set up yet' : err ? err.message : `Looked on ${tried.join(', ').replace(/, ([^,]*)$/, ' and $1')}` });
 }
@@ -393,7 +427,7 @@ function control({ id, act } = {}) {
 }
 function view() {
   const s = sources();
-  return musicFolder().then(music => ({ sources: s, music, settings: st().settings, running, jobs: st().jobs.slice(0, 300).map(j => ({ ...j, qualityLabel: j.quality ? qualityLabel(j.quality) : '' })) }));
+  return musicFolder().then(music => ({ sources: s, music, settings: st().settings, running, jobs: st().jobs.slice(0, 300).map(j => { const { _seen, ...o } = j; return { ...o, qualityLabel: j.quality ? qualityLabel(j.quality) : '' }; }) }));
 }
 const settingsOn = () => !!st().settings.newSingles;
 function settings(b = {}) { if (b.newSingles !== undefined) st().settings.newSingles = !!b.newSingles; save(); return st().settings; }

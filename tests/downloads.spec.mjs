@@ -46,10 +46,12 @@ const o = a[a.indexOf('-o') + 1]; require('fs').writeFileSync(o.replace('%(id)s'
       if (m) return json({ state: 'Completed, Succeeded' });
       const t = p.match(/^\/transfers\/downloads\/([^/]+)$/);
       if (t && req.method === 'POST') {
-        for (const f of JSON.parse(body)) { const parts = f.filename.split('\\'); const name = parts.pop(), folder = parts.pop(); mkdirSync(join(SLSKD(), folder), { recursive: true }); writeFileSync(join(SLSKD(), folder, name), FLAC); transfers.set(f.filename, 'Completed, Succeeded'); }
+        for (const f of JSON.parse(body)) { const parts = f.filename.split('\\'); const name = parts.pop(), folder = parts.pop(); mkdirSync(join(SLSKD(), folder), { recursive: true }); writeFileSync(join(SLSKD(), folder, name), FLAC); transfers.set(f.filename, { n: 0, size: f.size }); }
         return json({}, 201);
       }
-      if (t) return json({ username: t[1], directories: [{ directory: 'x', files: [...transfers].map(([filename, state]) => ({ filename, state })) }] });
+      // like a real transfer: in the other person's queue, then halfway, then done
+      if (t) return json({ username: t[1], directories: [{ directory: 'x', files: [...transfers].map(([filename, x]) => { x.n++;
+        return x.n < 12 ? { filename, state: 'Queued, Remotely', placeInQueue: 2, size: x.size, bytesTransferred: 0 } : x.n < 24 ? { filename, state: 'InProgress', size: x.size, bytesTransferred: Math.floor(x.size / 2), averageSpeed: 250000 } : { filename, state: 'Completed, Succeeded', size: x.size, bytesTransferred: x.size }; }) }] });
       return json({}, 404);
     }
     if (u.pathname === '/idx/api') {
@@ -88,8 +90,13 @@ const jobOf = async id => (await (await fetch(B + '/api/radar/get')).json()).job
 test('a song: the lossless copy from Soulseek (not the live one), saved as Artist/Singles/Artist - Title, then it plays in full', async () => {
   const r = await post('/api/radar/get', { artist: 'Wet Leg', title: 'Chaise Longue' });
   expect(r.job.status).toBe('waiting');
+  // live progress (2026-12-10): the place in the other person's queue, then how far along, as slskd reports it
+  await expect.poll(async () => ((await jobOf(r.job.id)).progress || {}).stage, { timeout: 20000, intervals: [40] }).toBe("Waiting in kind's queue (place 2)");
+  await expect.poll(async () => { const p = (await jobOf(r.job.id)).progress || {}; return p.done && !p.stage ? [p.done, p.total, p.speed, p.from] : null; }, { timeout: 20000, intervals: [40] }).toEqual([Math.floor(FLAC.length / 2), FLAC.length, 250000, 'Soulseek, from kind']);
   await expect.poll(async () => (await jobOf(r.job.id)).status, { timeout: 20000 }).toBe('done');
   const j = await jobOf(r.job.id);
+  expect(j.progress).toBeUndefined();
+  expect(j.steps.map(x => [x.text, x.ok])).toEqual([['Asked for', null], ['Soulseek: 1 person answered with 2 files; picked a file (Lossless) from kind', true], ['Saved Wet Leg/Singles/Wet Leg - Chaise Longue.flac', true]]);
   expect(j.source).toBe('Soulseek'); expect(j.qualityLabel).toBe('Lossless');
   expect(j.files).toEqual(['Wet Leg/Singles/Wet Leg - Chaise Longue.flac']);
   expect(statSync(join(MUSIC(), j.files[0])).size).toBe(FLAC.length);
@@ -109,16 +116,19 @@ test('a song not on Soulseek comes from YouTube Music; a record comes from Usene
   await expect.poll(async () => (await jobOf(s.job.id)).status, { timeout: 20000 }).toBe('done');
   const j = await jobOf(s.job.id);
   expect(j.source).toBe('YouTube Music'); expect(j.files).toEqual(['Fontaines D.C./Singles/Fontaines D.C. - Starburster.m4a']);
+  expect(j.steps.map(x => x.text)).toEqual(['Asked for', 'Soulseek: nobody answered', 'YouTube Music: picked "Starburster"', 'Saved Fontaines D.C./Singles/Fontaines D.C. - Starburster.m4a']);
   const a = await post('/api/radar/get', { kind: 'album', artist: 'Wet Leg', album: 'Moisturizer' });
   await expect.poll(async () => (await jobOf(a.job.id)).status, { timeout: 20000 }).toBe('done');
   const r = await jobOf(a.job.id);
   expect(r.source).toBe('Usenet'); expect(r.qualityLabel).toBe('Lossless');
+  expect(r.steps[1].text).toBe('Usenet: 2 releases; picked "Wet.Leg-Moisturizer-WEB-2025-FLAC" (Lossless)');
   expect(readdirSync(join(MUSIC(), 'Wet Leg', 'Moisturizer')).sort()).toEqual(['01-wet_leg-catch_these_fists.flac', '02-wet_leg-liquidize.flac', '03-wet_leg-davina_mccall.flac']);
   expect(existsSync(join(USENET(), 'music', 'Wet.Leg-Moisturizer-WEB-2025-FLAC'))).toBe(false);
   // nowhere to be found: said plainly, with Try again
   const n = await post('/api/radar/get', { artist: 'Nobody', title: 'Nothing At All' });
   await expect.poll(async () => (await jobOf(n.job.id)).status, { timeout: 30000 }).toBe('none');
   expect((await jobOf(n.job.id)).note).toBe('Looked on Soulseek, YouTube Music, YouTube and SoundCloud');
+  expect((await jobOf(n.job.id)).steps.filter(x => x.ok === false).map(x => x.text)).toEqual(['Soulseek: nobody answered', 'YouTube Music: nothing found', 'YouTube: nothing found', 'SoundCloud: nothing found']);
 });
 
 test('the Downloads page: the list in plain words, sources set up, Get from the box, and Play beside Radar picks plays the whole song', async ({ page }) => {
@@ -127,6 +137,13 @@ test('the Downloads page: the list in plain words, sources set up, Get from the 
   await expect(page.locator('.dl-r', { hasText: 'Chaise Longue' })).toContainText('In your music');
   await expect(page.locator('.dl-r', { hasText: 'Chaise Longue' })).toContainText('Soulseek · Lossless');
   await expect(page.locator('.dl-r', { hasText: 'Nothing At All' })).toContainText("Couldn't find it");
+  // What happened (2026-12-10): each source tried and why it didn't work; stays open while the page redraws
+  const nr = page.locator('.dl-r', { hasText: 'Nothing At All' });
+  await nr.locator('.dl-st summary').click();
+  await expect(nr.locator('.dl-st li.no')).toHaveCount(4); await expect(nr.locator('.dl-st')).toContainText('Soulseek: nobody answered');
+  await nr.locator('[data-dl^="retry:"]').click();
+  await expect(nr.locator('.dl-st')).toContainText('Trying again'); await expect(nr.locator('.dl-st')).toHaveAttribute('open', '');
+  await expect(nr).toContainText("Couldn't find it", { timeout: 30000 });
   await page.locator('.dl-set summary').click();
   await expect(page.locator('.dl-src li.on')).toHaveCount(3);
   await page.fill('#dl-ar', 'Fontaines D.C.'); await page.fill('#dl-ti', 'Starburster'); await page.click('#dl-add button[type=submit]');

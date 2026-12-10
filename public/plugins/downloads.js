@@ -7,7 +7,7 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
   const key = (a, t) => norm(a) + '|' + norm(t);
-  const G = { d: null, owned: new Map(), asked: new Set(), want: new Set(), t: 0, poll: 0, api: null };
+  const G = { open: new Set(), d: null, owned: new Map(), asked: new Set(), want: new Set(), t: 0, poll: 0, api: null };
   const LABEL = { waiting: 'Waiting its turn', looking: 'Looking', getting: 'Getting it', done: 'In your music', none: "Couldn't find it", failed: "Didn't work" };
 
   async function load() {
@@ -92,6 +92,18 @@
     act(id, a);
   });
 
+  // live progress and what happened (2026-12-10): sizes in plain units, no time-left countdown
+  const size = b => b == null ? '' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+  const progHtml = j => {
+    const p = j.progress; if (!p) return '';
+    const pct = p.total && p.done != null ? Math.min(100, Math.floor(p.done / p.total * 100)) : null;
+    const bits = [p.stage || (pct != null ? pct + '%' : p.from ? 'Starting' : ''), pct != null && !p.stage ? `${size(p.done)} of ${size(p.total)}` : '', p.speed ? size(p.speed) + '/s' : '',
+      p.files > 1 ? `${p.filesDone || 0} of ${p.files} files` : '', p.from || '', p.release ? `"${p.release}"` : ''].filter(Boolean);
+    return `<div class="dl-p">${pct != null ? `<div class="dl-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : `<div class="dl-bar dl-bar-i" aria-hidden="true"><i></i></div>`}<span>${bits.map(E).join(' · ')}</span></div>`;
+  };
+  const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const stepsHtml = j => !(j.steps && j.steps.length) ? '' : `<details class="dl-st" data-dlst="${E(j.id)}"${G.open.has(j.id) ? ' open' : ''}><summary>What happened</summary><ol>${j.steps.map(x => `<li class="${x.ok === true ? 'ok' : x.ok === false ? 'no' : ''}"><span class="dl-st-t">${E(clock(x.at))}</span>${G.api.ui.icon(x.ok === true ? 'circle-check' : x.ok === false ? 'circle-x' : 'circle')}<span>${E(x.text)}</span></li>`).join('')}</ol></details>`;
+  document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.matches || !d.matches('details[data-dlst]')) return; d.open ? G.open.add(d.dataset.dlst) : G.open.delete(d.dataset.dlst); }, true);
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
   Cadence.registerPlugin({
@@ -111,6 +123,7 @@
           const where = j.status === 'done' ? [j.source, j.qualityLabel, j.files && j.files.length > 1 ? `${j.files.length} files` : ''].filter(Boolean).join(' · ') : '';
           return `<li class="dl-r ${E(j.status)}"><span class="dl-i">${ic(busy ? 'loader' : j.status === 'done' ? 'circle-check' : j.status === 'waiting' ? 'clock' : 'circle')}</span>
             <div class="dl-m"><b>${what}</b><span><a class="ar-link" href="#view-artist" data-artist="${E(j.artist)}">${E(j.artist)}</a> · ${E(LABEL[j.status] || j.status)}${j.note ? ' · ' + E(j.note) : ''}${where ? ' · ' + E(where) : ''}${j.from ? ' · ' + E(j.from) : ''} · ${ago(j.at || j.added)}</span>
+            ${busy ? progHtml(j) : ''}${stepsHtml(j)}
             ${j.status === 'done' && j.files && j.files[0] ? `<code class="dl-f">${E(j.files[0])}${j.files.length > 1 ? ' …' : ''}</code>` : ''}</div>
             <span class="dl-a">${j.status === 'done' && j.files && j.files[0] ? `<button class="btn sm" data-dl="play:${E(j.id)}">${ic('play')} Play</button>` : ''}
             ${j.status === 'done' && j.kind === 'track' && (j.quality || 0) < 100 && S.slskd ? `<button class="btn sm" data-dl="better:${E(j.id)}" title="Look on Soulseek for a better copy">${ic('sparkles')} Better copy</button>` : ''}
@@ -134,6 +147,11 @@
           .dl-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dl-m>span{font-size:12.5px;color:var(--muted)}.dl-f{font-size:11.5px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
           .dl-a{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.dl-note{padding:10px 12px;border-radius:var(--r-m);background:var(--accent-soft);display:flex;gap:8px;align-items:flex-start}
           .dl-src{list-style:none;padding:0;display:grid;gap:6px}.dl-src li{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.dl-src li.on svg{color:var(--accent)}.dl-set{margin-top:20px}.dl-tg{display:flex;gap:8px;align-items:center;margin:10px 0}
+          .dl-p{display:flex;flex-direction:column;gap:4px;margin:4px 0 2px}.dl-p>span{font-size:12.5px;color:var(--muted)}.dl-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;max-width:420px}
+          .dl-bar i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .6s ease}.dl-bar-i i{width:30%;animation:dl-slide 1.8s ease-in-out infinite alternate}@keyframes dl-slide{from{margin-left:0}to{margin-left:70%}}
+          .dl-st{font-size:12.5px;margin-top:2px}.dl-st summary{cursor:pointer;color:var(--muted);width:max-content}.dl-st ol{list-style:none;padding:4px 0 0;margin:0;display:grid;gap:3px}
+          .dl-st li{display:flex;gap:6px;align-items:flex-start;color:var(--muted)}.dl-st li svg{width:14px;height:14px;flex:none;margin-top:1px}.dl-st li.ok svg{color:var(--accent)}.dl-st-t{min-width:58px;color:var(--faint);font-variant-numeric:tabular-nums}
+          @media (prefers-reduced-motion:reduce){.dl-bar-i i{animation:none}.dl-bar i{transition:none}}
           @media (max-width:640px){.dl-r{flex-wrap:wrap}.dl-a{width:100%;justify-content:flex-start;padding-left:26px}}</style>`;
         let kind = 'track';
         el.querySelectorAll('#dl-k button').forEach(b => b.onclick = () => { kind = b.dataset.k; el.querySelectorAll('#dl-k button').forEach(x => x.classList.toggle('on', x === b)); el.querySelector('#dl-ti').placeholder = kind === 'album' ? 'Record' : 'Song'; });

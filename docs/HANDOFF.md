@@ -823,3 +823,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   YouTube link it's coming from), the format and bitrate of the finished file (FLAC 16/44.1, MP3 320, AAC 256), and
   every source it tried in order with why each one didn't work (for example "Soulseek: the user had banned us"), so a
   YouTube copy shows why it isn't FLAC. Calm UI: no red, no counts.
+- 2026-12-10 (user: "the fuller Downloads page"; chose live progress of the four parts offered): each job now keeps
+  `steps` (what was tried, with counts from the sources: people who answered on Soulseek, yt-dlp results, Usenet
+  releases, and why each one didn't work) and an in-memory `progress` (slskd's bytes, speed and queue place; SABnzbd's or
+  NZBGet's queue, unpacking; yt-dlp's --progress-template lines). The page shows a bar and "What happened" (kept open
+  across redraws). No time-left figure (calm UI). Not done, offered too: "What you've got" summary, Get in bulk from a
+  list, Pick the copy yourself.
