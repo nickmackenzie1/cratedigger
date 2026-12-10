@@ -60,3 +60,27 @@ test('the page: the home, with the date, the years past and the shared buttons; 
   expect(await page.locator('.td').innerText()).not.toMatch(/\p{Extended_Pictographic}/u);
   expect(errs).toEqual([]);
 });
+
+// Crate mode (2026-12-10): one record at a time, full screen; arrow keys, swipe, buttons; Escape closes
+test('crate mode: flip with the keys and the buttons, the shared buttons on each record, Escape closes', async ({ page }) => {
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(B + '/#view-crate');
+  await expect(page.locator('.crs-c')).toHaveText(['New on Radar', 'Worth hunting', "This year's most listed", 'The all-time lists', 'Your shelf', 'Want to hear']);
+  await page.locator('.crs-c[data-crate="want"]').click();
+  await expect(page.getByText('Nothing in this crate yet')).toBeVisible();          // an empty crate says so
+  await page.evaluate(() => window.CadenceCrate.open([{ artist: 'David Bowie', title: 'Blackstar', year: 2016, why: 'On 3 lists' }, { artist: 'Elbow', title: 'The Seldom Seen Kid' }, { artist: 'Feist', title: 'The Reminder' }], { title: 'Test crate' }));
+  const cr = page.locator('.cr');
+  await expect(cr.locator('.cr-top')).toContainText('Test crate'); await expect(cr.locator('.cr-top')).toContainText('1 of 3');
+  await expect(cr.locator('h2')).toHaveText('Blackstar'); await expect(cr.locator('.cr-info')).toContainText('David Bowie · 2016');
+  await expect(cr.locator('.cr-acts [data-get]')).toHaveCount(1); await expect(cr.locator('.cr-acts [data-facts="album"]')).toHaveCount(1);
+  await page.keyboard.press('ArrowRight'); await expect(cr.locator('h2')).toHaveText('The Seldom Seen Kid'); await expect(cr.locator('.cr-top')).toContainText('2 of 3');
+  await cr.locator('[data-cr="next"]').click(); await expect(cr.locator('h2')).toHaveText('The Reminder');
+  await page.keyboard.press('ArrowRight'); await expect(cr.locator('h2')).toHaveText('The Reminder');   // the end of the crate
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await expect(cr.locator('h2')).toHaveText('Blackstar');
+  // the facts drawer opens over it and keeps the keys
+  await cr.locator('[data-facts]').click(); await expect(page.locator('#modal .fx')).toBeVisible();
+  await page.keyboard.press('ArrowRight'); await expect(cr.locator('h2')).toHaveText('Blackstar');
+  await page.locator('#modal [data-act="close-modal"]').click();
+  await page.keyboard.press('Escape'); await expect(page.locator('.cr')).toHaveCount(0);
+  expect(errs).toEqual([]);
+});

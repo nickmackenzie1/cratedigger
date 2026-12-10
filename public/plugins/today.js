@@ -31,7 +31,7 @@
         if ((R.picks || []).length || (R.risers || []).length) parts.push(card('radar', 'New on Radar',
           `${(R.picks || []).length ? `<ul class="td-l">${R.picks.map(p => `<li>${row(p.artist, p.title, p.type, 'Today')}<div><b>${E(p.title)}</b> <span class="muted">· ${artistA(p.artist)}${p.type === 'album' ? ' · record' : ''}</span><div class="muted td-s">heard on ${p.subs.map(E).join(', ')}</div></div></li>`).join('')}</ul>` : ''}
           ${(R.risers || []).length ? `<p class="td-rise"><span class="muted">Climbing this week:</span> ${R.risers.map(r => `${artistA(r.artist)} <span class="muted">(${r.sources.map(E).join(', ')})</span>`).join(' · ')}</p>` : ''}`,
-          '<a href="#view-radar">All of Music Radar</a>'));
+          `<a href="#view-radar">All of Music Radar</a> <button class="btn sm ghost" data-crate="radar">${(window.CadenceIcon ? window.CadenceIcon('gallery-horizontal') : '')} Flip through</button>`));
         if ((d.wantlist || []).length) parts.push(card('tag', 'Under your top price',
           `<ul class="td-l">${d.wantlist.map(w => `<li>${row(w.artist, w.title, 'album', 'wantlist')}<div><b>${E(w.title)}</b> <span class="muted">· ${artistA(w.artist)}${w.year ? ' · ' + w.year : ''}</span>
             <div class="td-s"><a href="https://www.discogs.com/sell/release/${+w.rid}" target="_blank" rel="noopener">From ${E(money(w.lowest, w.curr))} on Discogs</a> <span class="muted">· your top price ${E(money(w.top, w.curr))}${w.forSale ? ` · ${w.forSale} for sale` : ''}</span></div></div></li>`).join('')}</ul>`,

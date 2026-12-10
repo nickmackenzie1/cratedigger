@@ -173,7 +173,7 @@ test('CRATE DIGGER opens on Today; the sidebar lists the music pages in five roo
   // five rooms (2026-12-10): Listen, Discover, Lists and charts, Your music, and Behind the scenes folded away
   await expect(page.locator('#side-main .sect')).toHaveText(['Listen', 'Discover', 'Lists and charts', 'Your music', 'Behind the scenes']);
   const nav = i => page.locator('#side-main nav').nth(i).locator('a');
-  await expect(nav(0)).toHaveText(['Today', 'Radio', 'Friday mix', 'Podcasts']);
+  await expect(nav(0)).toHaveText(['Today', 'Crate mode', 'Radio', 'Friday mix', 'Podcasts']);
   await expect(nav(1)).toHaveText(['Music Radar', 'Artists', 'KEXP history', 'Time machine', 'Station histories', 'Writers', 'Said the Gramophone', 'Shows', 'The long way round']);
   await expect(nav(2)).toHaveText(['Charts', 'Year-end lists', 'Trends', 'KEXP through the years']);
   await expect(nav(3)).toHaveText(['Want to hear', 'Downloads', 'Your records', 'Your year']);

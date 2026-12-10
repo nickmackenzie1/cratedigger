@@ -315,6 +315,13 @@ if (!process.env.CI) {   // the token can arrive later (Settings → Connections
 }
 // Close the loop (user, 2026-12-10: "rock it"): what you play in Navidrome, from any app, counts toward For you.
 // Per artist: plays, songs played, starred, last played; saved where Radar's picks are worked out (its own thread).
+// covers for any records (crate mode, 2026-12-10): what's known now; the rest are looked up in the background
+// (MusicBrainz, then the Cover Art Archive, one a second) and come back on the next ask
+async function art(items = []) {
+  await load(); const C = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'coverart.mjs')).href), out = {};
+  for (const x of (Array.isArray(items) ? items : []).slice(0, 200)) { const a = C.artFor(String(x.artist || ''), String(x.title || '')); if (a && a.img) out[String(x.artist) + '|' + String(x.title)] = { img: a.img, year: a.date ? String(a.date).slice(0, 4) : null }; }
+  return out;
+}
 async function libraryPlays() {
   const ND = require('./navidrome'); if (!ND.on() || !(await ND.ready())) return null;
   const list = ND.artistPlays().slice(0, 2000), { store } = await load();
@@ -771,4 +778,4 @@ async function digestFile(name) {
 }
 async function spotify() { const { spotify } = await load(); return spotify; }
 
-module.exports = { libraryPlays, writersFor, writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };
+module.exports = { art, libraryPlays, writersFor, writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };

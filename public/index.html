@@ -32,12 +32,12 @@ window.CADENCE_APP = { name: 'Stereo', home: 'view-home', music: true, groups: {
   // listed goes under Discover (music) or Behind the scenes. Every entry a named line icon (a site's logo over it if it loads).
   sections: [
     // five rooms (user, 2026-12-10: "rock it", on "fewer rooms")
-    ['listen', 'Listen', ['home', 'radio', 'mix', 'podcasts']],
+    ['listen', 'Listen', ['home', 'crate', 'radio', 'mix', 'podcasts']],
     ['discover', 'Discover', ['radar', 'artists', 'kexp-history', 'timemachine', 'stations', 'writers', 'stg', 'shows', 'longway']],
     ['lists', 'Lists and charts', ['charts', 'yearlists', 'trends', 'kexp-years']],
     ['yours', 'Your music', ['want', 'downloads', 'records', 'year']],
     ['behind', 'Behind the scenes', ['jobs', 'jobs-log', 'problems', 'corrections', 'leftout', 'themes', 'db'], true]],
-  icons: { home: 'sunrise', radar: 'radar', mix: 'disc-3', radio: 'radio', podcasts: 'podcast', want: 'list-music', downloads: 'download',
+  icons: { home: 'sunrise', crate: 'gallery-horizontal', radar: 'radar', mix: 'disc-3', radio: 'radio', podcasts: 'podcast', want: 'list-music', downloads: 'download',
     'kexp-history': 'archive', 'kexp-years': 'chart-line', timemachine: 'history', charts: 'trending-up', yearlists: 'trophy',
     trends: 'activity', stations: 'radio-tower', artists: 'mic-vocal', shows: 'ticket', writers: 'notebook-pen', stg: 'book-open',
     longway: 'route', records: 'circle-dot', year: 'calendar-days', jobs: 'clock', 'jobs-log': 'file-text', problems: 'stethoscope',
@@ -92,6 +92,7 @@ window.CADENCE_APP = { name: 'Stereo', home: 'view-home', music: true, groups: {
 <script src="plugins/song.js"></script>
 <script src="plugins/rows.js"></script>
 <script src="plugins/today.js"></script>
+<script src="plugins/crate.js"></script>
 <script src="plugins/longway.js"></script>
 <script src="plugins/timemachine.js"></script>
 <script src="plugins/yearlists.js"></script>

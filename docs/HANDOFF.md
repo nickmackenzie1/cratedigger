@@ -846,3 +846,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   (kv libraryPlays) and For you weighs them (1 + log2(1 + plays), at most 6; a star counts 1–2) with the plays as the
   reason. Year-end lists (You have it · played N times; You and the critics: how many of the most-listed you've played,
   yours sorted by plays) and All time show your plays.
+  5, crate mode: public/plugins/crate.js, view-crate in Listen and window.CadenceCrate.open(items, { title, start }):
+  one record full screen (cover from the item or the Cover Art Archive through POST /api/radar/art, the facts in short
+  lines, the shared buttons), arrow keys / swipe / buttons, Enter plays, Escape closes; under the facts drawer (z 28).
+  Crates: New on Radar, Worth hunting, this year's most listed, the all-time lists, your shelf (shuffled), Want to hear;
+  "Flip through" on Today's Radar card, Worth hunting, the year-end Most listed tab and All time.

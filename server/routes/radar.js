@@ -43,6 +43,7 @@ module.exports = async function radarRoutes(req, res, { url, p }) {
     try { const r = await fn(req.method === 'GET' ? q : await body()); return send(res, r && r.error ? 400 : 200, r); }
     catch (e) { return send(res, e.status === 401 || e.status === 403 ? 502 : 502, { error: /Discogs/.test(e.message) ? e.message : 'Discogs: ' + e.message }); }
   }
+  if (p === '/api/radar/art' && req.method === 'POST') { const b = await body(); return send(res, 200, await radar.art(b.items)); }   // covers for crate mode
   if (p === '/api/radar/find' && req.method === 'GET') return send(res, 200, await radar.find(url.searchParams.get('q')));   // artist suggestions as you type
   // the music side's jobs: those of the music process and of the background work process (lib/jobs-link.js); ?here=1
   // is the music process asking the background work process for its own
