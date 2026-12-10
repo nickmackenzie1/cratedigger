@@ -139,7 +139,7 @@ test('a site behind a bot check is left alone, with a plain note', async () => {
   await fetch(B + '/api/radio/year-lists/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   for (let i = 0; i < 4; i++) await fetch(B + '/api/radio/year-lists/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   const v = await (await fetch(B + '/api/radio/year-lists')).json();
-  expect(v.sitesList.find(x => x.name === 'Test Weekly')).toMatchObject({ note: expect.stringContaining("browser check (Cloudflare) before showing the page; Stereo doesn't get around that") });
+  expect(v.sitesList.find(x => x.name === 'Test Weekly')).toMatchObject({ note: expect.stringContaining('browser check (Cloudflare) before showing the page: set up FlareSolverr') });
 });
 
 // Stacked entries (2026-12-09): Bandcamp Daily and NPR write a pick as a short block split by line breaks, the title in
@@ -155,4 +155,30 @@ test('stacked picks (Bandcamp, NPR), and a page\'s links to itself', async () =>
   expect(r.bc.map(e => [e.artist, e.title])).toEqual([['Boards of Canada', 'Inferno'], ['L’Rain', 'fata morgana']]);
   expect(r.npr.map(e => [e.pos, e.artist, e.title])).toEqual([[1, 'Phoebe Bridgers', 'Lost Weekend'], [2, 'Isaiah Rashad', "IT'S BEEN AWFUL"], [3, 'Mon Laferte', 'No Le Regales Tu Corazón']]);
   expect(r.idx).toEqual(['https://daily.bandcamp.com/best-of-2026/the-best-albums-of-2026']);
+});
+
+// FlareSolverr (user, 2026-12-09: "this is a personal app and i would go to those sites"): a page met with a bot check
+// is read through a browser on the box; a paid gate (402) never is. Album of the Year's copies of publications' lists
+// count as those publications', its summary stays the ranking.
+test('a bot check read through FlareSolverr; a paid gate left alone', async () => {
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const http = require('http');
+    const site = http.createServer((q, r) => { r.writeHead(403, { 'Content-Type': 'text/html' }); r.end('<title>Just a moment...</title>'); });
+    const asked = [];
+    const fs = http.createServer((q, r) => { let b = ''; q.on('data', c => b += c); q.on('end', () => { const u = JSON.parse(b).url; asked.push(u);
+      const paid = u.includes('/paid');
+      r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ status: 'ok', solution: { url: u, status: paid ? 402 : 200,
+        response: '<h1>Best Albums of 2026</h1><ol>' + ['A','B','C','D','E'].map((x, i) => '<li>' + (i + 1) + '. Band ' + x + ' – Record ' + x + '</li>').join('') + '</ol>' } })); }); });
+    site.listen(0, '127.0.0.1', () => fs.listen(0, '127.0.0.1', async () => {
+      const o = 'http://127.0.0.1:' + site.address().port;
+      process.env.YL_TEST_ORIGIN = o; process.env.FLARESOLVERR_URL = 'http://127.0.0.1:' + fs.address().port + '/v1'; process.env.FLARESOLVERR_GAP = '0';
+      const Y = require('./server/services/yearlists.js');
+      const a = await Y.readList(o + '/best-of-2026');
+      let paid; try { await Y.readList(o + '/paid/best-of-2026'); } catch (e) { paid = e.message; }
+      console.log(JSON.stringify({ n: a.list.length, first: a.list[0], paid, asked: asked.length }));
+      process.exit(0);
+    }));`], { env: { ...process.env, DATA_DIR: tmpdir(), YL: '0', YL_BUILTIN: '0' }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r).toMatchObject({ n: 5, first: { pos: 1, artist: 'Band A', title: 'Record A' }, asked: 2 });
+  expect(r.paid).toContain('a paid or signed-in page, left alone');
 });

@@ -697,3 +697,16 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   - KSUA's Spinitron page is gone (404; Spinitron works for other stations, and KSUA's site links no playlist). The
     stream stays; the playlist and its check are taken out. KCRW (429, too many requests) and CBC (timeout) left
     as they are: they're the sites' answers on the day, and the daily look tries again.
+
+- 2026-12-09, bot checks (user: "this is a personal app and i would go to those sites… emulating my user is not a bad
+  idea… reevaluate other options we might have missed because of this stance"). Replaces the stance above (AOTY note):
+  a free, public page that answers with a bot check is read through FlareSolverr on the box (lib/browser-fetch.js,
+  FLARESOLVERR_URL on the keys page), one page at a time, 4 s apart, only after an ordinary read met the check. Still
+  off: paid gates (HTTP 402 / TollBit "pay to license", e.g. Billboard's Canadian Hot 100), pages behind a sign-in,
+  and the user's own rule on paid streams (Deezer, Tidal, Monochrome).
+  - Album of the Year: its year index (lists.php?y=YEAR) is now a start page, so every publication's list on it is
+    read; those count as the publication's own (publication()), only the summary stays the combined ranking.
+    Readers' own lists (/user/…) are not followed.
+  - To try once FlareSolverr runs: Acclaimed Music (frozen July 2025; all-time and per-year ranks for artists,
+    albums, songs, credited and linked) — look at its pages through Stereo first, then decide on an import.
+  - Spotify Charts (charts.spotify.com) needs a Spotify sign-in: not part of this; see Spotify below if wanted.

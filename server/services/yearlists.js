@@ -39,7 +39,7 @@ const BUILT_IN = [
   { id: 'post-trash.com', name: 'Post-Trash', start: ['list:https://post-trash.com/news/{year}/11/3/post-trashs-year-in-review-the-best-of-{year}', 'https://post-trash.com/news'] },
   // Album of the Year's own ranking of every publication's list (its summary page only, read the ordinary way; if
   // Cloudflare asks for a browser check, Stereo stops there: it doesn't get around a site's protection)
-  { id: 'albumoftheyear.org', name: 'Album of the Year (all the lists combined)', start: ['list:https://www.albumoftheyear.org/list/summary/{year}/'] },
+  { id: 'albumoftheyear.org', name: 'Album of the Year (all the lists combined)', start: ['list:https://www.albumoftheyear.org/list/summary/{year}/', 'https://www.albumoftheyear.org/lists.php?y={year}'] },   // + every publication's list (2026-12-09)
   { id: 'toosweetreviews.com', name: 'Too Sweet Reviews', start: ['list:https://www.toosweetreviews.com/yearinreview/songs{year}', 'list:https://www.toosweetreviews.com/yearinreview/albums{year}', 'https://www.toosweetreviews.com/yearinreview'] },
 ];
 
@@ -79,12 +79,17 @@ function open() {
 }
 
 // ---- fetching (public sites through safeFetch; a test site on this machine only when the tests set it) ----
-// a bot check (Cloudflare's "Just a moment…") is a no, not something to get around
-const BLOCKED = 'the site asks for a browser check (Cloudflare) before showing the page; Stereo doesn\'t get around that';
+// a bot check (Cloudflare's "Just a moment…"): read through FlareSolverr on the box when it's set up (lib/browser-fetch.js,
+// user 2026-12-09); without it, a plain note. A paid gate (402) is never read either way.
+const BLOCKED = 'the site asks for a browser check (Cloudflare) before showing the page: set up FlareSolverr (Settings → keys) and Stereo reads it the way your browser would';
 const challenged = html => /<title>\s*Just a moment|cf-chl-|challenges\.cloudflare\.com|cf_chl_opt/i.test(String(html).slice(0, 20000));
 async function get(url) {
-  try { const r = await get1(url); if (challenged(r.html)) throw new Error(BLOCKED); return r; }
-  catch (e) { if (/\b(403|503)\b/.test(e.message) && !/browser check/.test(e.message)) throw new Error(`${e.message}: ${BLOCKED}`); throw e; }
+  const BF = require('../lib/browser-fetch');
+  const viaBrowser = async why => { if (!BF.on()) throw new Error(why); const r = await BF.get(url); if (challenged(r.html)) throw new Error('the browser check didn\'t clear (FlareSolverr)'); return r; };
+  let r;
+  try { r = await get1(url); }
+  catch (e) { if (/\b(403|503)\b/.test(e.message) && !/browser check/.test(e.message)) return viaBrowser(`${e.message}: ${BLOCKED}`); throw e; }
+  return challenged(r.html) ? viaBrowser(BLOCKED) : r;
 }
 async function get1(url) {
   const test = (process.env.YL_TEST_ORIGIN || '').split(',').filter(Boolean).find(o => url.startsWith(o));
@@ -238,6 +243,7 @@ function listLinks(html, base, year) {
     if (l.url.split(/[?#]/)[0].replace(/\/$/, '') === String(base).split(/[?#]/)[0].replace(/\/$/, '')) continue;   // the page itself (2026-12-09)
     const s = l.url + ' ' + l.text;
     if (/\/(page\/\d+|\?page=\d+)\/?$/.test(l.url)) { more.push(l.url); continue; }
+    if (/\/(user|users|member|profile)s?\//i.test(new URL(l.url).pathname)) continue;   // readers' own lists, not publications'
     if (/\/(tag|author|category|feed|wp-json|comment)s?\//i.test(l.url) && !/year[\s-]in[\s-]review/i.test(l.url)) continue;
     const words = s.replace(/[-_/]/g, ' ');
     if (NC.isCountryName(words)) continue;                                        // no country lists (user, 2026-12-08)
@@ -409,6 +415,7 @@ function radarFirst(ak) {
 }
 // Rankings, not lists (user, 2026-12-09): Album of the Year's combined ranking is made from everyone else's lists, so
 // it isn't counted as one more list; it shows beside each pick ("Album of the Year #4") and has its own ordering.
+const isRanking = (R, l) => R.has(l.site) && !/\/list\/\d+-/.test(l.url);   // AOTY's summary; its copies of publications' lists count as those publications'
 const RANKINGS = () => new Set((process.env.YL_RANKING_SITES || 'albumoftheyear.org').split(',').map(s => s.trim()).filter(Boolean));
 // Each publication counts once: a list that came through a site that collects other people's lists (an AOTY copy of
 // Pitchfork's) is credited to the publication, and the same publication's list with the same name is read once.
@@ -432,11 +439,11 @@ async function view(year = thisYear(), { limit = 400 } = {}) {
   const key = 'view' + year, had = meta.get(key); if (had && Date.now() - had.at < 10 * 60e3) return had.v;
   const L = lists(year), groups = new Map(), R = RANKINGS();
   // the rankings: each record's place
-  const ranking = new Map(), rankLists = L.lists.filter(l => R.has(l.site));
+  const ranking = new Map(), rankLists = L.lists.filter(l => isRanking(R, l));
   for (const l of rankLists) l.picks.forEach((p, i) => { const k = SK.songKey(p.artist, p.title); if (k && !ranking.has(k)) ranking.set(k, { pos: p.pos ?? i + 1, url: l.url, name: l.siteName, artist: p.artist, title: p.title, kind: p.kind || l.kind, extra: p.extra }); });
   // the lists: one per publication and name
   const seenList = new Map(), counted = [];
-  for (const l of L.lists.filter(l => !R.has(l.site))) {
+  for (const l of L.lists.filter(l => !isRanking(R, l))) {
     l.pub = publication(l); const lk = listKey(l);
     if (seenList.has(lk)) { const keep = seenList.get(lk); if (!AGGREGATORS.has(keep.site) || AGGREGATORS.has(l.site)) continue; counted.splice(counted.indexOf(keep), 1); }   // the publication's own copy wins
     seenList.set(lk, l); counted.push(l);
