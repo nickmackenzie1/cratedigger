@@ -1948,7 +1948,7 @@
       const list = ids.map(i => vs.find(v => v.id === i)).filter(Boolean); list.forEach(v => seen.add(v.id));
       return { id, name, list, folded: !!folded };
     });
-    for (const v of vs) if (!seen.has(v.id)) (secs.find(x => x.id === (v.group === 'music' ? 'explore' : 'behind')) || secs[secs.length - 1]).list.push(v);
+    for (const v of vs) if (!seen.has(v.id)) (secs.find(x => x.id === (v.group === 'music' ? 'discover' : 'behind')) || secs[secs.length - 1]).list.push(v);
     const ic = v => { const n = (APP.icons || {})[v.id], line = n ? icon(n) : esc(v.icon || '');
       return v.site ? `${line}${logoHtml(v.site, { size: 16 })}` : line; };
     return secs.filter(x => x.list.length).map(x => {

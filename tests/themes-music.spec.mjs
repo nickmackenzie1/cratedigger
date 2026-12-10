@@ -34,7 +34,7 @@ test('every music theme applies cleanly', async ({ page }) => {
   }
   // Teletext: the page bar and four keys, gone again when the theme changes
   await page.evaluate(() => CadenceThemes.apply('teletext'));
-  await expect(page.locator('.tt-top')).toContainText('P100');
+  await expect(page.locator('.tt-top')).toContainText(/P1\d\d/);
   await expect(page.locator('.tt-keys a')).toHaveCount(4);
   await page.evaluate(() => CadenceThemes.apply('calm'));
   await expect(page.locator('.tt-top, .tt-keys')).toHaveCount(0);

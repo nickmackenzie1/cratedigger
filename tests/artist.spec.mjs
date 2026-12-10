@@ -165,18 +165,18 @@ test('an artist nobody knows still gets a calm page', async ({ page }) => {
   await expect(page.locator('#view')).toContainText('KEXP hasn\'t played them');
 });
 
-test('CRATE DIGGER opens on Radar; the sidebar lists the music pages; Artists remembers who you looked up', async ({ page }) => {
+test('CRATE DIGGER opens on Today; the sidebar lists the music pages in five rooms; Artists remembers who you looked up', async ({ page }) => {
   await page.goto(B + '/');
-  await expect(page.locator('#view h1')).toHaveText('Music Radar');
+  await expect(page.locator('#view h1')).toHaveText('Today');   // the front door (2026-12-10)
   await expect(page.locator('#side-head .brand')).toContainText('Stereo');
   await expect(page.locator('#side-head .space-sw')).toHaveCount(0);                    // no Work / Life here
-  // the sidebar in sections (2026-12-09): Listen, KEXP, Explore, Yours, and Behind the scenes folded away
-  await expect(page.locator('#side-main .sect')).toHaveText(['Listen', 'KEXP', 'Explore', 'Yours', 'Behind the scenes']);
+  // five rooms (2026-12-10): Listen, Discover, Lists and charts, Your music, and Behind the scenes folded away
+  await expect(page.locator('#side-main .sect')).toHaveText(['Listen', 'Discover', 'Lists and charts', 'Your music', 'Behind the scenes']);
   const nav = i => page.locator('#side-main nav').nth(i).locator('a');
-  await expect(nav(0)).toHaveText(['Music Radar', 'Friday mix', 'Radio', 'Podcasts', 'Want to hear', 'Downloads']);
-  await expect(nav(1)).toHaveText(['KEXP history', 'KEXP through the years', 'Time machine']);
-  await expect(nav(2)).toHaveText(['Charts', 'Year-end lists', 'Trends', 'Station histories', 'Artists', 'Shows', 'Writers', 'Said the Gramophone', 'The long way round']);
-  await expect(nav(3)).toHaveText(['Your records', 'Your year']);
+  await expect(nav(0)).toHaveText(['Today', 'Radio', 'Friday mix', 'Podcasts']);
+  await expect(nav(1)).toHaveText(['Music Radar', 'Artists', 'KEXP history', 'Time machine', 'Station histories', 'Writers', 'Said the Gramophone', 'Shows', 'The long way round']);
+  await expect(nav(2)).toHaveText(['Charts', 'Year-end lists', 'Trends', 'KEXP through the years']);
+  await expect(nav(3)).toHaveText(['Want to hear', 'Downloads', 'Your records', 'Your year']);
   await expect(page.locator('#side-main nav').nth(4)).toBeHidden();                     // Behind the scenes starts folded
   await page.locator('#side-main .sect', { hasText: 'Behind the scenes' }).click();
   await expect(nav(4).first()).toBeVisible();

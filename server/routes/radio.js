@@ -92,6 +92,8 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     if (req.method === 'GET') return send(res, 200, NC.leftOut());
     try { return send(res, 200, NC.change(await readJson(req))); } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); }
   }
+  // Today, the front door (services/today.js)
+  if (p === '/api/radio/today' && req.method === 'GET') return send(res, 200, await require('../services/today').today());
   // year-end lists (services/yearlists.js, data/yearlists.db): every best-of list on the sites, checked against the rest
   if (p.startsWith('/api/radio/year-lists')) {
     const YL = require('../services/yearlists'), q = Object.fromEntries(url.searchParams), year = +q.year || YL.thisYear();

@@ -835,3 +835,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   the master's versions) and Facts (one drawer from services/facts.js). On year-end lists, All time, Worth hunting,
   the wantlist, Pitchfork, the charts, Trends and Time machine. Digital and vinyl are separate wishes: having one never
   ticks off the other.
+  2, the front door: Today (view-home, now the home and the first phone tab), services/today.js + /api/radio/today:
+  Radar's records heard from 2+ places and the climbers, wantlist records under your top price, what KEXP played in
+  the last day that you have (Navidrome, Downloads, Discogs shelf), out this week, and this week 5/10/15… years ago
+  (the Billboard 200, Hot 100 and UK albums #1s when Stereo has that week, KEXP's most played song with 3+ plays).
+  3, fewer rooms: the sidebar is Listen (Today, Radio, Friday mix, Podcasts), Discover, Lists and charts, Your music
+  (Want to hear, Downloads, Your records, Your year) and Behind the scenes; a page not listed goes under Discover.
