@@ -807,6 +807,8 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
 
 - 2026-12-10 (user): the "2025 Top Albums Mega List" Google Sheet (1kNeK3w0…) is now read weekly (job yl-megalist): one list per publication
   column per year tab (2023–2025 so far), credited to the sheet, counted per publication; a publication whose own list we read wins.
-  Still to do from the same ask: the Reddit "Album List of Lists" all-time sheet (u/PMc1579), Rolling Stone's best songs of 2026 and the 500 songs.
+  Same ask, done too: the Reddit "Album List of Lists" all-time sheet (u/PMc1579), read monthly (job yl-canon) into the canon table: an "All time"
+  tab on Year-end lists (by number of lists, then rank; by decade; what you have), plus each album's lists on artist, record and song pages.
+  Rolling Stone left out: its pages answer 402 through TollBit (the paid-gate rule); its 500 Greatest Albums is in the sheet anyway.
 - 2026-12-10 (user): asked about Dave's Music Database (davesmusicdatabase.blogspot.com): one person's rankings (top songs by year 1890–2025,
   #1 pop songs, top 100 albums of each century) on blog pages, no data files, methodology not stated.

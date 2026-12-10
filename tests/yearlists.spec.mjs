@@ -108,6 +108,14 @@ test('the page', async ({ page }) => {
   await expect(page.locator('.yl-r', { hasText: 'Death in the Business of Whaling' })).toContainText('First: KEXP, March 1, 2025');
   await page.getByRole('tab', { name: 'You and the critics' }).click();
   await expect(page.locator('.yl-you')).toContainText('You have 0 of the');
+  // All time: the all-time lists sheet (seeded here as the monthly job would leave it)
+  const y = new DatabaseSync(join(dir, 'yearlists.db')), L = JSON.stringify([{ id: 'rs', list: "Rolling Stone's 500 Greatest Albums of All Time", year: 2020, pos: 225 }, { id: 'dimery', list: '1001 Albums You Must Hear Before You Die (Robert Dimery)', year: 2016, pos: null }]);
+  y.prepare('INSERT INTO canon VALUES (?, ?, ?, ?, ?, ?, ?)').run('wilco|yhf', 'wilco', 'Wilco', 'Yankee Hotel Foxtrot', 2002, 2, L); y.close();
+  await page.getByRole('tab', { name: 'All time' }).click();
+  const c = page.locator('.yl-r', { hasText: 'Yankee Hotel Foxtrot' });
+  await expect(c).toContainText('Wilco · 2002'); await expect(c).toContainText('on 2 lists'); await expect(c).toContainText('Rolling Stone #225'); await expect(c).toContainText('1001 Albums');
+  await expect(page.locator('.yl-note')).toContainText('u/PMc1579');
+  await expect(page.locator('.yl-you')).toContainText('You have 0 of the top 1.');
   await page.getByRole('tab', { name: 'KEXP had it first' }).click();
   await expect(page.locator('.yl-r', { hasText: 'Searows' }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'No station played' }).click();
@@ -218,4 +226,33 @@ test("the Mega List: each publication's column a list, counted per publication",
   expect(r.lux).toEqual(['Exclaim!', 'Pitchfork', 'The Fourty-Five']);                 // counted per publication, not as one sheet
   expect(r.turnstile).toBe('Never - Enough');                                         // "Album - Artist": the artist after the last dash
   expect(r.again).toBe(r.note);                                                       // read again weekly, the same lists
+});
+
+// The all-time lists (2026-12-10): the Album List of Lists sheet by u/PMc1579
+test('the all-time lists: read from the sheet, ordered by lists then rank, and on the album facts', async () => {
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const http = require('http');
+    const head = '"RS - Rank on Rolling Stone\\'s 500 Greatest Albums of All Time (2020)","NME- Rank on NME\\'s 500 (2013)","Dimery - Number on 1001 Albums (2016)","Moon - Number (2008)","Guardian - Number (2007)","On a Larkin List?","Larkin \\'94 - Number","Larkin \\'98 - Number","Larkin \\'00 - Number on Colin Larkin\\'s All Time Top 1000 Albums 2000 edition","Larkin \\'00 genres - Number","Album","Artist","Year","# of Lists",""';
+    const rows = ['"225","458","931","969","825","","","","","","Yankee Hotel Foxtrot","Wilco","2002","5",""', '"","","","","","yes","Rock and Pop 178","330","644","","In My Tribe","10,000 Maniacs","1987","1",""',
+      '"1","2","10","20","30","","","","","","Top Album","Somebody","1971","5",""', '"","","","1096","","","","","","","Our Time in Eden","10,000 Maniacs","1992","1",""'];
+    for (let i = 0; i < 100; i++) rows.push('"","","' + (i + 1) + '","","","","","","","","Filler ' + i + '","Band ' + i + '","1980","1",""');
+    const srv = http.createServer((q, r) => { r.writeHead(200); r.end([head, ...rows].join('\\n')); });
+    srv.listen(0, '127.0.0.1', async () => {
+      process.env.YL_MEGALIST_BASE = 'http://127.0.0.1:' + srv.address().port; process.env.YL_CANON = 'SHEET';
+      const Y = require('./server/services/yearlists.js'), F = require('./server/services/facts.js');
+      const note = (await Y.canonStep()).note, v = Y.canonView(), d80 = Y.canonView({ decade: 1980 });
+      const tribe = v.rows.find(r => r.title === 'In My Tribe'), fx = F.album({ artist: 'Wilco', album: 'Yankee Hotel Foxtrot' });
+      console.log(JSON.stringify({ note, first: v.rows.slice(0, 2).map(r => r.title), tribe: tribe.lists.map(l => [l.list, l.pos]), dimery: v.rows[0].lists.find(l => l.id === 'dimery').pos,
+        d80: d80.rows.every(r => r.year >= 1980 && r.year < 1990), credit: v.credit, facts: fx.lists.filter(l => l.canon).map(l => l.pos), artist: (await F.artist({ artist: '10,000 Maniacs' })).lists.filter(l => l.canon).length }));
+      process.exit(0);
+    });`], { env: { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'cadence-canon-')), YL: '0', YL_BUILTIN: '0' }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r.note).toBe('All-time lists: 104 albums');
+  expect(r.first).toEqual(['Top Album', 'Yankee Hotel Foxtrot']);                      // same count (5): the higher ranks first
+  expect(r.tribe).toEqual([["Colin Larkin's Rock and Pop list (1994)", 178], ["Colin Larkin's All Time Top 1000 Albums (1998)", 330], ["Colin Larkin's All Time Top 1000 Albums (2000)", 644]]);
+  expect(r.dimery).toBeNull();                                                         // the books number, they don't rank
+  expect(r.d80).toBe(true);
+  expect(r.credit).toContain('u/PMc1579');
+  expect(r.facts).toEqual([225, 458, null, null, null]);                              // Rolling Stone, NME, then the three books
+  expect(r.artist).toBe(4);                                                           // both 10,000 Maniacs albums: 3 + 1
 });

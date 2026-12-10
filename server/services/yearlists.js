@@ -56,7 +56,9 @@ function open() {
     CREATE INDEX IF NOT EXISTS yl_pages_todo ON yl_pages(status, found);
     CREATE TABLE IF NOT EXISTS yl_entries (url TEXT NOT NULL, n INTEGER NOT NULL, pos INTEGER, artist TEXT NOT NULL, title TEXT NOT NULL, extra TEXT, kind TEXT,
       ak TEXT, k TEXT, PRIMARY KEY (url, n)) WITHOUT ROWID;
-    CREATE INDEX IF NOT EXISTS yl_entries_k ON yl_entries(k);`);
+    CREATE INDEX IF NOT EXISTS yl_entries_k ON yl_entries(k);
+    CREATE TABLE IF NOT EXISTS canon (k TEXT PRIMARY KEY, ak TEXT, artist TEXT NOT NULL, title TEXT NOT NULL, year INTEGER, n INTEGER, lists TEXT NOT NULL) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS canon_ak ON canon(ak);`);
   const add = db.prepare('INSERT OR IGNORE INTO yl_sites (id, name, start) VALUES (?, ?, ?)');
   if (process.env.YL_BUILTIN !== '0') {
     const upd = db.prepare('UPDATE yl_sites SET start = ? WHERE id = ? AND mine = 0');
@@ -595,4 +597,71 @@ async function megaStep() {
   return { done: true, note: 'Mega List: ' + notes.join('; ') };
 }
 if (process.env.YL !== '0' && !process.env.CI || process.env.YL_MEGALIST_RUN === '1') sched.add('yl-megalist', megaStep, { label: 'Year-end lists: the Top Albums Mega List (dozens of publications, from a Google Sheet)', quiet: true, every: 7 * 24 * 3600e3, first: +process.env.YL_MEGALIST_DELAY || 20 * 60e3, retry: 6 * 3600e3 });
-module.exports = { megaStep, megaParse, csvRows, radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+// The all-time canon (user, 2026-12-10): the "Album List of Lists" Google Sheet, made by Reddit's u/PMc1579, which puts
+// the great all-time album lists side by side, one row per album, one column per list. The ranked lists give a place;
+// the "before you die" books only number their albums, so they count as being on the list with no place shown. The
+// sheet's own "# of Lists" is the count shown; the order is that count, then how high the ranked lists put it.
+// The sheet doesn't change often: read once a month.
+const CANON_ID = () => process.env.YL_CANON === '0' ? null : (process.env.YL_CANON || '14djrNHZ0rR25H1k3TvpMDJsA5YmA1WvLm00bMJMAvtw');
+const CANON_URL = () => `https://docs.google.com/spreadsheets/d/${CANON_ID()}/htmlview`;
+const CANON_LISTS = [
+  [/^RS\b/, 'rs', "Rolling Stone's 500 Greatest Albums of All Time", 2020, true],
+  [/^NME\b/, 'nme', "NME's 500 Greatest Albums of All Time", 2013, true],
+  [/^Dimery\b/, 'dimery', "1001 Albums You Must Hear Before You Die (Robert Dimery)", 2016, false],
+  [/^Moon\b/, 'moon', "1,000 Recordings to Hear Before You Die (Tom Moon)", 2008, false],
+  [/^Guardian\b/, 'guardian', "The Guardian's 1000 Albums to Hear Before You Die", 2007, false],
+  [/^Larkin '94/, 'larkin94', "Colin Larkin's All Time Top 1000 Albums (1994)", 1994, true],
+  [/^Larkin '98/, 'larkin98', "Colin Larkin's All Time Top 1000 Albums (1998)", 1998, true],
+  [/^Larkin '00 -/, 'larkin00', "Colin Larkin's All Time Top 1000 Albums (2000)", 2000, true],
+  [/^Larkin '00 genres/, 'larkinGenre', "Colin Larkin's genre lists (2000)", 2000, true],
+];
+function canonParse(csv) {
+  const rows = csvRows(csv), head = (rows[0] || []).map(h => String(h).trim()), col = re => head.findIndex(h => re.test(h));
+  const ai = col(/^Album$/i), ri = col(/^Artist$/i), yi = col(/^Year$/i), ni = col(/^# of Lists$/i);
+  if (ai < 0 || ri < 0) throw new Error("The canon sheet's columns have changed (no Album or Artist column)");
+  const lists = CANON_LISTS.map(([re, id, name, year, ranked]) => ({ i: col(re), id, name, year, ranked })).filter(l => l.i >= 0), out = [];
+  for (const r of rows.slice(1)) {
+    const title = String(r[ai] || '').trim(), artist = String(r[ri] || '').trim(); if (!title || !artist) continue;
+    const on = [];
+    for (const l of lists) { const v = String(r[l.i] || '').trim(); if (!v) continue;
+      const m = /^(?:(.*?)\s+)?(\d{1,4})$/.exec(v); if (!m) continue;
+      on.push({ id: l.id, list: m[1] && /^larkin/.test(l.id) ? `Colin Larkin's ${m[1]} list (${l.year})` : l.name, year: l.year, pos: l.ranked ? +m[2] : null }); }
+    if (!on.length) continue;
+    out.push({ artist, title, year: /^\d{4}$/.test(String(r[yi] || '').trim()) ? +r[yi] : null, n: /^\d+$/.test(String(r[ni] || '').trim()) ? +r[ni] : on.length, lists: on });
+  }
+  return out;
+}
+async function canonStep() {
+  const id = CANON_ID(); if (!id) return { done: true, note: 'All-time lists: off' };
+  const rows = canonParse(await megaGet(`${MEGA_BASE()}/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('The List')}`));
+  if (rows.length < 100) throw new Error(`The all-time sheet gave only ${rows.length} albums; kept what was there`);
+  const d = open(), ins = d.prepare('INSERT OR REPLACE INTO canon (k, ak, artist, title, year, n, lists) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  d.exec('BEGIN'); try { d.exec('DELETE FROM canon'); for (const r of rows) ins.run(SK.songKey(r.artist, r.title), SK.artistKey(r.artist), r.artist, r.title, r.year, r.n, JSON.stringify(r.lists)); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; }
+  d.prepare("INSERT OR REPLACE INTO yl_sites (id, name, start, off, last) VALUES ('canon', 'Album List of Lists (all-time lists, a Google Sheet by u/PMc1579)', '[]', 1, ?)").run(Date.now());
+  return { done: true, note: `All-time lists: ${rows.length.toLocaleString('en-CA')} albums` };
+}
+const canonRow = r => ({ artist: r.artist, title: r.title, year: r.year, n: r.n, lists: JSON.parse(r.lists) });
+// how high the ranked lists put it: for each ranked list it's on, 1 for first down to nearly 0 for last (each list's
+// length is its longest place in the sheet). Only used to order albums on the same number of lists.
+function canonAll() {
+  const rows = open().prepare('SELECT * FROM canon').all().map(canonRow), size = {};
+  for (const r of rows) for (const l of r.lists) if (l.pos != null) size[l.list] = Math.max(size[l.list] || 0, l.pos);
+  for (const r of rows) r.points = r.lists.reduce((t, l) => t + (l.pos != null ? (size[l.list] + 1 - l.pos) / size[l.list] : 0), 0);
+  return rows.sort((a, b) => b.n - a.n || b.points - a.points || a.title.localeCompare(b.title));
+}
+function canonView({ decade = null, limit = 500 } = {}) {
+  const all = canonAll(); all.forEach((r, i) => { r.place = i + 1; delete r.points; });
+  const site = open().prepare("SELECT last FROM yl_sites WHERE id = 'canon'").get();
+  const rows = decade ? all.filter(r => r.year && Math.floor(r.year / 10) * 10 === +decade) : all;
+  return { rows: rows.slice(0, limit), total: all.length, shown: rows.length, read: site ? site.last : null, url: CANON_URL(), credit: 'Album List of Lists, a Google Sheet by Reddit user u/PMc1579',
+    decades: [...new Set(all.map(r => r.year && Math.floor(r.year / 10) * 10).filter(Boolean))].sort() };
+}
+// the all-time lists one album (or an artist's albums) is on, shaped like listsFor's rows
+function canonFor(where, arg) {
+  const out = [];
+  for (const r of open().prepare(`SELECT * FROM canon WHERE ${where} = ?`).all(arg).map(canonRow))
+    for (const l of r.lists) out.push({ pos: l.pos, title: r.title, kind: 'albums', list: l.list, url: CANON_URL(), site: 'All-time lists (via the Album List of Lists)', year: l.year, canon: true });
+  return out;
+}
+if (process.env.YL !== '0' && !process.env.CI || process.env.YL_CANON_RUN === '1') sched.add('yl-canon', canonStep, { label: 'All-time album lists: the Album List of Lists sheet (Rolling Stone, NME, Larkin, the 1001 Albums books)', quiet: true, every: 30 * 24 * 3600e3, first: +process.env.YL_CANON_DELAY || 25 * 60e3, retry: 12 * 3600e3 });
+module.exports = { canonStep, canonParse, canonView, canonFor, megaStep, megaParse, csvRows, radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

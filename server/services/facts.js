@@ -11,6 +11,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data'
 const ro = name => { const f = path.join(DATA_DIR, name); if (!fs.existsSync(f)) return null; const { DatabaseSync } = require('node:sqlite'); try { return new DatabaseSync(f, { readOnly: true }); } catch { return null; } };
 const withDb = (name, fn, none) => { const d = ro(name); if (!d) return none; try { return fn(d); } catch { return none; } finally { d.close(); } };
 const CH = () => require('./charts');
+const canon = (where, arg) => { try { return require('./yearlists').canonFor(where, arg); } catch { return []; } };
 
 // one song (and its album, when KEXP's plays name one) on every chart
 function chartsFor(keys) {
@@ -45,7 +46,7 @@ async function song({ artist, title, album } = {}) {
     album: alb || null,
     stations: AS.forSong(a, t),
     charts: chartsFor([[sk, 'song'], ...(ak ? [[ak, 'album']] : [])]).filter(c => !(c.what === 'song' && ['hot100', 'rpm'].includes(c.chart))),   // the Hot 100 and RPM are in the page's first line already
-    lists: listsFor(`e.k IN (${ak ? '?, ?' : '?'})`, ak ? [sk, ak] : [sk]),
+    lists: [...listsFor(`e.k IN (${ak ? '?, ?' : '?'})`, ak ? [sk, ak] : [sk]), ...(ak ? canon('k', ak) : [])],
     pitchfork: pf.slice(0, 1).map(r => ({ score: r.score, album: r.album, reviewer: r.reviewer, date: r.date, url: r.url, best: r.best || r.bnm || false }))[0] || null,
     library: await library(a, t),
   };
@@ -54,7 +55,7 @@ async function artist({ artist } = {}) {
   const a = String(artist || '').trim(), ak = SK.artistKey(a); if (!ak) return { error: 'Which artist?' };
   let writers = []; try { writers = await require('./radar').writersFor(a); } catch {}
   const lib = await library(a, '');
-  return { lists: listsFor('e.ak = ?', [ak]), writers, library: lib ? { songs: lib.artistSongs } : null };
+  return { lists: [...listsFor('e.ak = ?', [ak]), ...canon('ak', ak)], writers, library: lib ? { songs: lib.artistSongs } : null };
 }
 // one album (Your records): every album chart, the year-end lists, and how often KEXP and the other stations played
 // songs from it (the stations' plays name their album)
@@ -65,6 +66,6 @@ function album({ artist, album } = {}) {
   const stations = withDb('stations.db', d => { const names = new Map(); try { for (const s2 of require('./stations').stations().list) names.set(s2.id, s2.name); } catch {}
     return d.prepare("SELECT station, COUNT(*) AS plays, MIN(at) AS first, MAX(at) AS last FROM st_plays WHERE artist = ? COLLATE NOCASE AND album = ? COLLATE NOCASE GROUP BY station ORDER BY plays DESC").all(a, t)
       .map(r => ({ id: r.station, name: names.get(r.station) || r.station, plays: r.plays, first: new Date(r.first * 1000).toISOString().slice(0, 7), last: new Date(r.last * 1000).toISOString().slice(0, 7) })); }, []);
-  return { charts: chartsFor([[k, 'album']]).filter(c => c.kind === 'album'), lists: listsFor('e.k = ?', [k]), kexp, stations };
+  return { charts: chartsFor([[k, 'album']]).filter(c => c.kind === 'album'), lists: [...listsFor('e.k = ?', [k]), ...canon('k', k)], kexp, stations };
 }
 module.exports = { song, artist, album, chartsFor, listsFor };

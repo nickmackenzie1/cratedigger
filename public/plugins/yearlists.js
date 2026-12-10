@@ -5,14 +5,14 @@
 (() => {
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const longDay = d => d ? new Date(String(d).slice(0, 10) + (String(d).length === 7 ? '-15' : '') + 'T12:00:00Z').toLocaleDateString('en-CA', { year: 'numeric', month: 'long', ...(String(d).length > 7 ? { day: 'numeric' } : {}), timeZone: 'UTC' }) : '';
-  const TABS = [['most', 'Most listed'], ['rank', 'By Album of the Year'], ['called', 'Who called it'], ['you', 'You and the critics'], ['first', 'KEXP had it first'], ['unplayed', 'No station played'], ['charted', 'Charted too'], ['lists', 'Every list'], ['sites', 'Sites']];
+  const TABS = [['most', 'Most listed'], ['rank', 'By Album of the Year'], ['called', 'Who called it'], ['you', 'You and the critics'], ['canon', 'All time'], ['first', 'KEXP had it first'], ['unplayed', 'No station played'], ['charted', 'Charted too'], ['lists', 'Every list'], ['sites', 'Sites']];
   Cadence.registerPlugin({
     id: 'yearlists', name: 'Year-end lists', version: '1.0.0', category: 'Music', color: '#6a7a5a',
     icon: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
     tagline: "Every site's best-of lists in one place, checked against KEXP, the stations and your library.",
     description: "The year-end lists from the music sites, gathered whole: what the most sites picked, what KEXP played first, what no station touched, and what you already have.",
     setup(api) {
-      const S = { tab: api.storage.get('ylTab') || 'most', year: null, data: null, loading: false, owned: null, msg: '' };
+      const S = { decade: null, canon: null, cOwned: null, tab: api.storage.get('ylTab') || 'most', year: null, data: null, loading: false, owned: null, msg: '' };
       const load = () => {
         if (S.loading) return; S.loading = true;
         fetch('api/radio/year-lists' + (S.year ? '?year=' + S.year : '')).then(r => r.ok ? r.json() : { error: true }).catch(() => ({ error: true }))
@@ -24,6 +24,14 @@
           .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(v => { S.owned = v; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); });
       };
       const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json().catch(() => ({}))).catch(() => ({ error: 'No answer' }));
+      const canonLoad = () => {
+        if (S.cLoading) return; S.cLoading = true; const dec = S.decade || null;
+        fetch('api/radio/year-lists/canon' + (dec ? '?decade=' + dec : '')).then(r => r.ok ? r.json() : { error: true }).catch(() => ({ error: true }))
+          .then(v => { S.cLoading = false; v.decade = dec; S.canon = v; S.cOwned = null; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh();
+            if (v.rows && v.rows.length) fetch('api/radio/year-lists/owned', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: v.rows.slice(0, 300).map(r => ({ artist: r.artist, title: r.title, kind: 'albums' })) }) })
+              .then(r => r.ok ? r.json() : {}).catch(() => ({})).then(o => { S.cOwned = o; if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); }); });
+      };
+      const cHave = r => !!(S.cOwned && window.CadenceSongKey && S.cOwned[window.CadenceSongKey.songKey(r.artist, r.title)]);
       const have = g => !!(S.owned && window.CadenceSongKey && S.owned[window.CadenceSongKey.songKey(g.artist, g.title)]);
       // each list it's on: the site, the list's own name (shortened), its number there
       const short = t => { t = String(t || '').replace(/\s*[|–—-]\s*[^|–—-]*$/, '').trim(); return t.length > 44 ? t.slice(0, 42) + '…' : t; };
@@ -79,6 +87,23 @@
               <h4 class="rd-h">Each record</h4><ol class="yl-l">${w.picks.map(x => `<li class="yl-r"><div class="yl-b"><div><b>${E(x.title)}</b> <span class="muted">· ${E(x.artist)} · on ${x.sites} lists</span></div>
                 <div class="yl-f muted">First: <b>${E(x.first.who)}</b>${x.first.where === 'KEXP DJ' ? ' on KEXP' : ''}, ${E(longDay(x.first.date))}${x.next ? ` · ${gapTxt(x.next.days)} before ${E(x.next.who)}` : ' · nobody else here yet'}</div></div></li>`).join('')}</ol>`;
         }
+        else if (S.tab === 'canon') {
+          // All time (2026-12-10): the Album List of Lists sheet, the great all-time lists side by side, and which you have
+          const C = S.canon;
+          if (!C || C.decade !== S.decade) { body = api.ui.skeleton(4, 'Getting the all-time lists'); canonLoad(); }
+          else if (C.error || !C.total) body = `<p class="muted">The all-time lists haven't been read yet. They come from <a href="${E(C.url || '')}" target="_blank" rel="noopener">the Album List of Lists</a> (a Google Sheet by Reddit user u/PMc1579), read once a month in the background.</p>`;
+          else {
+            const short = { rs: 'Rolling Stone', nme: 'NME', dimery: '1001 Albums', moon: '1,000 Recordings', guardian: 'The Guardian 1000', larkin94: "Larkin '94", larkin98: "Larkin '98", larkin00: "Larkin '00", larkinGenre: 'Larkin genre' };
+            const top = C.rows.slice(0, 100), yes = S.cOwned ? top.filter(cHave).length : null;
+            body = `<p class="muted yl-note">From <a href="${E(C.url)}" target="_blank" rel="noopener">${E(C.credit)}</a>: ${C.total.toLocaleString('en-CA')} albums across Rolling Stone's 500 (2020), NME's 500 (2013), Colin Larkin's Top 1000 (1994, 1998, 2000), and the 1001 Albums, 1,000 Recordings and Guardian 1000 books, which number their albums without ranking them. Ordered by how many of the lists an album is on (the sheet's count), then by how high the ranked lists put it.</p>
+              <div class="yl-top"><label>Decade <select class="inp" id="yl-dec" aria-label="Decade"><option value="">All</option>${C.decades.map(x => `<option value="${x}"${+S.decade === x ? ' selected' : ''}>${x}s</option>`).join('')}</select></label>
+              ${yes != null ? `<span class="yl-you"><b>You have ${yes} of ${S.decade ? `the ${S.decade}s'` : 'the'} top ${top.length}.</b> <span class="muted">Navidrome and your Discogs shelf.</span></span>` : ''}</div>
+              <ol class="yl-l">${C.rows.slice(0, 300).map(r => `<li class="yl-r"><span class="yl-n">${r.place}</span><div class="yl-b">
+                <div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-artist="${E(r.artist)}">${E(r.artist)}</a>${r.year ? ' · ' + r.year : ''}</span>${cHave(r) ? ' <b class="yl-own">You have it</b>' : ''}</div>
+                <div class="yl-w"><span class="yl-c">on ${r.n} list${r.n === 1 ? '' : 's'}</span>${r.lists.map(l => `<span class="yl-on" title="${E(l.list)}">${E(short[l.id] || l.list)}${l.pos != null ? ' #' + l.pos : ''}</span>`).join('')}</div></div></li>`).join('')}</ol>
+              ${C.shown > 300 ? `<p class="muted">The first 300 of ${C.shown.toLocaleString('en-CA')}; the rest are on <a href="${E(C.url)}" target="_blank" rel="noopener">the sheet</a>.</p>` : ''}`;
+          }
+        }
         else if (S.tab === 'you') {
           // You and the critics (2026-12-10): the most-listed records you have (Navidrome or your Discogs shelf) and the ones you don't yet
           const top = (d.consensus || []).slice(0, 100);
@@ -98,6 +123,7 @@
           <div class="yl-top"><label>Year <select class="inp" id="yl-y" aria-label="Year">${years().map(y => `<option${y === S.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>${head}</div>
           <div class="kx-chips yl-t" role="tablist">${TABS.map(([id, t]) => `<button class="kx-chip${S.tab === id ? ' on' : ''}" role="tab" aria-selected="${S.tab === id}" data-yl-tab="${id}">${t}</button>`).join('')}</div>
           ${body}</div>`;
+        const dec = el.querySelector('#yl-dec'); if (dec) dec.onchange = () => { S.decade = dec.value ? +dec.value : null; canonLoad(); api.ui.refresh(); };
         const y = el.querySelector('#yl-y'); if (y) y.onchange = () => { S.year = +y.value; S.data = null; S.lists = null; load(); api.ui.refresh(); };
         const f = el.querySelector('#yl-add');
         if (f) f.onsubmit = async e => { e.preventDefault(); const r = await post('api/radio/year-lists/sites', { action: 'add', url: f.url.value, name: f.name.value }); S.msg = r.error ? r.error : 'Added. It will be looked at in the next few minutes.'; if (!r.error) post('api/radio/year-lists/step', {}); S.data = null; load(); };
@@ -118,7 +144,7 @@
         .yl-t{margin:12px 0 16px}.yl-note{margin:0 0 10px;font-size:13px}.yl-l{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:12px}
         .yl-r,.yl-plain li{display:flex;gap:12px;align-items:baseline}.yl-plain{gap:5px;font-size:14px}.yl-n{min-width:2em;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;flex:none}
         .yl-b{min-width:0}.yl-w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.yl-on,.yl-c{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit}
-        .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}.yl-board{margin:4px 0 14px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:14px}.yl-you{font-size:15px}
+        .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}.yl-board{margin:4px 0 14px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:14px}.yl-you{font-size:15px}.yl-own{font-size:12px;margin-left:6px}
         .yl-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.yl-add .inp[name=url]{flex:1 1 320px}.yl-s{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
         .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-sb{display:flex;gap:6px;flex:none}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
       document.head.appendChild(css);

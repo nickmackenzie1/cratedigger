@@ -54,7 +54,7 @@
         [/^kexp-/, 'KEXP', 'archive', '#e8590c', ['kexp.db'], 'KEXP\'s playlist since 2001, its shows, DJs and summaries'],
         [/^(stations-|station-segues|radio-)/, 'Station histories', 'radio-tower', '#0c8599', ['stations.db', 'cadence.db'], 'What other stations played, and the stations you keep'],
         [/^(charts|charts-sweep|rpm|uk-charts|spotify-charts|nacc-chart)$/, 'Charts', 'trending-up', '#1c7ed6', ['charts.db'], 'Billboard, RPM, UK, Spotify and college radio charts, week by week'],
-        [/^(year-lists|yl-megalist|pitchfork|stg|writer-picks|song-info)$/, 'Lists and writing', 'book-open', '#2b8a3e', ['yearlists.db', 'pitchfork.db', 'songinfo.db'], 'Year-end lists, reviews, blogs and song stories'],
+        [/^(year-lists|yl-megalist|yl-canon|pitchfork|stg|writer-picks|song-info)$/, 'Lists and writing', 'book-open', '#2b8a3e', ['yearlists.db', 'pitchfork.db', 'songinfo.db'], 'Year-end lists, reviews, blogs and song stories'],
         [/^(radar-|artist-warm|lb-similar|wd-origin|venue-|trends|song-match)/, 'Radar and artists', 'radar', '#7048e8', ['radar/', 'ai-usage.db'], 'Music Radar, artist pages, shows and the AI\'s reading'],
         [/^(records-|discogs)/, 'Your records', 'circle-dot', '#c2255c', [], 'Your Discogs shelf and wantlist'],
         [/^(get-|ytdlp)/, 'Downloads', 'download', '#5c940d', [], 'Songs and records into your music folder'],

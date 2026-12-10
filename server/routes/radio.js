@@ -98,6 +98,7 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     try {
       if (p === '/api/radio/year-lists' && req.method === 'GET') return send(res, 200, { ...(await YL.view(year)), sitesList: YL.sites(), other: YL.lists(year).other });
       if (p === '/api/radio/year-lists/lists') return send(res, 200, YL.lists(year));
+      if (p === '/api/radio/year-lists/canon') return send(res, 200, YL.canonView({ decade: +q.decade || null }));
       if (p === '/api/radio/year-lists/owned' && req.method === 'POST') { const b = await readJson(req); return send(res, 200, await YL.owned(Array.isArray(b.items) ? b.items.slice(0, 500) : [])); }
       if (p === '/api/radio/year-lists/sites' && req.method === 'POST') {
         const b = await readJson(req);
