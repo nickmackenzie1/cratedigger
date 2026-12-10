@@ -804,3 +804,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   something), Writing (Written about, Where they're showing up, reviews), Releases (Cover Flow laid out properly again,
   your records), Live. A different artist opens on Overview. Journey dates fixed: a play or post shows in your own time
   zone, a chart week or list year as written (they showed a day early in Toronto).
+
+- 2026-12-10 (user): the "2025 Top Albums Mega List" Google Sheet (1kNeK3w0…) is now read weekly (job yl-megalist): one list per publication
+  column per year tab (2023–2025 so far), credited to the sheet, counted per publication; a publication whose own list we read wins.
+  Still to do from the same ask: the Reddit "Album List of Lists" all-time sheet (u/PMc1579), Rolling Stone's best songs of 2026 and the 500 songs.
+- 2026-12-10 (user): asked about Dave's Music Database (davesmusicdatabase.blogspot.com): one person's rankings (top songs by year 1890–2025,
+  #1 pop songs, top 100 albums of each century) on blog pages, no data files, methodology not stated.

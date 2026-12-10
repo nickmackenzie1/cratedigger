@@ -26,7 +26,7 @@ function listsFor(where, args) {
   return withDb('yearlists.db', d => {
     const names = new Map(d.prepare('SELECT id, name FROM yl_sites').all().map(s => [s.id, s.name]));
     return d.prepare(`SELECT e.pos, e.title, e.artist, e.kind, p.url, p.title AS list, p.site, p.year FROM yl_entries e JOIN yl_pages p ON p.url = e.url WHERE p.status = 'read' AND ${where} ORDER BY p.year DESC, COALESCE(e.pos, 999)`).all(...args)
-      .map(r => ({ pos: r.pos, title: r.title, kind: r.kind, list: r.list, url: r.url, site: names.get(r.site) || r.site, year: r.year }));
+      .map(r => ({ pos: r.pos, title: r.title, kind: r.kind, list: r.list, url: r.url, site: r.site === 'megalist' ? decodeURIComponent((/[#&]list=([^&]+)/.exec(r.url) || [])[1] || 'Mega List') + ' (via the Mega List)' : names.get(r.site) || r.site, year: r.year }));
   }, []);
 }
 // the album KEXP's plays name most for a song

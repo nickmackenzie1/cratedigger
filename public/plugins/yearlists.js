@@ -28,7 +28,7 @@
       // each list it's on: the site, the list's own name (shortened), its number there
       const short = t => { t = String(t || '').replace(/\s*[|–—-]\s*[^|–—-]*$/, '').trim(); return t.length > 44 ? t.slice(0, 42) + '…' : t; };
       const rankChip = g => g.rank ? `<a href="${E(g.rank.url)}" target="_blank" rel="noopener" class="yl-on yl-rk" title="Album of the Year's ranking of every publication's list">Album of the Year #${g.rank.pos}</a>` : '';
-      const where = g => rankChip(g) + g.on.map(o => `<a href="${E(o.url)}" target="_blank" rel="noopener" class="yl-on" title="${E(o.list || '')}">${E(o.siteName)}${o.list ? ': ' + E(short(o.list)) : ''}${o.pos != null ? ' #' + o.pos : ''}</a>`).join('');
+      const where = g => rankChip(g) + g.on.map(o => `<a href="${E(o.url)}" target="_blank" rel="noopener" class="yl-on" title="${E(o.list || '')}${/\/spreadsheets\/d\//.test(o.url) ? ' (from the Top Albums Mega List)' : ''}">${E(o.siteName)}${o.list ? ': ' + E(short(o.list)) : ''}${o.pos != null ? ' #' + o.pos : ''}</a>`).join('');
       const facts = g => {
         const f = [];
         if (g.kexp && g.kexp.first) f.push(`KEXP first played it ${E(longDay(g.kexp.first))} (${g.kexp.n.toLocaleString('en-CA')} play${g.kexp.n === 1 ? '' : 's'})`);
@@ -57,7 +57,7 @@
         const L = S.lists; if (!L) { fetch('api/radio/year-lists/lists?year=' + (S.year || '')).then(r => r.json()).catch(() => ({ lists: [] })).then(v => { S.lists = v; api.ui.refresh(); }); return '<p class="muted">Looking…</p>'; }
         if (!L.lists.length) return '<p class="muted">No lists read yet.</p>';
         return L.lists.map(l => `<details class="yl-d"><summary><b>${E(l.title || l.url)}</b> <span class="muted">· ${E(l.siteName)} · ${l.picks.length} pick${l.picks.length === 1 ? '' : 's'}${l.ranked ? '' : ', in no order'}</span></summary>
-          <p class="muted yl-sm"><a href="${E(l.url)}" target="_blank" rel="noopener">The list on ${E(l.siteName)}</a>${l.how && l.how !== 'page' ? ` · read with the ${E(l.how)}` : ''}</p>
+          <p class="muted yl-sm">${/\/spreadsheets\/d\//.test(l.url) ? `${E(l.siteName)}'s picks, as gathered in <a href="${E(l.url)}" target="_blank" rel="noopener">the Top Albums Mega List</a> (a public Google Sheet)` : `<a href="${E(l.url)}" target="_blank" rel="noopener">The list on ${E(l.siteName)}</a>`}${l.how && l.how !== 'page' ? ` · read with the ${E(l.how)}` : ''}</p>
           <ol class="yl-l yl-plain">${l.picks.map((p, i) => `<li><span class="yl-n">${p.pos ?? i + 1}</span><div><b>${E(p.title)}</b> <span class="muted">· ${E(p.artist)}${p.extra ? ' · ' + E(p.extra) : ''}</span></div></li>`).join('')}</ol></details>`).join('');
       };
       api.views.add({ id: 'yearlists', group: 'music', order: 35, title: 'Year-end lists', icon: '🏆', subtitle: "Every site's best of the year", wide: true, render: el => {

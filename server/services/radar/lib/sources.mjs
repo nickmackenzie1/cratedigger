@@ -284,7 +284,7 @@ export const SOURCES = {
     name: "Year-end lists", kind: "Critics' lists", site: "",
     async fetch() {
       const y = new Date().getUTCMonth() >= 5 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
-      const rows = ownDb("yearlists.db", (d) => d.prepare(`SELECT MIN(e.artist) AS artist, MIN(e.title) AS title, MIN(e.kind) AS kind, COUNT(DISTINCT p.site) AS sites, MIN(COALESCE(e.pos, 999)) AS best, MIN(p.url) AS url
+      const rows = ownDb("yearlists.db", (d) => d.prepare(`SELECT MIN(e.artist) AS artist, MIN(e.title) AS title, MIN(e.kind) AS kind, COUNT(DISTINCT CASE WHEN p.site = 'megalist' THEN substr(p.url, instr(p.url, '&list=') + 6) ELSE p.site END) AS sites, MIN(COALESCE(e.pos, 999)) AS best, MIN(p.url) AS url
         FROM yl_entries e JOIN yl_pages p ON p.url = e.url WHERE p.status = 'read' AND p.year = ? AND p.site != 'albumoftheyear.org' GROUP BY e.k HAVING sites >= 2 ORDER BY sites DESC, best LIMIT 80`).all(y));
       return rows.filter((r) => isArtist(r.artist)).map((r, i) => ({ uid: "yearlists:" + y + ":" + norm(r.artist) + "|" + norm(r.title), artist: cleanName(r.artist) || r.artist, title: r.title, type: r.kind === "songs" ? "track" : "album",
         url: r.url, image: null, genres: [], rank: i + 1, metric: r.sites, feed: `on ${r.sites} publications' ${y} lists`, date: null }));

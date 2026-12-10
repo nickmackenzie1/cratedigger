@@ -458,8 +458,9 @@ const isRanking = (R, l) => R.has(l.site) && !/\/list\/\d+-/.test(l.url);   // A
 const RANKINGS = () => new Set((process.env.YL_RANKING_SITES || 'albumoftheyear.org').split(',').map(s => s.trim()).filter(Boolean));
 // Each publication counts once: a list that came through a site that collects other people's lists (an AOTY copy of
 // Pitchfork's) is credited to the publication, and the same publication's list with the same name is read once.
-const AGGREGATORS = new Set(['albumoftheyear.org']);
+const AGGREGATORS = new Set(['albumoftheyear.org', 'megalist']);
 function publication(l) {
+  if (l.site === 'megalist') { const m = /[#&]list=([^&]+)/.exec(l.url); if (m) return decodeURIComponent(m[1]); }
   if (!AGGREGATORS.has(l.site)) return l.siteName;
   const m = /\/list\/\d+-([a-z0-9-]+?)-(?:the-)?(?:\d+-)?(?:best|top|favou?rite)/i.exec(l.url);
   return m ? m[1].replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : (String(l.title || '').split(/[:'’|–—-]/)[0].trim() || l.siteName);
@@ -538,4 +539,60 @@ async function owned(items = []) {
 if (process.env.YL === '1' || (!process.env.CI && process.env.YL !== '0')) {
   sched.add('year-lists', step, { label: 'Year-end lists: looking for best-of lists on the sites and reading them', quiet: true, every: 6 * 3600e3, first: +process.env.YL_DELAY || 15 * 60e3, retry: 3600e3 });
 }
-module.exports = { radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+// The Top Albums Mega List (user, 2026-12-10): a public Google Sheet that gathers dozens of publications' year-end album
+// lists into one grid, a tab per year (2023, 2024, 2025 so far), each column one publication's ranks. Each column comes in
+// as that publication's list for that year, credited to the sheet and linked to it, so the counts and "Who called it"
+// see every publication. A publication whose own list Stereo already read for that year is kept from its own page.
+// Rows are "Album - Artist". Looked at once a week (new tabs, late additions).
+const MEGA = () => process.env.YL_MEGALIST === '0' ? null : (process.env.YL_MEGALIST || '1kNeK3w055Q1T4s4d42_G8uuUD8fa_-Go9UxIG802NM8');
+const MEGA_BASE = () => (process.env.YL_MEGALIST_BASE || 'https://docs.google.com').replace(/\/$/, '');
+function csvRows(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else if (c !== '\r') f += c; }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+// one tab → { year, lists: [{ pub, picks: [{ pos, artist, title }] }] }
+function megaParse(csv, year) {
+  const rows = csvRows(csv), head = rows[0] || [], ai = head.findIndex(h => /^album$/i.test(String(h).trim()));
+  if (ai < 0) return { year, lists: [] };
+  const pubs = head.map((h, i) => i > ai && String(h).trim() ? { i, pub: String(h).trim() } : null).filter(Boolean), lists = pubs.map(p => ({ pub: p.pub, picks: [] }));
+  for (const r of rows.slice(1)) {
+    const cell = String(r[ai] || '').trim(), cut = cell.lastIndexOf(' - '); if (cut < 1) continue;
+    const title = cell.slice(0, cut).trim(), artist = cell.slice(cut + 3).trim(); if (!title || !artist) continue;
+    pubs.forEach((p, j) => { const v = String(r[p.i] || '').trim(); if (/^\d{1,3}$/.test(v)) lists[j].picks.push({ pos: +v, artist, title }); });
+  }
+  for (const l of lists) l.picks.sort((a, b) => a.pos - b.pos);
+  return { year, lists: lists.filter(l => l.picks.length >= 3) };
+}
+async function megaGet(url) {
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) { const r = await fetch(url, { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
+  const { safeFetch } = require('../lib/net'); const r = await safeFetch(url, { timeout: 30000 }, 8 * 1024 * 1024); return r.buf.toString('utf8');
+}
+async function megaStep() {
+  const id = MEGA(); if (!id) return { done: true, note: 'Mega List: off' };
+  const html = await megaGet(`${MEGA_BASE()}/spreadsheets/d/${id}/htmlview`);
+  const tabs = [...html.matchAll(/\{name:\s*"([^"]+)",[^}]*?gid:\s*"(\d+)"/g)].map(m => ({ name: m[1], gid: m[2] })).filter(t => /^(19|20)\d\d$/.test(t.name));
+  if (!tabs.length) throw new Error('Mega List: no year tabs found on the sheet');
+  const d = open(), notes = [];
+  d.prepare('INSERT OR IGNORE INTO yl_sites (id, name, start) VALUES (?, ?, ?)').run('megalist', 'Top Albums Mega List (a Google Sheet gathering the year-end lists)', '[]');
+  for (const t of tabs) {
+    const year = +t.name, { lists: L } = megaParse(await megaGet(`${MEGA_BASE()}/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${t.gid}`), year);
+    // publications Stereo reads from their own pages for this year
+    const own = new Set(d.prepare("SELECT s.name, p.site FROM yl_pages p JOIN yl_sites s ON s.id = p.site WHERE p.year = ? AND p.status = 'read' AND p.site NOT IN ('megalist', 'albumoftheyear.org')").all(year).map(r => pubKey(r.name)));
+    let n = 0;
+    for (const l of L) {
+      if (own.has(pubKey(l.pub))) continue;
+      const url = `${MEGA_BASE()}/spreadsheets/d/${id}/htmlview#gid=${t.gid}&list=${encodeURIComponent(l.pub)}`;
+      d.prepare("INSERT OR IGNORE INTO yl_pages (url, site, year, title, kind, status, found) VALUES (?, 'megalist', ?, ?, 'albums', 'todo', ?)").run(url, year, `Best albums of ${year}`, Date.now());
+      save(url, { list: l.picks.map(p => ({ ...p, kind: 'albums' })), kind: 'albums', title: `Best albums of ${year}`, how: 'sheet' }); n++;
+    }
+    notes.push(`${year}: ${n} publication${n === 1 ? '' : 's'}`);
+  }
+  d.prepare('UPDATE yl_sites SET last = ? WHERE id = ?').run(Date.now(), 'megalist');
+  return { done: true, note: 'Mega List: ' + notes.join('; ') };
+}
+if (process.env.YL !== '0' && !process.env.CI || process.env.YL_MEGALIST_RUN === '1') sched.add('yl-megalist', megaStep, { label: 'Year-end lists: the Top Albums Mega List (dozens of publications, from a Google Sheet)', quiet: true, every: 7 * 24 * 3600e3, first: +process.env.YL_MEGALIST_DELAY || 20 * 60e3, retry: 6 * 3600e3 });
+module.exports = { megaStep, megaParse, csvRows, radarFirst, stackedLines, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

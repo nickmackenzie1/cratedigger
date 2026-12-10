@@ -191,3 +191,31 @@ test('a bot check read through FlareSolverr; a paid gate left alone', async () =
   expect(r).toMatchObject({ n: 5, first: { pos: 1, artist: 'Band A', title: 'Record A' }, asked: 2 });
   expect(r.paid).toContain('a paid or signed-in page, left alone');
 });
+
+// The Top Albums Mega List (2026-12-10): a Google Sheet with a tab per year, a column per publication
+test("the Mega List: each publication's column a list, counted per publication", async () => {
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', `
+    const http = require('http'), fs = require('fs'), path = require('path');
+    const csv25 = '"Total Points","","Rank","Album","Pitchfork","Exclaim","The Fourty-Five"\\n"100","","1","Getting Killed - Geese","1","2",""\\n"90","","2","Lux - Rosalía","2","1","3"\\n"80","","3","Choke Enough - Oklou","3","","1"\\n"70","","4","Never - Enough - Turnstile","4","3","2"';
+    const csv24 = '"Total Points","","Rank","Album","Uncut"\\n"9","","1","Brat - Charli XCX","1"\\n"8","","2","Bright Future - Adrianne Lenker","2"\\n"7","","3","Tigers Blood - Waxahatchee","3"';
+    const srv = http.createServer((q, r) => { r.writeHead(200);
+      if (q.url.includes('htmlview')) return r.end('<script>var x=[{name: "2025", pageUrl: "a", gid: "0"},{name: "2024", pageUrl: "b", gid: "77"},{name: "Notes", gid: "5"}]</script>');
+      r.end(q.url.includes('gid=77') ? csv24 : csv25); });
+    srv.listen(0, '127.0.0.1', async () => {
+      process.env.YL_MEGALIST_BASE = 'http://127.0.0.1:' + srv.address().port; process.env.YL_MEGALIST = 'SHEET';
+      const Y = require('./server/services/yearlists.js'), d = Y.open();
+      // Exclaim's own 2025 list was read from exclaim.ca already: the sheet's column for it is left out
+      d.prepare("INSERT OR IGNORE INTO yl_sites (id, name, start) VALUES ('exclaim.ca', 'Exclaim!', '[]')").run();
+      d.prepare("INSERT INTO yl_pages (url, site, year, title, kind, status) VALUES ('https://exclaim.ca/best-2025', 'exclaim.ca', 2025, 'Best albums of 2025', 'albums', 'read')").run();
+      d.prepare("INSERT INTO yl_entries VALUES ('https://exclaim.ca/best-2025', 1, 1, 'Rosalía', 'Lux', NULL, 'albums', 'rosalia', ?)").run(require('./server/lib/songkey').songKey('Rosalía', 'Lux'));
+      const note = (await Y.megaStep()).note;
+      const v = await Y.view(2025), lux = v.consensus.find(g => g.title === 'Lux');
+      console.log(JSON.stringify({ note, lux: lux && lux.on.map(o => o.siteName).sort(), turnstile: v.consensus.find(g => g.artist === 'Turnstile')?.title, again: (await Y.megaStep()).note }));
+      process.exit(0);
+    });`], { env: { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'cadence-mega-')), YL: '0', YL_BUILTIN: '0', YL_YEAR: '2025' }, encoding: 'utf8' });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r.note).toBe('Mega List: 2025: 2 publications; 2024: 1 publication');        // Exclaim kept from its own page; "Notes" isn't a year
+  expect(r.lux).toEqual(['Exclaim!', 'Pitchfork', 'The Fourty-Five']);                 // counted per publication, not as one sheet
+  expect(r.turnstile).toBe('Never - Enough');                                         // "Album - Artist": the artist after the last dash
+  expect(r.again).toBe(r.note);                                                       // read again weekly, the same lists
+});
