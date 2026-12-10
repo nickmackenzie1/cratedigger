@@ -101,6 +101,11 @@ test('the page', async ({ page }) => {
   await expect(r).toContainText('Test Weekly: The 10 Best Albums Of 2026 #3');
   await expect(r).toContainText('KEXP first played it March 1, 2025 (2 plays)');
   await expect(r).toContainText('Album of the Year #1');
+  // Facts (2026-12-10): the shared drawer, from any row
+  await r.locator('[data-facts]').click();
+  await expect(page.locator('#modal .fx')).toContainText('On year-end lists'); await expect(page.locator('#modal .fx')).toContainText('Test Weekly');
+  await expect(page.locator('#modal .fx-acts [data-pv]')).toHaveCount(1); await expect(page.locator('#modal .fx-acts [data-facts]')).toHaveCount(0);
+  await page.locator('#modal [data-act="close-modal"]').click();
   await page.getByRole('tab', { name: 'By Album of the Year' }).click();
   await expect(page.locator('.yl-r').nth(1)).toContainText('Projected Self');
   await page.getByRole('tab', { name: 'Who called it' }).click();

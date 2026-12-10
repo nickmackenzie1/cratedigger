@@ -49,7 +49,7 @@
         if (have(g)) f.push('<b>You have it</b>');
         return f.length ? `<div class="yl-f muted">${f.join(' · ')}</div>` : '';
       };
-      const row = (g, i) => `<li class="yl-r"><span class="yl-n">${i + 1}</span><div class="yl-b">
+      const row = (g, i) => `<li class="yl-r"><span class="yl-n">${i + 1}</span>${(window.CadenceRow ? window.CadenceRow(g.artist, g.title, g.kind === 'songs' ? 'song' : 'album', 'year-end lists') : '')}<div class="yl-b">
           <div>${g.kind === 'songs' ? `<a href="#view-song" data-song="${E(g.title)}" data-song-artist="${E(g.artist)}"><b>${E(g.title)}</b></a>` : `<b>${E(g.title)}</b>`} <span class="muted">· <a href="#" data-artist="${E(g.artist)}">${E(g.artist)}</a>${g.extra ? ' · ' + E(g.extra) : ''}${g.kind === 'albums' ? ' · album' : g.kind === 'songs' ? ' · song' : ''}</span></div>
           <div class="yl-w">${g.sites > 1 ? `<span class="yl-c">${g.sites} publications</span>` : ''}${where(g)}</div>${facts(g)}</div></li>`;
       const listOf = (rows, empty, note = '') => rows && rows.length ? `${note ? `<p class="muted yl-note">${note}</p>` : ''}<ol class="yl-l">${rows.map(row).join('')}</ol>${rows.some(g => g.kind === 'songs') ? `<p><button class="btn sm" data-yl="play">${api.ui.icon('play')}Play the songs</button>${window.CadenceND && window.CadenceND.on ? ' <button class="btn sm ghost" data-yl="nd">Save the songs to Navidrome</button>' : ''}</p>` : ''}` : `<p class="muted">${empty}</p>`;
@@ -98,7 +98,7 @@
             body = `<p class="muted yl-note">From <a href="${E(C.url)}" target="_blank" rel="noopener">${E(C.credit)}</a>: ${C.total.toLocaleString('en-CA')} albums across Rolling Stone's 500 (2020), NME's 500 (2013), Colin Larkin's Top 1000 (1994, 1998, 2000), and the 1001 Albums, 1,000 Recordings and Guardian 1000 books, which number their albums without ranking them. Ordered by how many of the lists an album is on (the sheet's count), then by how high the ranked lists put it.</p>
               <div class="yl-top"><label>Decade <select class="inp" id="yl-dec" aria-label="Decade"><option value="">All</option>${C.decades.map(x => `<option value="${x}"${+S.decade === x ? ' selected' : ''}>${x}s</option>`).join('')}</select></label>
               ${yes != null ? `<span class="yl-you"><b>You have ${yes} of ${S.decade ? `the ${S.decade}s'` : 'the'} top ${top.length}.</b> <span class="muted">Navidrome and your Discogs shelf.</span></span>` : ''}</div>
-              <ol class="yl-l">${C.rows.slice(0, 300).map(r => `<li class="yl-r"><span class="yl-n">${r.place}</span><div class="yl-b">
+              <ol class="yl-l">${C.rows.slice(0, 300).map(r => `<li class="yl-r"><span class="yl-n">${r.place}</span>${(window.CadenceRow ? window.CadenceRow(r.artist, r.title, 'album', 'all-time lists') : '')}<div class="yl-b">
                 <div><b>${E(r.title)}</b> <span class="muted">· <a href="#" data-artist="${E(r.artist)}">${E(r.artist)}</a>${r.year ? ' · ' + r.year : ''}</span>${cHave(r) ? ' <b class="yl-own">You have it</b>' : ''}</div>
                 <div class="yl-w"><span class="yl-c">on ${r.n} list${r.n === 1 ? '' : 's'}</span>${r.lists.map(l => `<span class="yl-on" title="${E(l.list)}">${E(short[l.id] || l.list)}${l.pos != null ? ' #' + l.pos : ''}</span>`).join('')}</div></div></li>`).join('')}</ol>
               ${C.shown > 300 ? `<p class="muted">The first 300 of ${C.shown.toLocaleString('en-CA')}; the rest are on <a href="${E(C.url)}" target="_blank" rel="noopener">the sheet</a>.</p>` : ''}`;

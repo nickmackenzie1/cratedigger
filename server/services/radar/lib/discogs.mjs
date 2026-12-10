@@ -198,20 +198,34 @@ export function discogsSummary({ artist } = {}) {
     ...(ak ? { own: d.collection.filter(mine), want: d.wants.filter(mine) } : {}) };
 }
 // add to (or take off) your wantlist: the best match for an artist and album, when you ask
+// Want on vinyl (user, 2026-12-10: "i might want it digital and vinyl"): digital is Get (Downloads), vinyl is the
+// wantlist. Of the record's vinyl pressings on Discogs, the one most people own (the easiest to find for sale); if
+// none is on vinyl, the release Discogs names first, said so in the answer.
+async function vinylOf(masterId) {
+  const q = new URLSearchParams({ format: "Vinyl", per_page: "100" });
+  const v = await call(`/masters/${masterId}/versions?${q}`).catch(() => null);
+  const vs = ((v && v.versions) || []).filter((x) => /vinyl|\blp\b/i.test(String(x.format || "") + " " + (x.major_formats || []).join(" ")));
+  vs.sort((a, b) => (+(b.stats?.community?.in_collection) || 0) - (+(a.stats?.community?.in_collection) || 0));
+  return vs[0] || null;
+}
 export async function discogsWant({ artist, title, add = true, rid } = {}) {
   if (!discogsOn()) return { off: true };
   const u = await U();
-  let id = +rid || null;
+  let id = +rid || null, vinyl = null, pressing = null;
   if (!id) {
     const q = new URLSearchParams({ artist: String(artist || ""), release_title: String(title || ""), type: "master", per_page: "5" });
     let j = await call(`/database/search?${q}`), hit = (j.results || [])[0];
-    if (hit && hit.main_release) id = hit.main_release;
-    else if (hit) { const m = await call(`/masters/${hit.id}`); id = m.main_release; }
-    if (!id) { q.set("type", "release"); j = await call(`/database/search?${q}`); id = (j.results || [])[0]?.id || null; }
+    if (hit) { const v = add === false ? null : await vinylOf(hit.id); if (v) { id = v.id; vinyl = true; pressing = [v.format, v.country, v.released].filter(Boolean).join(", "); } }
+    if (!id && hit && hit.main_release) id = hit.main_release;
+    else if (!id && hit) { const m = await call(`/masters/${hit.id}`); id = m.main_release; }
+    if (!id) { q.set("type", "release"); q.set("format", "Vinyl"); j = await call(`/database/search?${q}`); const r = (j.results || [])[0]; if (r) { id = r.id; vinyl = true; }
+      else { q.delete("format"); j = await call(`/database/search?${q}`); id = (j.results || [])[0]?.id || null; } }
     if (!id) return { none: true };
+    // taking it off: whichever of your wants matches the record
+    if (add === false) { const d = discogsData(), w = d && d.wants.find((x) => SK.songKey(x.artist, x.title) === SK.songKey(artist, title)); if (w) id = w.rid; }
   }
   await call(`${u}/wants/${id}`, { method: add === false ? "DELETE" : "PUT" });
   // keep our copy in step without waiting for the next sync
   keep((d) => { d.wants = add === false ? d.wants.filter((w) => w.rid !== id) : d.wants.some((w) => w.rid === id) ? d.wants : [{ rid: id, artist: artist || "", title: title || "", added: new Date().toISOString() }, ...d.wants]; });
-  return { ok: true, rid: id, added: add !== false };
+  return { ok: true, rid: id, added: add !== false, vinyl: add === false ? undefined : !!vinyl, pressing: pressing || undefined };
 }

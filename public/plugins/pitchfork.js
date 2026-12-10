@@ -18,7 +18,7 @@
         if (!v) return '<p class="muted">Opening the review…</p>'; const r = v[0]; if (!r || !r.review) return '<p class="muted">The datasets only have the summary for this one.</p>';
         return `<div class="pf-text">${String(r.review).split(/\n{2,}|\r?\n/).filter(x => x.trim()).map(p => `<p>${E(p)}</p>`).join('')}</div>`; };
       const row = r => { const k = r.artist + '|' + r.album, isOpen = open.has(k);
-        return `<li class="pf-r"><span class="pf-s" title="Pitchfork's score">${score(r.score)}</span><div class="pf-b"><b>${E(r.album)}</b>${r.year ? ` <span class="muted">(${r.year})</span>` : ''}
+        return `<li class="pf-r"><span class="pf-s" title="Pitchfork's score">${score(r.score)}</span><div class="pf-b"><b>${E(r.album)}</b> ${(window.CadenceRow ? window.CadenceRow(r.artist, r.album, 'album', 'Pitchfork') : '')}${r.year ? ` <span class="muted">(${r.year})</span>` : ''}
           ${r.blurb ? `<p class="pf-blurb">${E(r.blurb)}</p>` : ''}<p class="muted pf-cr">${credit(r)}</p>
           <button class="btn sm ghost" data-pf="${E(k)}">${isOpen ? 'Hide the review' : 'Read the review here'}</button>${isOpen ? full(r.artist, r.album) : ''}</div></li>`; };
       window.CadencePitchfork = {

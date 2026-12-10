@@ -24,6 +24,11 @@ test.beforeAll(async () => {
     if (u.pathname === '/users/nickm/wants') return json({ pagination: { page: 1, pages: 1 }, wants: WANTS.map(w => ({ ...w, basic_information: w.basic_information })) });
     if (u.pathname === '/database/search') return json({ results: /Ripped and Torn/i.test(u.searchParams.get('release_title') || '') && u.searchParams.get('type') === 'master' ? [{ id: 900, type: 'master' }] : [] });
     if (u.pathname === '/masters/900') return json({ id: 900, main_release: 9001 });
+    // its versions (2026-12-10, Want on vinyl): a CD most people own, and two vinyl pressings; the common vinyl one is picked
+    if (u.pathname === '/masters/900/versions') return json({ versions: [{ id: 9002, format: 'CD, Album', major_formats: ['CD'], stats: { community: { in_collection: 500 } } },
+      { id: 9004, format: 'Vinyl, LP, Album, Limited Edition', major_formats: ['Vinyl'], country: 'Europe', released: '2018', stats: { community: { in_collection: 40 } } },
+      { id: 9003, format: 'Vinyl, LP, Album', major_formats: ['Vinyl'], country: 'UK', released: '2018', stats: { community: { in_collection: 120 } } }] });
+    if (u.pathname === '/users/nickm/wants/9003' && req.method === 'PUT') { res.writeHead(201); return res.end('{}'); }
     if (u.pathname === '/users/nickm/wants/9001' && req.method === 'PUT') { res.writeHead(201); return res.end('{}'); }
     res.writeHead(404); res.end();
   });
@@ -78,8 +83,12 @@ test('in the app: the marks, an artist\'s records, the card, and adding to your 
   await expect(owned.locator('[data-dg-want]')).toHaveCount(0);
   const b = page.locator('[data-dg-want="Idles"]'); await expect(b).toHaveText('Add to my Discogs wantlist');
   await b.click();
-  await expect(page.getByText('Added to your Discogs wantlist')).toBeVisible();
-  expect(asked.some(x => x.startsWith('PUT /users/nickm/wants/9001'))).toBe(true);
+  await expect(page.getByText('On your wantlist on vinyl (Vinyl, LP, Album, UK, 2018)')).toBeVisible();
+  expect(asked.some(x => x.startsWith('PUT /users/nickm/wants/9003'))).toBe(true);   // the vinyl pressing most people own, not the CD
+  // the same vinyl button beside Play and Get on any record (2026-12-10)
+  await expect.poll(() => page.evaluate(() => window.CadenceRow('Big Thief', 'Dragon New Mountain I Believe In You', 'album'))).toContain('data-dg-want');
+  const vb = await page.evaluate(() => [window.CadenceRow('Big Thief', 'Dragon New Mountain I Believe In You', 'album'), window.CadenceRow('Wet Leg', 'Moisturizer', 'album'), window.CadenceRow('Idles', 'Mother', 'song')]);
+  expect(vb[0]).toContain('On your vinyl wantlist'); expect(vb[1]).toContain('On your Discogs shelf'); expect(vb[2]).not.toContain('data-dg-want'); expect(vb[2]).toContain('data-facts="song"');
   await expect(page.locator('li', { hasText: 'Ripped and Torn' }).locator('.dg-chip')).toHaveText('On your wantlist');
   await expect(page.locator('[data-dg-want="Idles"]')).toHaveText('On your Discogs wantlist');
   expect(errs).toEqual([]);

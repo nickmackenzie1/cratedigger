@@ -303,7 +303,7 @@ async function listen(b = {}) {
 // your Discogs records (needs DISCOGS_TOKEN): a copy every 6 hours, a summary for the page, wantlist changes when asked
 const discogsLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'discogs.mjs')).href);
 async function discogs(q = {}) { await load(); const D = await discogsLib(); return D.discogsSummary(q); }
-async function discogsIndex() { await load(); const D = await discogsLib(); const ix = D.discogsIndex(); return { artists: [...ix.artists], own: [...ix.own], want: [...ix.want] }; }
+async function discogsIndex() { await load(); const D = await discogsLib(); const ix = D.discogsIndex(); return { on: D.discogsOn(), artists: [...ix.artists], own: [...ix.own], want: [...ix.want] }; }
 async function discogsSync() { await load(); const D = await discogsLib(); const r = await D.discogsSync(); bust(); return r; }
 async function discogsWant(b = {}) { await load(); const D = await discogsLib(); const r = await D.discogsWant(b); bust(); return r; }
 if (!process.env.CI) {   // the token can arrive later (Settings → Connections): until then the job does nothing

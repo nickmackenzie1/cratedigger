@@ -829,3 +829,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   NZBGet's queue, unpacking; yt-dlp's --progress-template lines). The page shows a bar and "What happened" (kept open
   across redraws). No time-left figure (calm UI). Not done, offered too: "What you've got" summary, Get in bulk from a
   list, Pick the copy yourself.
+- 2026-12-10 (user: "rock it", on five ideas: same buttons everywhere, a front door, fewer rooms, close the loop,
+  a lean-back crate mode). 1, same buttons: public/plugins/rows.js gives window.CadenceRow(artist, title, kind, from):
+  Play, Want to hear, Get (digital), Want on vinyl (records, Discogs wantlist; the vinyl pressing most people own, from
+  the master's versions) and Facts (one drawer from services/facts.js). On year-end lists, All time, Worth hunting,
+  the wantlist, Pitchfork, the charts, Trends and Time machine. Digital and vinyl are separate wishes: having one never
+  ticks off the other.

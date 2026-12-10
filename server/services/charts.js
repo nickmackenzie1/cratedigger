@@ -209,7 +209,7 @@ function week(chart = 'hot100', day = null) {
   const d = open(), c = CHARTS[chart] ? chart : 'hot100';
   const w = (d.prepare('SELECT MAX(week) AS w FROM ch_entries WHERE chart = ? AND week <= ?').get(c, isoDay(day) || '9999-12-31') || {}).w;
   if (!w) return { chart: c, week: null, list: [] };
-  return { chart: c, name: CHARTS[c].name, via: CHARTS[c].via || null, week: w, list: d.prepare('SELECT pos, title, artist, last, peak, weeks FROM ch_entries WHERE chart = ? AND week = ? ORDER BY pos').all(c, w) };
+  return { chart: c, name: CHARTS[c].name, kind: CHARTS[c].kind || 'song', via: CHARTS[c].via || null, week: w, list: d.prepare('SELECT pos, title, artist, last, peak, weeks FROM ch_entries WHERE chart = ? AND week = ? ORDER BY pos').all(c, w) };
 }
 // many songs at once (KEXP lists, Radar, Your records): just the peaks
 function peaks(items, chart = 'hot100') {

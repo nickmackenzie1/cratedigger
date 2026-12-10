@@ -107,7 +107,7 @@
     const key = (a, t) => window.CadenceSongKey.songKey(a, t || '');
     const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
     const load = () => { if (loading || ix) return; loading = true;
-      get('api/radar/discogs?index=1').then(j => { ix = j ? { artists: new Set(j.artists), own: new Set(j.own), want: new Set(j.want) } : { artists: new Set(), own: new Set(), want: new Set() }; if (ix.artists.size || ix.want.size) DG.changed(); }).finally(() => { loading = false; }); };
+      get('api/radar/discogs?index=1').then(j => { ix = j ? { on: !!j.on, artists: new Set(j.artists), own: new Set(j.own), want: new Set(j.want) } : { on: false, artists: new Set(), own: new Set(), want: new Set() }; if (ix.artists.size || ix.want.size) DG.changed(); }).finally(() => { loading = false; }); };
     const rec = r => `<a class="dg-rec" href="https://www.discogs.com/release/${+r.rid}" target="_blank" rel="noopener" title="${E2(r.artist + ' – ' + r.title + (r.year ? ' (' + r.year + ')' : ''))}">${r.thumb || r.cover ? `<img src="${E2(r.thumb || r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<span class="dg-noimg"></span>'}<span><b>${E2(r.title)}</b><span class="muted">${[r.year, r.format].filter(Boolean).map(E2).join(' · ')}</span></span></a>`;
     return {
       changed: () => {},
@@ -121,6 +121,15 @@
         return '';
       },
       owns: (a, t) => !!(ix && ix.own.has(key(a, t))), wants: (a, t) => !!(ix && ix.want.has(key(a, t))),
+      // Want on vinyl (2026-12-10): beside Play and Get on every record; digital (Get) and vinyl (the wantlist) are two
+      // separate wishes, so having one never ticks off the other. Only when Discogs is set up; not for records you own.
+      on: () => { load(); return !!(ix && ix.on); },
+      wantButton(artist, title, cls = 'pv-b') {
+        load(); if (!ix || !ix.on || !artist || !title) return '';
+        if (ix.own.has(key(artist, title))) return `<span class="${cls} on dg-own" title="On your Discogs shelf" aria-label="On your Discogs shelf">${window.CadenceIcon ? window.CadenceIcon('disc-3') : ''}</span>`;
+        const on = ix.want.has(key(artist, title));
+        return `<button class="${cls} dg-vw${on ? ' on' : ''}" data-dg-want="${E2(artist)}" data-dg-title="${E2(title)}" data-on="${on ? 1 : ''}" aria-label="${on ? 'On your vinyl wantlist' : 'Want it on vinyl'}" title="${on ? 'On your Discogs wantlist (vinyl). Press to take it off' : 'Want it on vinyl: adds a vinyl pressing to your Discogs wantlist'}">${window.CadenceIcon ? window.CadenceIcon(on ? 'disc-3' : 'disc') : ''}</button>`;
+      },
       // on an artist's page: the records of theirs you own, and the ones on your wantlist
       artistBlock(name) {
         const c = per.get(name.toLowerCase());
@@ -226,7 +235,14 @@
         return v && v.results ? v.results.filter(x => !no.has(x.name.toLowerCase())).slice(0, 8) : [];
       };
       window.CadencePreview.buttons = (artist, title, type, from) => { if (!artist) return ''; const on = window.CadencePreview.want.has(artist, title);
-        return `<span class="pv-btns"><button class="pv-b" data-pv data-a="${E(artist)}" data-t="${E(title || '')}" aria-label="Play a preview of ${E(title || artist)}" title="Play a 30-second preview">${api.ui.icon('play')}</button><button class="pv-b${on ? ' on' : ''}" data-want data-a="${E(artist)}" data-t="${E(title || '')}" data-type="${E(type || '')}" data-from="${E(from || '')}" aria-label="${on ? 'Remove from' : 'Save to'} Want to hear" title="${on ? 'In Want to hear' : 'Save to Want to hear'}">${api.ui.icon(on ? 'bookmark-check' : 'bookmark-plus')}</button>${window.CadenceGet ? window.CadenceGet.button(artist, title, type) : ''}${type === 'song' && title && window.CadenceLyrics ? window.CadenceLyrics.button(artist, title) : ''}</span>`; };
+        return `<span class="pv-btns"><button class="pv-b" data-pv data-a="${E(artist)}" data-t="${E(title || '')}" aria-label="Play a preview of ${E(title || artist)}" title="Play a 30-second preview">${api.ui.icon('play')}</button><button class="pv-b${on ? ' on' : ''}" data-want data-a="${E(artist)}" data-t="${E(title || '')}" data-type="${E(type || '')}" data-from="${E(from || '')}" aria-label="${on ? 'Remove from' : 'Save to'} Want to hear" title="${on ? 'In Want to hear' : 'Save to Want to hear'}">${api.ui.icon(on ? 'bookmark-check' : 'bookmark-plus')}</button>${window.CadenceGet ? window.CadenceGet.button(artist, title, type) : ''}${type === 'album' && title ? DG.wantButton(artist, title) : ''}${type === 'song' && title && window.CadenceLyrics ? window.CadenceLyrics.button(artist, title) : ''}</span>`; };
+      window.CadenceIcon = n => api.ui.icon(n);
+      document.addEventListener('click', async e => {
+        const b = e.target.closest('[data-dg-want]'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.disabled) return;
+        const on = !!b.dataset.on; b.disabled = true; const r = await DG.want(b.dataset.dgWant, b.dataset.dgTitle, !on); b.disabled = false;
+        api.ui.toast(r.ok ? (on ? 'Taken off your Discogs wantlist' : r.vinyl ? `On your wantlist on vinyl${r.pressing ? ` (${r.pressing})` : ''}` : "Added to your Discogs wantlist. Discogs had no vinyl pressing, so it's the first release listed") : r.off ? 'Add your Discogs token in Settings → Connections to use your wantlist' : r.none ? "Discogs doesn't have that record" : "Couldn't reach Discogs just now. Try again in a moment.");
+        DG.changed();
+      }, true);
       DG.changed = () => { clearTimeout(DG._t); DG._t = setTimeout(() => api.ui.refresh(), 60); };
       document.addEventListener('click', async e => { const b = e.target.closest('[data-dg-sync]'); if (!b) return; b.disabled = true; const r = await DG.sync(); api.ui.toast(r.error ? "Couldn't reach Discogs just now" : r.off ? 'Add DISCOGS_TOKEN to .env on the NAS' : `Discogs: ${r.records} records, ${r.wants} wanted`); });
       const onWant = () => { const r = api.ui.currentRoute(); if (r === 'view-radar' || r === 'view-artist' || r === 'view-want' || r === 'view-artists') api.ui.refresh(); };
@@ -500,11 +516,6 @@
             ${x.title && window.CadenceDiscogs && !DG.owns(x.artist, x.title) ? `<button class="btn sm ghost dg-wb" data-dg-want="${E(x.artist)}" data-dg-title="${E(x.title)}" data-on="${DG.wants(x.artist, x.title) ? 1 : ''}">${DG.wants(x.artist, x.title) ? 'On your Discogs wantlist' : 'Add to my Discogs wantlist'}</button>` : ''}</li>`).join('')}</ul>`
           : '<p class="muted">Nothing saved yet. Use the bookmark next to any pick in Music Radar or on an artist page.</p>'}</div>`;
         const all = el.querySelector('#wh-all'); if (all) all.onclick = () => window.CadencePreview.playAll(list);
-        el.querySelectorAll('[data-dg-want]').forEach(b => b.onclick = async () => {
-          const on = !!b.dataset.on; b.disabled = true; const r = await DG.want(b.dataset.dgWant, b.dataset.dgTitle, !on);
-          api.ui.toast(r.ok ? (on ? 'Taken off your Discogs wantlist' : 'Added to your Discogs wantlist') : r.off ? 'Add DISCOGS_TOKEN to .env on the NAS to use your Discogs wantlist' : r.none ? "Discogs doesn't have that album" : "Couldn't reach Discogs just now. Try again in a moment.");
-          api.ui.refresh();
-        });
       } });
       // Pages you've opened are remembered in this browser (the last 40), so opening one again draws at once and then
       // updates quietly; the NAS keeps its own copy too and rebuilds it in the background (user, 2026-11-16).
