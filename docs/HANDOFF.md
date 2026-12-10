@@ -851,3 +851,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   lines, the shared buttons), arrow keys / swipe / buttons, Enter plays, Escape closes; under the facts drawer (z 28).
   Crates: New on Radar, Worth hunting, this year's most listed, the all-time lists, your shelf (shuffled), Want to hear;
   "Flip through" on Today's Radar card, Worth hunting, the year-end Most listed tab and All time.
+- 2026-12-10 (user: "where the album of the year jobs and how can i kick that off and view progress"): the Year-end
+  lists page now has "Gathering the lists" at the top: year-lists, yl-megalist and yl-canon with what each is doing
+  (sched.progress), last run and note, next run, and Run now; open while one works, checked every 4 s.

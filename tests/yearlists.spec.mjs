@@ -261,3 +261,21 @@ test('the all-time lists: read from the sheet, ordered by lists then rank, and o
   expect(r.facts).toEqual([225, 458, null, null, null]);                              // Rolling Stone, NME, then the three books
   expect(r.artist).toBe(4);                                                           // both 10,000 Maniacs albums: 3 + 1
 });
+
+// the gathering on the page (2026-12-10): the jobs that fill it, what each is doing, Run now
+test('the page shows the jobs that gather the lists, with Run now', async ({ page }) => {
+  await page.route('**/api/radar/jobs', r => r.fulfill({ json: [
+    { name: 'year-lists', state: 'running', progress: { done: 3, total: 12, unit: 'lists', what: 'https://pitchfork.com/best-2026', at: Date.now() }, last: null, next: null },
+    { name: 'yl-megalist', state: 'scheduled', last: { at: Date.now() - 2 * 3600e3, ok: true, note: 'Mega List: 2025: 34 publications' }, next: Date.now() + 5 * 86400e3 },
+    { name: 'yl-canon', state: 'scheduled', last: null, next: Date.now() + 20 * 60e3 }, { name: 'charts', state: 'scheduled' }] }));
+  let ran = null; await page.route('**/api/radar/jobs/yl-canon', r => { ran = r.request().postDataJSON(); r.fulfill({ json: { ok: true } }); });
+  await page.goto(B + '/#view-yearlists');
+  const box = page.locator('.yl-jobs'); await expect(box).toHaveAttribute('open', '');                 // open while one works
+  await expect(box.locator('li')).toHaveCount(3);
+  await expect(box.locator('li').nth(0)).toContainText('Working now: https://pitchfork.com/best-2026 · 3 of 12 lists');
+  await expect(box.locator('li').nth(1)).toContainText('Last ran 2 h ago: Mega List: 2025: 34 publications · next in about 5 d');
+  await expect(box.locator('li').nth(2)).toContainText('Not run yet · next in about 20 min');
+  await expect(box.locator('[data-yl-run="year-lists"]')).toBeDisabled();
+  await box.locator('[data-yl-run="yl-canon"]').click();
+  await expect(page.getByText('Started. Progress shows here as it goes.')).toBeVisible(); expect(ran).toEqual({ action: 'run' });
+});

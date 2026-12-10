@@ -54,6 +54,26 @@
           <div>${g.kind === 'songs' ? `<a href="#view-song" data-song="${E(g.title)}" data-song-artist="${E(g.artist)}"><b>${E(g.title)}</b></a>` : `<b>${E(g.title)}</b>`} <span class="muted">· <a href="#" data-artist="${E(g.artist)}">${E(g.artist)}</a>${g.extra ? ' · ' + E(g.extra) : ''}${g.kind === 'albums' ? ' · album' : g.kind === 'songs' ? ' · song' : ''}</span></div>
           <div class="yl-w">${g.sites > 1 ? `<span class="yl-c">${g.sites} publications</span>` : ''}${where(g)}</div>${facts(g)}</div></li>`;
       const listOf = (rows, empty, note = '') => rows && rows.length ? `${note ? `<p class="muted yl-note">${note}</p>` : ''}<ol class="yl-l">${rows.map(row).join('')}</ol>${rows.some(g => g.kind === 'songs') ? `<p><button class="btn sm" data-yl="play">${api.ui.icon('play')}Play the songs</button>${window.CadenceND && window.CadenceND.on ? ' <button class="btn sm ghost" data-yl="nd">Save the songs to Navidrome</button>' : ''}</p>` : ''}` : `<p class="muted">${empty}</p>`;
+      // the gathering, on this page (user, 2026-12-10: "where the album of the year jobs and how can i kick that off and
+      // view progress"): the three jobs that fill it, what each is doing, Run now; checked every few seconds while one works
+      const YJ = [['year-lists', 'Reading the sites (Album of the Year, Pitchfork, Stereogum and the rest)'], ['yl-megalist', 'The Top Albums Mega List (dozens of publications)'], ['yl-canon', 'The all-time lists (Album List of Lists)']];
+      const jobsLoad = () => fetch('api/radar/jobs', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []).then(l => {
+        S.jobs = (Array.isArray(l) ? l : []).filter(j => YJ.some(y => y[0] === j.name)); S.jobsAt = Date.now();
+        clearTimeout(S.jobsT); if (S.jobs.some(j => j.state === 'running' || j.soon)) S.jobsT = setTimeout(() => { if (api.ui.currentRoute() === 'view-yearlists') jobsLoad(); }, 4000);
+        if (api.ui.currentRoute() === 'view-yearlists') api.ui.refresh(); });
+      const jAgo = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+      const jUntil = t => { const m = Math.round((t - Date.now()) / 60e3); return m < 1 ? 'in a moment' : m < 60 ? `in about ${m} min` : m < 1440 ? `in about ${Math.round(m / 60)} h` : `in about ${Math.round(m / 1440)} d`; };
+      const jobsHtml = () => {
+        if (!S.jobs) return '';
+        if (!S.jobs.length) return `<p class="muted yl-jn">The jobs that gather the lists aren't running in this copy of Stereo yet. Once the box has updated (0.13.76 or later), they show here.</p>`;
+        return `<details class="yl-jobs"${S.jobsOpen || S.jobs.some(j => j.state === 'running') ? ' open' : ''}><summary>${api.ui.icon('clock')} Gathering the lists${S.jobs.some(j => j.state === 'running') ? ' · working now' : ''}</summary><ul>${YJ.map(([id, name]) => { const j = S.jobs.find(x => x.name === id); if (!j) return '';
+          const p = j.progress, pct = p && p.total ? Math.min(100, Math.floor((p.done || 0) / p.total * 100)) : null;
+          const now = j.state === 'running' ? `Working now${p && p.what ? ': ' + E(p.what) : ''}${p && p.total ? ` · ${p.done || 0} of ${p.total} ${E(p.unit || '')}` : ''}`
+            : j.soon ? 'Starting in a moment' : j.state === 'paused' ? 'Paused (Background work)' : j.last ? `Last ran ${jAgo(j.last.at)}${j.last.note ? ': ' + E(j.last.note) : ''}${j.last.ok === false && j.last.error ? ` · didn't work: ${E(j.last.error)}` : ''}` : 'Not run yet';
+          return `<li><div><b>${E(name)}</b><span class="muted">${now}${j.next && j.state !== 'running' && !j.soon ? ` · next ${jUntil(j.next)}` : ''}</span>${pct != null && j.state === 'running' ? `<div class="yl-jb"><i style="width:${pct}%"></i></div>` : ''}</div>
+            <button class="btn sm" data-yl-run="${E(id)}" ${j.state === 'running' || j.soon ? 'disabled' : ''}>${api.ui.icon('play')} Run now</button></li>`; }).join('')}</ul>
+          <p class="muted yl-jn">Pages behind a browser check go through FlareSolverr; <a href="#view-jobs">Background work</a> has its log.</p></details>`;
+      };
       const years = () => { const n = new Date(), y = n.getMonth() >= 5 ? n.getFullYear() : n.getFullYear() - 1; return [y, y - 1, y - 2]; };
       const shown = () => { const d = S.data || {}; return S.tab === 'you' ? d.consensus : S.tab === 'most' ? d.consensus : S.tab === 'rank' ? d.byRank : S.tab === 'first' ? d.calledIt : S.tab === 'unplayed' ? d.unplayed : S.tab === 'charted' ? d.charted : null; };
       const sitesHtml = d => `<form class="yl-add" id="yl-add"><input class="inp" name="url" type="url" placeholder="A site's best-of page or year-in-review index" aria-label="Site address" required><input class="inp" name="name" placeholder="Name (optional)" aria-label="Site name"><button class="btn">Add the site</button></form>
@@ -123,9 +143,15 @@
           : listOf(d.charted, 'None of the picks reached the charts Stereo keeps.', 'Picks that also made the charts: Billboard, the UK charts (indie and vinyl too), Spotify and college radio.');
         el.innerHTML = `<div class="yl">
           <div class="yl-top"><label>Year <select class="inp" id="yl-y" aria-label="Year">${years().map(y => `<option${y === S.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>${head}</div>
+          ${jobsHtml()}
           <div class="kx-chips yl-t" role="tablist">${TABS.map(([id, t]) => `<button class="kx-chip${S.tab === id ? ' on' : ''}" role="tab" aria-selected="${S.tab === id}" data-yl-tab="${id}">${t}</button>`).join('')}</div>
           ${body}</div>`;
         const dec = el.querySelector('#yl-dec'); if (dec) dec.onchange = () => { S.decade = dec.value ? +dec.value : null; canonLoad(); api.ui.refresh(); };
+        if (!S.jobs || Date.now() - (S.jobsAt || 0) > 30e3) { if (!S.jobsBusy) { S.jobsBusy = true; jobsLoad().finally(() => { S.jobsBusy = false; }); } }
+        el.querySelectorAll('details.yl-jobs').forEach(d => d.ontoggle = () => { S.jobsOpen = d.open; });
+        el.querySelectorAll('[data-yl-run]').forEach(b => b.onclick = async () => { b.disabled = true;
+          const r = await fetch('api/radar/jobs/' + encodeURIComponent(b.dataset.ylRun), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run' }) }).catch(() => null);
+          api.ui.toast(r && r.ok ? 'Started. Progress shows here as it goes.' : "Couldn't start it just now"); S.jobsOpen = true; setTimeout(jobsLoad, 800); });
         const y = el.querySelector('#yl-y'); if (y) y.onchange = () => { S.year = +y.value; S.data = null; S.lists = null; load(); api.ui.refresh(); };
         const f = el.querySelector('#yl-add');
         if (f) f.onsubmit = async e => { e.preventDefault(); const r = await post('api/radio/year-lists/sites', { action: 'add', url: f.url.value, name: f.name.value }); S.msg = r.error ? r.error : 'Added. It will be looked at in the next few minutes.'; if (!r.error) post('api/radio/year-lists/step', {}); S.data = null; load(); };
@@ -146,7 +172,7 @@
         .yl-t{margin:12px 0 16px}.yl-note{margin:0 0 10px;font-size:13px}.yl-l{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:12px}
         .yl-r,.yl-plain li{display:flex;gap:12px;align-items:baseline}.yl-plain{gap:5px;font-size:14px}.yl-n{min-width:2em;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;flex:none}
         .yl-b{min-width:0}.yl-w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.yl-on,.yl-c{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit}
-        .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}.yl-board{margin:4px 0 14px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:14px}.yl-you{font-size:15px}.yl-own{font-size:12px;margin-left:6px}
+        .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}.yl-board{margin:4px 0 14px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:14px}.yl-you{font-size:15px}.yl-jobs{border:1px solid var(--line);border-radius:var(--r-m,10px);padding:8px 12px;margin:0 0 14px}.yl-jobs summary{cursor:pointer;display:flex;gap:6px;align-items:center;font-size:14px}.yl-jobs summary svg{width:15px;height:15px}.yl-jobs ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}.yl-jobs li{display:flex;gap:12px;align-items:center;justify-content:space-between}.yl-jobs li>div{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px}.yl-jobs li span{font-size:12.5px}.yl-jb{margin-top:4px;height:5px;border-radius:3px;background:var(--line);overflow:hidden;max-width:360px}.yl-jb i{display:block;height:100%;background:var(--accent)}.yl-jn{font-size:12.5px;margin:8px 0 0}.yl-own{font-size:12px;margin-left:6px}
         .yl-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.yl-add .inp[name=url]{flex:1 1 320px}.yl-s{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
         .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-sb{display:flex;gap:6px;flex:none}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
       document.head.appendChild(css);

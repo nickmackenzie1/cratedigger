@@ -584,7 +584,8 @@ async function megaStep() {
   if (!tabs.length) throw new Error('Mega List: no year tabs found on the sheet');
   const d = open(), notes = [];
   d.prepare('INSERT OR IGNORE INTO yl_sites (id, name, start) VALUES (?, ?, ?)').run('megalist', 'Top Albums Mega List (a Google Sheet gathering the year-end lists)', '[]');
-  for (const t of tabs) {
+  for (const [ti, t] of tabs.entries()) {
+    sched.progress('yl-megalist', { done: ti, total: tabs.length, unit: 'years', what: `reading the ${t.name} tab` });
     const year = +t.name, { lists: L } = megaParse(await megaGet(`${MEGA_BASE()}/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${t.gid}`), year);
     // publications Stereo reads from their own pages for this year
     const own = new Set(d.prepare("SELECT s.name, p.site FROM yl_pages p JOIN yl_sites s ON s.id = p.site WHERE p.year = ? AND p.status = 'read' AND p.site NOT IN ('megalist', 'albumoftheyear.org')").all(year).map(r => pubKey(r.name)));
@@ -637,6 +638,7 @@ function canonParse(csv) {
 }
 async function canonStep() {
   const id = CANON_ID(); if (!id) return { done: true, note: 'All-time lists: off' };
+  sched.progress('yl-canon', { what: 'reading the sheet (about 3,900 albums)' });
   const rows = canonParse(await megaGet(`${MEGA_BASE()}/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('The List')}`));
   if (rows.length < 100) throw new Error(`The all-time sheet gave only ${rows.length} albums; kept what was there`);
   const d = open(), ins = d.prepare('INSERT OR REPLACE INTO canon (k, ak, artist, title, year, n, lists) VALUES (?, ?, ?, ?, ?, ?, ?)');
