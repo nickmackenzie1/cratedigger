@@ -49,8 +49,12 @@ function kexpFirst({ ak, k }) {
 function stationFirsts({ ak, k }) {
   return withDb('stations.db', d => {
     const span = new Map(d.prepare('SELECT station, first FROM st_counts').all().map(r => [r.station, r.first]));
-    const rows = k ? d.prepare('SELECT station, month, artist, song FROM st_songs WHERE k = ?').all(k)
-      : d.prepare('SELECT station, month, artist, song, k FROM st_songs WHERE k >= ? AND k < ?').all(ak.key + '|', ak.key + '}');
+    // the song summary once it's built; until then the plays themselves, by the name as written (2026-12-09)
+    const ready = (() => { try { const m = q => (d.prepare('SELECT v FROM st_meta WHERE k = ?').get(q) || {}).v; return m('songs_keyv') === SK.V && m('songs_done') === '1'; } catch { return false; } })();
+    const rows = ready ? (k ? d.prepare('SELECT station, month, artist, song FROM st_songs WHERE k = ?').all(k)
+      : d.prepare('SELECT station, month, artist, song, k FROM st_songs WHERE k >= ? AND k < ?').all(ak.key + '|', ak.key + '}'))
+      : d.prepare("SELECT station, strftime('%Y-%m', at, 'unixepoch') AS month, artist, song FROM st_plays WHERE artist = ? COLLATE NOCASE AND song IS NOT NULL GROUP BY station, month, song COLLATE NOCASE").all(ak.name)
+        .filter(r => !k || SK.songKey(r.artist, r.song) === k);
     const best = new Map();
     for (const r of rows) { const b = best.get(r.station); if (!b || r.month < b.month) best.set(r.station, { month: r.month, names: new Set([r.artist]) }); else if (r.month === b.month) b.names.add(r.artist); }
     const out = [];

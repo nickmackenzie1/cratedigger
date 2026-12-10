@@ -27,4 +27,15 @@ function forArtist(name) {
   const byName = new Map(out.map(s => [s.name, s.plays]));   // a song's stations, the ones that play the artist most first
   return { stations: out, songs: [...songs.values()].sort((a, b) => b.plays - a.plays).slice(0, 6).map(g => ({ song: g.song, plays: g.plays, stations: [...g.stations].sort((a, b) => (byName.get(b) || 0) - (byName.get(a) || 0)).slice(0, 4) })) };
 }
-module.exports = { forArtist };
+// one song on the other stations (the song page): the song summary by song key, or the plays until it's built
+function forSong(artist, title) {
+  const a = String(artist || '').trim(), t = String(title || '').trim(), k = SK.songKey(a, t); if (!k) return [];
+  const ST = require('./stations'), d = ST.open(), names = new Map(); try { for (const s of ST.stations().list) names.set(s.id, s.name); } catch {}
+  const rows = ST.songsReady() ? d.prepare('SELECT station, month, plays FROM st_songs WHERE k = ?').all(k)
+    : d.prepare("SELECT artist, song, station, strftime('%Y-%m', at, 'unixepoch') AS month, COUNT(*) AS plays FROM st_plays WHERE artist = ? COLLATE NOCASE AND song = ? COLLATE NOCASE GROUP BY station, month").all(a, t);
+  const per = new Map();
+  for (const r of rows) { const s = per.get(r.station) || { id: r.station, name: names.get(r.station) || r.station, plays: 0, first: r.month, last: r.month, kind: 'history' }; per.set(r.station, s); s.plays += r.plays; if (r.month < s.first) s.first = r.month; if (r.month > s.last) s.last = r.month; }
+  try { for (const r of require('./radio').keptForSong(a, t)) per.set('kept:' + r.id, { ...r, kind: 'kept' }); } catch {}
+  return [...per.values()].sort((x, y) => y.plays - x.plays);
+}
+module.exports = { forArtist, forSong };

@@ -275,6 +275,20 @@ export function writers({ feed = null, limit = 60, before = null } = {}) {
   }).filter((p) => p.releases.length);
   return { feeds, posts };
 }
+// the posts that are about one artist (the artist page, 2026-12-09): what the AI read in them, or the post's own heading
+export function writersFor(name, limit = 12) {
+  if (!open()) return []; postsTable(); const k = norm(name); if (!k) return [];
+  const words = String(name).trim().replace(/[%_]/g, ' ');
+  const rows = db.prepare(`SELECT uid, feed, title, url, date, image, head, picks, first_seen FROM radar_posts WHERE (picks LIKE ? OR head LIKE ?) ORDER BY first_seen DESC LIMIT 200`).all('%' + words + '%', '%' + words + '%');
+  const out = [];
+  for (const r of rows) {
+    const picks = r.picks ? JSON.parse(r.picks) : null, head = r.head ? JSON.parse(r.head) : null;
+    const rel = (picks && picks.length ? picks : head ? [{ artist: head.artist, title: head.title || null }] : []).filter((x) => x && norm(x.artist || '') === k);
+    if (rel.length) out.push({ feed: r.feed, title: r.title, url: r.url, date: r.date, at: r.first_seen, releases: rel.map((x) => x.title).filter(Boolean) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 export function upsertSignals(rows, ts) {
   if (!open()) throw new Error("other sources need the database (node:sqlite)");
   let fresh = 0;

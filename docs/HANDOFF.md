@@ -756,3 +756,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   opens for how often (and the pace), what it waits for, runs since start, progress and speed, recent runs, Run now
   and Pause; filters All / Working now / Didn't finish / Paused and a search. Storage: every file and folder in the
   data folder with what it holds and its size (a database and its -wal counted together). ~2,800 px on a test copy.
+
+- 2026-12-09, marrying the data (user: "check that we are marrying the data where possible and where it makes sense in
+  good and amazing and interesting ways"; then "all of them" to the audit's list). services/facts.js (/api/radio/facts/
+  song and /artist): one song (and the album KEXP's plays name for it) or one artist across the other stations, every
+  chart, the year-end lists, Pitchfork and your Navidrome library. Song page new parts: Heard it first, On other stations,
+  On the charts (UK/Spotify/NACC, song and album), On year-end lists, Pitchfork on the album, In your music. Artist page:
+  Heard it first, On year-end lists, Written about (Writers' posts, store.writersFor), your library. Heard it first and
+  the station lookups read the plays until the station song summary is built (they showed nothing before).

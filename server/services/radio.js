@@ -579,6 +579,13 @@ function keptForArtist(name) {
       .map(r => ({ id: r.id, name: r.name || r.id, plays: r.plays, first: new Date(r.first * 1000).toISOString().slice(0, 7), last: new Date(r.last * 1000).toISOString().slice(0, 7) }));
   } catch { return []; }
 }
+function keptForSong(artist, song) {
+  try {
+    return hist().prepare(`SELECT p.station AS id, MIN(f.name) AS name, COUNT(*) AS plays, MIN(p.at) AS first, MAX(p.at) AS last FROM radio_plays p
+      LEFT JOIN radio_follow f ON f.station = p.station WHERE p.artist = ? COLLATE NOCASE AND p.song = ? COLLATE NOCASE GROUP BY p.station`).all(String(artist || ''), String(song || ''))
+      .map(r => ({ id: r.id, name: r.name || r.id, plays: r.plays, first: new Date(r.first * 1000).toISOString().slice(0, 7), last: new Date(r.last * 1000).toISOString().slice(0, 7) }));
+  } catch { return []; }
+}
 function keptPlays(id, { limit = 60, before = null } = {}) {
   const n = Math.max(1, Math.min(500, +limit || 60));
   const rows = before ? hist().prepare('SELECT at, artist, song, raw FROM radio_plays WHERE station = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?').all(String(id), +before, n)
@@ -665,4 +672,4 @@ async function relay(url, clientReq, clientRes) {
 // look the presets up shortly after the NAS starts, so the first visit to Radio doesn't wait
 if (!process.env.CI && process.env.RADIO_WARM !== '0' && process.env.CADENCE_PROC !== 'jobs') setTimeout(() => { stations().catch(() => {}); }, 20000).unref();
 
-module.exports = { keptForArtist, notMusic, names, undoName, fixName, askAgain, namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };
+module.exports = { keptForArtist, keptForSong, notMusic, names, undoName, fixName, askAgain, namesStep, doubtful, kept, keptPlays, keptTop, importOld, archiveId, somaCached: () => somaCache.v, liveStatus, liveTitle, parseSse, startLive, parseWxyc, parseSpinitron, parseWfuv, nyTime, soma, artistCounts, PRESETS, stations, search, nowPlaying, history, follow, playsFor, relay, resolve, shape, best, parseIcy, splitTitle, readIcy };

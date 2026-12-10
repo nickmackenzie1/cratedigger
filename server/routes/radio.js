@@ -21,6 +21,9 @@ module.exports = async function radioRoutes(req, res, { url, p }) {
     try { return send(res, 200, require('../services/kexp-archive').setKeep(await readJson(req))); } catch (e) { return send(res, e.code === 400 ? 400 : 500, { error: e.message }); }
   }
   // station histories (services/stations.js, data/stations.db): ABC, SomaFM, Radio Paradise, 6 Music
+  // everything the other sources know about a song or an artist (services/facts.js, 2026-12-09)
+  if (p === '/api/radio/facts/song') return send(res, 200, await require('../services/facts').song({ artist: url.searchParams.get('artist'), title: url.searchParams.get('title'), album: url.searchParams.get('album') }));
+  if (p === '/api/radio/facts/artist') return send(res, 200, await require('../services/facts').artist({ artist: url.searchParams.get('artist') }));
   if (p.startsWith('/api/radio/archive')) {
     const ST = require('../services/stations'), id = url.searchParams.get('id');
     // stations you keep a history of on Radio (radio_plays) are listed too, as kept:<station>

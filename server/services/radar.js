@@ -283,6 +283,7 @@ sched.add('venue-names', async () => {
 sched.add('venue-pages', async () => (await showsLib()).readVenuePages(), { label: 'Shows: reading venue pages (Ollama or Claude, when a page changes)', quiet: true, every: 12 * 3600e3, first: +process.env.VENUE_PAGES_DELAY || 10 * 60e3, retry: 3600e3 });
 // the AI settings module, loaded once (it also starts looking for Ollama on this box)
 let aiMod = null; import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'ai.mjs')).href).then(m => { aiMod = m; }, () => {});
+async function writersFor(name) { const { store } = await load(); return store.writersFor(name); }
 async function writers(q = {}) { const { store } = await load(); return store.writers({ feed: q.feed || null, limit: +q.limit || 60, before: +q.before || null }); }
 
 const fyLib = () => import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'foryou.mjs')).href);
@@ -753,4 +754,4 @@ async function digestFile(name) {
 }
 async function spotify() { const { spotify } = await load(); return spotify; }
 
-module.exports = { writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };
+module.exports = { writersFor, writers, writerPicksStep, discogs, discogsIndex, discogsSync, discogsWant, sound, find, bust, mixcloud, yearInMusic, closeToHome, releases, mix, calledIt, listen, notForMe, artist, stg, shows, follow, preview, want, community, sourcesNow, sourcesSettings, raw, settings, status, scan, digestNow, data, feedback, rss, digestFile, spotify };

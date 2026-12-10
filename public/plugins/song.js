@@ -68,6 +68,45 @@
     html: g => !g.relationships || !g.relationships.length ? '' : g.relationships.map(r => `<h4 class="so-h">${E(r.label)}</h4><ul class="so-rel">${r.songs.map(x => `<li><a href="#view-song" data-song="${E(x.title)}" data-song-artist="${E(x.artist || '')}"><b>${E(x.title)}</b></a> <span class="muted">· <a href="#" data-artist="${E(x.artist || '')}">${E(x.artist || '')}</a>${x.year ? ' · ' + E(x.year) : ''}</span></li>`).join('')}</ul>`).join('')
       + `<p class="muted so-src">From <a href="${E(g.url)}" target="_blank" rel="noopener">Genius</a>.</p>`,
   });
+  // Marrying the data (2026-12-09, user: "all of them"): the other sources on the song page, one request for all of them
+  // (services/facts.js): the other stations, every chart, the year-end lists, Pitchfork's review, your library; and
+  // Heard it first (KEXP's first play against the stations and charts whose history here starts earlier)
+  const fUrl = (a, t) => `api/radio/facts/song?artist=${enc(a)}&title=${enc(t)}`;
+  const mo = m => { const [y, mm] = String(m).split('-'); return new Date(Date.UTC(+y, +mm - 1, 15)).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+  const gap = d => { const a = Math.abs(d); return a === 0 ? 'the same day' : (a < 14 ? `${a} day${a === 1 ? '' : 's'}` : a < 61 ? `${Math.round(a / 7)} weeks` : a < 730 ? `${Math.round(a / 30.44)} months` : `${Math.round(a / 365.25)} years`) + (d > 0 ? ' later' : ' earlier'); };
+  S.add({
+    id: 'first', order: 12, col: 'side', title: 'Heard it first', url: (a, t) => `api/radio/kexp?view=first&artist=${enc(a)}&song=${enc(t)}`, quietErrors: true,
+    html: r => {
+      if (!r || !r.kexp) return '';
+      const k = r.kexp, head = k.fromStart ? `Already in KEXP's playlist when the saved history starts (${E(day(k.historyFrom))}).` : `KEXP first played it ${E(day(k.first))}${k.program ? ` on ${E(k.program)}` : ''}${k.dj ? `, with ${E(k.dj)}` : ''}.`;
+      return `<p>${head}</p>${r.others.length ? `<ul class="so-rel">${r.others.map(x => `<li><b>${E(x.name)}</b> <span class="muted">${k.fromStart ? 'first ' + E(day(x.first)) : gap(x.days)}${x.peak ? ` · peaked at ${x.peak}` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">No other station or chart here had it before then.</p>'}
+        ${r.later ? `<p class="muted so-src">${r.later} more station${r.later === 1 ? '' : 's'} or chart${r.later === 1 ? '' : 's'} had it too, but their history here starts after KEXP's first play.</p>` : ''}`;
+    },
+  });
+  S.add({
+    id: 'stations', order: 14, col: 'side', title: 'On other stations', url: fUrl, quietErrors: true,
+    html: f => !f.stations || !f.stations.length ? '' : `<ul class="so-rel">${f.stations.slice(0, 10).map(x => `<li><b>${E(x.name)}</b> <span class="muted">${x.plays.toLocaleString()} play${x.plays === 1 ? '' : 's'} · ${x.first === x.last ? mo(x.first) : `${mo(x.first)} to ${mo(x.last)}`}${x.kind === 'kept' ? ' · a station you keep' : ''}</span></li>`).join('')}</ul>
+      <p class="muted so-src">From Station histories and the stations you keep on Radio.</p>`,
+  });
+  S.add({
+    id: 'allcharts', order: 16, col: 'side', title: 'On the charts', url: fUrl, quietErrors: true,
+    html: f => !f.charts || !f.charts.length ? '' : `<ul class="so-rel">${f.charts.map(c => `<li><b>${E(c.name)}</b> <span class="muted">${c.what === 'album' ? `the album ${E(c.title)} · ` : ''}peaked at #${c.peak}${c.peakWeek ? ` in ${E(String(c.peakWeek).slice(0, 4))}` : ''}${c.weeks ? ` · ${c.weeks} week${c.weeks === 1 ? '' : 's'}` : ''}${c.first ? ` · first ${E(day(c.first))}` : ''}</span></li>`).join('')}</ul>
+      <p class="muted so-src">From the charts Stereo keeps (officialcharts.com, kworb.net, naccchart.com and the Billboard archive).</p>`,
+  });
+  S.add({
+    id: 'lists', order: 28, col: 'notes', title: 'On year-end lists', url: fUrl, quietErrors: true,
+    html: f => !f.lists || !f.lists.length ? '' : `<ul class="so-rel">${f.lists.map(l => `<li>${l.pos ? `<b>#${l.pos}</b> ` : ''}<a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.list || l.site)}</a> <span class="muted">· ${E(l.site)}${l.kind === 'albums' && f.album ? ` · the album ${E(f.album)}` : ''}</span></li>`).join('')}</ul>
+      <p class="muted so-src">From the year-end lists Stereo reads, linked to each list.</p>`,
+  });
+  S.add({
+    id: 'pitchfork', order: 22, col: 'notes', title: 'Pitchfork on the album', url: fUrl, quietErrors: true,
+    html: f => !f.pitchfork ? '' : `<p><b>${E(f.pitchfork.score)}</b> for <i>${E(f.pitchfork.album)}</i>${f.pitchfork.reviewer ? ` · reviewed by ${E(f.pitchfork.reviewer)}` : ''}${f.pitchfork.date ? `, ${E(day(f.pitchfork.date))}` : ''}</p>
+      <p class="muted so-src">${f.pitchfork.url ? `<a href="${E(f.pitchfork.url)}" target="_blank" rel="noopener">Read the review on Pitchfork</a>` : 'From Pitchfork'}.</p>`,
+  });
+  S.add({
+    id: 'library', order: 8, col: 'side', title: 'In your music', url: fUrl, quietErrors: true,
+    html: f => !f.library ? '' : `<p>${f.library.song ? 'This song is in your Navidrome library.' : 'Not in your Navidrome library yet.'}${f.library.artistSongs ? ` You have ${f.library.artistSongs.toLocaleString()} song${f.library.artistSongs === 1 ? '' : 's'} by this artist.` : ''}</p>`,
+  });
   // MusicBrainz: writers and who made the recording; each name opens everything else they're credited on
   const who = list => { const by = new Map(); for (const p of list) { const x = by.get(p.id) || { ...p, roles: [] }; by.set(p.id, x); if (!x.roles.includes(p.role)) x.roles.push(p.role); } return [...by.values()]; };
   S.add({
