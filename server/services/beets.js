@@ -33,10 +33,15 @@ function withDb(fn, none) {
   const { DatabaseSync } = require('node:sqlite'); let d;
   try { d = new DatabaseSync(f, { readOnly: true }); d.exec('PRAGMA busy_timeout = 3000'); return fn(d); } catch { return none; } finally { try { d && d.close(); } catch {} }
 }
+// beets adds and drops columns between versions: ask only for the ones this library has (a missing one reads as null)
+function cols(d, table, want) { const have = new Set(d.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name)); return want.map(c => have.has(c) ? c : `NULL AS ${c}`).join(', '); }
 // a path from beets (bytes, as beets keeps it) as Stereo sees it: relative to the music folder
 function relPath(p) {
   const s = Buffer.isBuffer(p) || p instanceof Uint8Array ? Buffer.from(p).toString('utf8') : String(p || '');
   const host = env('BEETS_HOST_MUSIC').replace(/\/+$/, ''), mine = path.resolve(MUSIC());
+  // newer beets (2.14, in beets-flask 2.0; seen on the box 2026-12-10: "before-items-relative_path") keeps paths
+  // relative to its music folder, which is Stereo's music folder too
+  if (s && !s.startsWith('/')) { const r = path.normalize(s).split(path.sep).join('/'); return r.startsWith('..') ? null : r; }
   let full = s; if (host && (s === host || s.startsWith(host + '/'))) full = mine + s.slice(host.length);
   const r = path.relative(mine, full); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r.split(path.sep).join('/') : null;
 }
@@ -47,14 +52,14 @@ function match(j) {
     const since = ((j.beets && j.beets.at) || j.done || 0) / 1000 - 120;
     if (j.kind === 'album') {
       const want = SK.songKey(j.artist, j.album || j.title);
-      const rows = d.prepare('SELECT id, albumartist, album, year, label, mb_albumid, albumtype, added, artpath FROM albums WHERE added >= ? ORDER BY added DESC LIMIT 400').all(since);
+      const rows = d.prepare(`SELECT ${cols(d, 'albums', ['id', 'albumartist', 'album', 'year', 'label', 'mb_albumid', 'albumtype', 'added', 'artpath'])} FROM albums WHERE added >= ? ORDER BY added DESC LIMIT 400`).all(since);
       const a = rows.find(r => SK.songKey(r.albumartist, r.album) === want) || rows.find(r => SK.songKey(j.artist, r.album) === want); if (!a) return null;
-      const items = d.prepare('SELECT path, title, track, format, bitrate, samplerate, bitdepth FROM items WHERE album_id = ? ORDER BY disc, track').all(a.id);
+      const items = d.prepare(`SELECT ${cols(d, 'items', ['path', 'title', 'track', 'format', 'bitrate', 'samplerate', 'bitdepth'])} FROM items WHERE album_id = ? ORDER BY disc, track`).all(a.id);
       return { kind: 'album', artist: a.albumartist, title: a.album, year: a.year || null, label: a.label || null, type: a.albumtype || null, mbid: a.mb_albumid || null, link: mbLink(a.mb_albumid), cover: !!a.artpath,
         files: items.map(i => relPath(i.path)).filter(Boolean), tracks: items.length, format: items[0] ? fmt(items[0]) : null, at: Math.round(a.added * 1000) };
     }
     const want = SK.songKey(j.artist, j.title);
-    const rows = d.prepare('SELECT path, artist, title, album, year, label, mb_albumid, mb_trackid, added, format, bitrate, samplerate, bitdepth FROM items WHERE added >= ? ORDER BY added DESC LIMIT 400').all(since);
+    const rows = d.prepare(`SELECT ${cols(d, 'items', ['path', 'artist', 'title', 'album', 'year', 'label', 'mb_albumid', 'mb_trackid', 'added', 'format', 'bitrate', 'samplerate', 'bitdepth'])} FROM items WHERE added >= ? ORDER BY added DESC LIMIT 400`).all(since);
     const i = rows.find(r => SK.songKey(r.artist, r.title) === want); if (!i) return null;
     return { kind: 'song', artist: i.artist, title: i.title, album: i.album || null, year: i.year || null, label: i.label || null, mbid: i.mb_albumid || null, link: i.mb_trackid ? `https://musicbrainz.org/recording/${i.mb_trackid}` : mbLink(i.mb_albumid),
       files: [relPath(i.path)].filter(Boolean), tracks: 1, format: fmt(i), at: Math.round(i.added * 1000) };
@@ -64,10 +69,10 @@ const fmt = i => { const f = String(i.format || ''); if (!f) return null; return
 // what beets has filed lately (the Beets page): its newest records and songs
 function recent(limit = 60) {
   return withDb(d => {
-    const albums = d.prepare('SELECT id, albumartist, album, year, label, mb_albumid, albumtype, added, artpath FROM albums ORDER BY added DESC LIMIT ?').all(limit)
+    const albums = d.prepare(`SELECT ${cols(d, 'albums', ['id', 'albumartist', 'album', 'year', 'label', 'mb_albumid', 'albumtype', 'added', 'artpath'])} FROM albums ORDER BY added DESC LIMIT ?`).all(limit)
       .map(a => ({ kind: 'album', artist: a.albumartist, title: a.album, year: a.year || null, label: a.label || null, type: a.albumtype || null, link: mbLink(a.mb_albumid), cover: !!a.artpath, at: Math.round(a.added * 1000),
         tracks: (d.prepare('SELECT COUNT(*) AS n FROM items WHERE album_id = ?').get(a.id) || {}).n || 0 }));
-    const singles = d.prepare("SELECT artist, title, year, label, mb_trackid, added FROM items WHERE album_id IS NULL OR album_id = 0 ORDER BY added DESC LIMIT ?").all(limit)
+    const singles = d.prepare(`SELECT ${cols(d, 'items', ['artist', 'title', 'year', 'label', 'mb_trackid', 'added'])} FROM items WHERE album_id IS NULL OR album_id = 0 ORDER BY added DESC LIMIT ?`).all(limit)
       .map(i => ({ kind: 'song', artist: i.artist, title: i.title, year: i.year || null, label: i.label || null, link: i.mb_trackid ? `https://musicbrainz.org/recording/${i.mb_trackid}` : null, at: Math.round(i.added * 1000) }));
     const n = d.prepare('SELECT (SELECT COUNT(*) FROM albums) AS albums, (SELECT COUNT(*) FROM items) AS items').get();
     return { list: [...albums, ...singles].sort((a, b) => b.at - a.at).slice(0, limit), albums: n.albums, items: n.items };

@@ -91,3 +91,17 @@ test('copy mode: a filed record left in the inbox is not waiting, and its copy i
   expect(JSON.parse(r2.trim().split('\n').at(-1))).toEqual({ step: 'Cleared its copy from the beets inbox (filed a week ago)', cleared: true });
   expect(existsSync(box)).toBe(false);
 });
+
+// newer beets (2.14, in beets-flask 2.0): paths relative to the music folder, and columns come and go between versions
+test('a newer beets library: relative paths, and a column that is gone', async () => {
+  const f = join(dir, 'beets', 'new-library.db'), d = new DatabaseSync(f), now = Date.now() / 1000;
+  d.exec(`CREATE TABLE albums (id INTEGER PRIMARY KEY, albumartist TEXT, album TEXT, year INTEGER, label TEXT, mb_albumid TEXT, albumtype TEXT, added REAL);
+    CREATE TABLE items (id INTEGER PRIMARY KEY, path BLOB, album_id INTEGER, title TEXT, artist TEXT, album TEXT, track INTEGER, disc INTEGER, year INTEGER, label TEXT, mb_albumid TEXT, mb_trackid TEXT, added REAL, format TEXT, bitrate INTEGER, samplerate INTEGER, bitdepth INTEGER);`);
+  d.prepare("INSERT INTO albums VALUES (1, 'Geese', 'Getting Killed', 2025, 'Partisan', 'mb-789', 'album', ?)").run(now);
+  d.prepare("INSERT INTO items (path, album_id, title, artist, album, track, disc, added, format, bitrate) VALUES (?, 1, 'Trinidad', 'Geese', 'Getting Killed', 1, 1, ?, 'MP3', 320000)").run(Buffer.from('Geese/Getting Killed/01 Trinidad.mp3'), now);
+  d.close();
+  const out = await new Promise(ok => { let o = ''; const c = spawn(process.execPath, ['-e', `const B = require('./server/services/beets.js'); console.log(JSON.stringify({ m: B.match({ kind: 'album', artist: 'Geese', album: 'Getting Killed', title: 'Getting Killed', beets: { at: Date.now() - 60000 } }), r: B.recent(5).list[0] }));`], { env: { ...env(), BEETS_DB: f } }); c.stdout.on('data', x => o += x); c.on('close', () => ok(o)); });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  expect(r.m).toMatchObject({ title: 'Getting Killed', year: 2025, label: 'Partisan', files: ['Geese/Getting Killed/01 Trinidad.mp3'], format: 'MP3 320 kbps', cover: false });
+  expect(r.r).toMatchObject({ title: 'Getting Killed', tracks: 1, cover: false });
+});

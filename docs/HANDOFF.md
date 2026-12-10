@@ -874,3 +874,6 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   format, cover), moves Stereo's file list and provenance to them, and rescans Navidrome. The inbox copy of a filed
   record is cleared after BEETS_KEEP_DAYS (7). Beets page (Your music): waiting in the inbox, your downloads in beets,
   filed lately, Pick a match → beets-flask (BEETS_URL). Box setup in docs/BEETS.md.
+  On the box (2026-12-10): beets-flask needs user 0:0 under keep-id; its settings want plugins as a list; its beets
+  (2.14) keeps paths relative to the music folder and drops columns between versions, so beets.js reads relative
+  paths and asks only for columns the library has.
