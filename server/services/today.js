@@ -10,7 +10,10 @@
 const SK = require('../lib/songkey');
 
 const DAY = 86400e3;
-const iso = t => new Date(t).toISOString().slice(0, 10);
+// the day at home, not in UTC (2026-12-10: after 7 p.m. in Ontario, UTC is already tomorrow); HOME_TZ to change it
+const TZ = process.env.HOME_TZ || 'America/Toronto';
+const iso = t => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t)); } catch { return new Date(t).toISOString().slice(0, 10); } };
+const weekday = t => { try { return new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(new Date(t)); } catch { return ''; } };
 const safe = async (f, none) => { try { return await f(); } catch (e) { return none; } };
 
 async function radar() {
@@ -76,6 +79,6 @@ function pastWeeks(now) {
 async function today({ now = Date.now() } = {}) {
   const [rd, wl, ky, rel] = await Promise.all([safe(radar, null), safe(wantlist, []), safe(() => kexpYours(now), []), safe(() => released(now), [])]);
   const past = (() => { try { return pastWeeks(now); } catch { return []; } })();
-  return { day: iso(now), friday: new Date(now).getDay() === 5, radar: rd, wantlist: wl, kexp: ky, released: rel, past };
+  return { day: iso(now), friday: weekday(now) === 'Fri', radar: rd, wantlist: wl, kexp: ky, released: rel, past };
 }
 module.exports = { today, _test: { pastWeeks, kexpYours } };

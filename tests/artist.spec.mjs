@@ -217,6 +217,24 @@ test('Artists search suggests as you type: Radar and KEXP history alongside Deez
   expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Animals');
 });
 
+test('⌘K and just typing: artists come up as you type, first, and stay put while the next answers load', async ({ page }) => {
+  await page.goto(B + '/#view-radar'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press('g');                                                   // just start typing on a page
+  await expect(page.locator('#pal-in')).toHaveValue('g');
+  await page.keyboard.type('lass', { delay: 40 });
+  const items = page.locator('.pal-item');
+  await expect(items.filter({ hasText: 'Glass Lantern' })).toContainText(/KEXP \d+ plays/);
+  await expect(items.first()).toContainText('Glass');                               // artists before "Theme: Liquid Glass"
+  await page.keyboard.type(' l', { delay: 40 });
+  await expect(items.filter({ hasText: 'Glass Lantern' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#view-artist$/);
+  // a page whose name starts with what you typed stays first
+  await page.keyboard.press('Control+k'); await page.locator('#pal-in').fill('radio');
+  await expect(items.first()).toContainText('Radio');
+});
+
 test('a misspelled artist asks "Did you mean…" instead of opening a page for the typo', async ({ page }) => {
   await page.goto(B + '/#view-artists');
   await page.fill('#ar-q', 'Glas Lanturn'); await page.keyboard.press('Enter');

@@ -2397,7 +2397,7 @@
     ];
     return cmds;
   }
-  function openPalette() {
+  function openPalette(start = '') {
     const cmds = coreCommands();
     let sel = 0,
       list = cmds,
@@ -2409,18 +2409,23 @@
     $('#scrim').classList.add('open');
     /* ⌘K: commands and pages, then whatever plugins add (api.search, e.g. artists and songs). Every word you type has to
        match, in any order. */
+    /* (2026-12-10, user: "search artists whenever I type") artists and songs come first unless a page or command starts
+       with what you typed; the last answers stay up while the next ones load, with "Looking…" until the first arrive */
+    let asking = false;
     const draw = () => {
       const q = $('#pal-in').value.toLowerCase().trim();
-      list = cmds
-        .filter(c => !q || q.split(' ').every(w => c.title.toLowerCase().includes(w)))
-        .concat(remote)
-        .slice(0, 40);
+      const mine = cmds.filter(c => !q || q.split(' ').every(w => c.title.toLowerCase().includes(w)));
+      const starts = c => c.title.toLowerCase().replace(/^go to /, '').startsWith(q);
+      const lead = q && mine.some(starts);
+      if (lead) mine.sort((a, b) => (starts(a) ? 0 : 1) - (starts(b) ? 0 : 1));
+      const looking = asking && !remote.length && q.length >= 2 ? [{ title: 'Looking for artists and songs…', k: '', look: true, run: () => {} }] : [];
+      list = (lead ? [...mine, ...remote, ...looking] : [...remote, ...looking, ...mine]).slice(0, 40);
       sel = Math.max(0, Math.min(sel, list.length - 1));
       $('#pal-list').innerHTML =
         list
           .map(
             (c, i) =>
-              `<div class="pal-item ${i === sel ? 'on' : ''}" data-i="${i}">${c.ic ? icon(c.ic) : ''}${esc(c.title)}${c.k ? `<span class="k">${esc(c.k)}</span>` : ''}</div>`
+              `<div class="pal-item ${i === sel ? 'on' : ''}${c.look ? ' muted' : ''}" data-i="${i}">${c.ic ? icon(c.ic) : ''}${esc(c.title)}${c.k ? `<span class="k">${esc(c.k)}</span>` : ''}</div>`
           )
           .join('') || '<div class="muted" style="padding:12px">No matches</div>';
       const on = $('#pal-list .pal-item.on');
@@ -2430,9 +2435,9 @@
     const askPlugins = () => {
       const q = $('#pal-in').value.trim(),
         my = ++seq;
-      remote = [];
       clearTimeout(timer);
-      if (q.length < 2 || !Reg.searchers.length) return;
+      if (q.length < 2 || !Reg.searchers.length) { remote = []; asking = false; return; }
+      asking = true;
       timer = setTimeout(async () => {
         const within = p => Promise.race([Promise.resolve(p), new Promise(r => setTimeout(() => r([]), 3000))]);
         const got = await Promise.all(
@@ -2449,8 +2454,9 @@
           )
         );
         if (my !== seq || !$('#pal-in')) return;
+        asking = false;
         remote = got
-          .flatMap(r => (Array.isArray(r) ? r.slice(0, 5) : []))
+          .flatMap(r => (Array.isArray(r) ? r.slice(0, 8) : []))
           .filter(x => x && x.title && typeof x.run === 'function')
           .map(x => ({
             title: String(x.title),
@@ -2461,9 +2467,10 @@
             }
           }));
         draw();
-      }, 180);
+      }, 120);
     };
     const inp = $('#pal-in');
+    if (start) { inp.value = start; askPlugins(); }
     draw();
     inp.focus();
     inp.addEventListener('input', () => {
@@ -2922,6 +2929,7 @@
   function showShortcuts() {
     const rows = [
       ['⌘K  or  /', 'Command palette & search'],
+      ['Any letter', 'Start typing anywhere to search artists, songs and pages'],
       ['?', 'This help'],
       ['Esc', 'Close panel']
     ];
@@ -2943,6 +2951,12 @@
     if (e.key === '/') {
       e.preventDefault();
       openPalette();
+    }
+    // just start typing on a page (no box focused) and ⌘K opens with what you typed (2026-12-10); not over crate mode or a panel
+    if (e.key.length === 1 && /[\p{L}\p{N}]/u.test(e.key) && !$('#scrim').classList.contains('open') && !document.body.classList.contains('cr-on')) {
+      e.preventDefault();
+      openPalette(e.key);
+      return;
     }
     if (e.key === '?') {
       e.preventDefault();

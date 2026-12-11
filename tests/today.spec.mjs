@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 const freePort = () => new Promise(r => { const s = netServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
 let B, server, dir;
-const iso = t => new Date(t).toISOString().slice(0, 10);
+const iso = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));   // the day at home, like the page
 const yearsAgo = n => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - n); return d; };
 test.beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'cadence-today-')); const PORT = await freePort(); B = `http://localhost:${PORT}`;

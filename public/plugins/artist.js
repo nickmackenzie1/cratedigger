@@ -445,7 +445,7 @@
       api.search.add(async q => {
         if (api.system().mode !== 'nas') return [];
         const r = await fetch('api/radar/find?q=' + encodeURIComponent(q)); if (!r.ok) return [];
-        return (await r.json()).slice(0, 4).map(a => ({ title: a.name, k: ['artist', a.kexp ? `KEXP ${a.kexp.toLocaleString('en-CA')} plays` : '', a.radar ? 'on Radar' : ''].filter(Boolean).join(' · '),
+        return (await r.json()).slice(0, 6).map(a => ({ title: a.name, k: ['artist', a.spelled ? 'close spelling' : '', a.kexp ? `KEXP ${a.kexp.toLocaleString('en-CA')} plays` : '', a.radar ? 'on Radar' : ''].filter(Boolean).join(' · '),
           run: () => { window.CadenceArtist.open(a.name); location.hash = 'view-artist'; } }));
       });
       api.views.add({ id: 'artists', group: 'music', order: 60, title: 'Artists', icon: '🎤', subtitle: 'Look anyone up, or go back to who you looked at', render: el => {

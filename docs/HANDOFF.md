@@ -915,3 +915,9 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   shared letter pairs), marked "close spelling"; on Enter MusicBrainz is asked too (its search forgives spelling).
   ⌘K uses the same search, so close spellings show there as well. Note: today.spec's date check can fail when a run
   crosses midnight UTC.
+- (2026-12-10) ⌘K (user: "I want that K menu to search artists whenever I type"): just start typing on any page (no
+  box focused, not in crate mode) and ⌘K opens with that letter. Artists and songs come first unless a page or
+  command starts with what you typed; up to 6 artists, close spellings marked; the last answers stay up while the
+  next load, with "Looking for artists and songs…" until the first arrive; asked 120 ms after a key (was 180).
+  Also fixed: Today showed tomorrow's date after 7 p.m. (the server's day was UTC); it's the day at home now
+  (HOME_TZ, America/Toronto by default).
