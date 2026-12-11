@@ -230,6 +230,10 @@ test('⌘K and just typing: artists come up as you type, first, and stay put whi
   await expect(items.filter({ hasText: 'Glass Lantern' })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view-artist$/);
+  // opened with nothing typed: the artists you looked at lately come first
+  await page.keyboard.press('Control+k'); await expect(page.locator('#pal-in')).toHaveValue('');
+  await expect(items.first()).toContainText('Glass Lantern'); await expect(items.first()).toContainText('looked at lately');
+  await page.keyboard.press('Escape');
   // a page whose name starts with what you typed stays first
   await page.keyboard.press('Control+k'); await page.locator('#pal-in').fill('radio');
   await expect(items.first()).toContainText('Radio');
@@ -251,6 +255,12 @@ test('a misspelled artist asks "Did you mean…" instead of opening a page for t
   await page.fill('#ar-q', 'glass lantern'); await page.click('#ar-find button');
   await expect(page).toHaveURL(/#view-artist$/);
   expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Lantern');
+  await page.evaluate(() => { location.hash = 'view-artists'; });
+  // landing on an artist nobody knows (an old link): the close spellings at the top of the page
+  await page.evaluate(() => { window.CadenceArtist.open('Glass Lanturn'); });
+  await expect(page.locator('.ap-meant')).toContainText("Stereo doesn't know anyone called “Glass Lanturn”. Did you mean");
+  await page.locator('.ap-meant a', { hasText: 'Glass Lantern' }).click();
+  await expect(page.locator('.ap-head h2')).toHaveText('Glass Lantern');
   await page.evaluate(() => { location.hash = 'view-artists'; });
   await page.fill('#ar-q', 'Zzqx Nobody'); await page.keyboard.press('Enter');
   await expect(box).toContainText('Nothing by that name in Stereo or on MusicBrainz.');

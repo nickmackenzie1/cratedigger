@@ -921,3 +921,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   next load, with "Looking for artists and songs…" until the first arrive; asked 120 ms after a key (was 180).
   Also fixed: Today showed tomorrow's date after 7 p.m. (the server's day was UTC); it's the day at home now
   (HOME_TZ, America/Toronto by default).
+- (2026-12-10) Quick wins, user said yes to all three:
+  - ⌘K opened with nothing typed shows the artists you looked at lately first (api.search.recent, in PLUGINS.md).
+  - The artist page for a name Stereo knows nothing about (an old link, a typo) says "Stereo doesn't know anyone
+    called “…”. Did you mean …?" with the close spellings, at the top.
+  - Year-end lists → Sites → Add a list yourself: paste a list (one pick per line, or the artist and the record on
+    alternate lines) or choose a page saved from a site that blocks Stereo; credited to the publication you name (a
+    site "added by you", removable), read like any list (AI last, checked against what you gave), counted once;
+    bringing the same list again replaces it.

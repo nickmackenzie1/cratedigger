@@ -81,7 +81,17 @@
       };
       const years = () => { const n = new Date(), y = n.getMonth() >= 5 ? n.getFullYear() : n.getFullYear() - 1; return [y, y - 1, y - 2]; };
       const shown = () => { const d = S.data || {}; return S.tab === 'you' ? d.consensus : S.tab === 'most' ? d.consensus : S.tab === 'rank' ? d.byRank : S.tab === 'first' ? d.calledIt : S.tab === 'unplayed' ? d.unplayed : S.tab === 'charted' ? d.charted : null; };
-      const sitesHtml = d => `<form class="yl-add" id="yl-add"><input class="inp" name="url" type="url" placeholder="A site's best-of page or year-in-review index" aria-label="Site address" required><input class="inp" name="name" placeholder="Name (optional)" aria-label="Site name"><button class="btn">Add the site</button></form>
+      // a list you bring in yourself: pasted, or a page saved from a site that won't let Stereo read it (2026-12-10)
+      const bringHtml = () => `<details class="yl-bring"${S.bringOpen ? ' open' : ''}><summary><b>Add a list yourself</b> <span class="muted">· paste one, or a page you saved from a site that blocks Stereo</span></summary>
+          <form id="yl-bring" class="yl-bf">
+            <div class="yl-row"><input class="inp" name="pub" placeholder="Publication, e.g. Treble" aria-label="Publication" required><input class="inp" name="title" placeholder="The list's name, e.g. Top 50 Albums of ${E(S.year || '')}" aria-label="List name">
+              <select class="inp" name="kind" aria-label="Albums or songs"><option value="">Albums or songs</option><option value="albums">Albums</option><option value="songs">Songs</option></select></div>
+            <input class="inp" name="url" type="url" placeholder="Link to the list (for the credit, optional)" aria-label="Link to the list">
+            <textarea class="inp" name="text" rows="6" placeholder="Paste the list here, one pick per line, e.g.
+1. Artist – Album" aria-label="The list"></textarea>
+            <div class="yl-row"><label class="muted yl-sm">Or a saved page (.html) <input type="file" name="file" accept=".html,.htm,.txt,text/html,text/plain"></label><button class="btn">Add the list</button></div>
+          </form></details>`;
+      const sitesHtml = d => bringHtml() + `<form class="yl-add" id="yl-add"><input class="inp" name="url" type="url" placeholder="A site's best-of page or year-in-review index" aria-label="Site address" required><input class="inp" name="name" placeholder="Name (optional)" aria-label="Site name"><button class="btn">Add the site</button></form>
           ${S.msg ? `<p class="muted">${E(S.msg)}</p>` : ''}
           <ul class="yl-s">${(d.sitesList || []).map(s => `<li><div><b>${E(s.name)}</b> <span class="muted">· ${s.lists} list${s.lists === 1 ? '' : 's'} read${s.todo ? `, ${s.todo} waiting` : ''}${s.last ? ` · last looked ${E(new Date(s.last).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }))}` : ' · not looked at yet'}${s.off ? ' · left out' : ''}</span>${s.note ? `<div class="muted yl-sm">${E(s.note)}</div>` : ''}<div class="muted yl-sm">${s.start.map(u => E(u.replace(/^list:/, ''))).join('<br>')}</div></div>
             <span class="yl-sb"><button class="btn sm ghost" data-yl="${s.off ? 'on' : 'off'}" data-id="${E(s.id)}">${s.off ? 'Include' : 'Leave out'}</button>${s.mine ? ` <button class="btn sm ghost" data-yl="remove" data-id="${E(s.id)}">Remove</button>` : ''}</span></li>`).join('')}</ul>
@@ -158,6 +168,18 @@
           const r = await fetch('api/radar/jobs/' + encodeURIComponent(b.dataset.ylRun), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run' }) }).catch(() => null);
           api.ui.toast(r && r.ok ? 'Started. Progress shows here as it goes.' : "Couldn't start it just now"); S.jobsOpen = true; setTimeout(jobsLoad, 800); });
         const y = el.querySelector('#yl-y'); if (y) y.onchange = () => { S.year = +y.value; S.data = null; S.lists = null; load(); api.ui.refresh(); };
+        const bf = el.querySelector('#yl-bring');
+        if (bf) { bf.closest('details').ontoggle = ev => { S.bringOpen = ev.target.open; };
+          bf.onsubmit = async e => {
+            e.preventDefault(); const btn = bf.querySelector('button'); btn.disabled = true;
+            const file = bf.file.files[0]; let html = '', text = bf.text.value;
+            if (file) { const t = await file.text(); if (/\.html?$/i.test(file.name) || /<html|<body|<h\d/i.test(t.slice(0, 5000))) html = t; else text = t; }
+            const r = await post('api/radio/year-lists/bring', { year: S.year, pub: bf.pub.value, title: bf.title.value, kind: bf.kind.value, url: bf.url.value, text: html ? '' : text, html });
+            btn.disabled = false;
+            if (r.error) { S.msg = r.error; api.ui.refresh(); return; }
+            api.ui.toast(`Added: ${r.picks} picks from ${bf.pub.value}${r.dropped ? ` (${r.dropped} left out, not in what you pasted)` : ''}`);
+            S.msg = ''; S.bringOpen = false; S.data = null; S.lists = null; load();
+          }; }
         const f = el.querySelector('#yl-add');
         if (f) f.onsubmit = async e => { e.preventDefault(); const r = await post('api/radio/year-lists/sites', { action: 'add', url: f.url.value, name: f.name.value }); S.msg = r.error ? r.error : 'Added. It will be looked at in the next few minutes.'; if (!r.error) post('api/radio/year-lists/step', {}); S.data = null; load(); };
         el.querySelector('.yl').onclick = async e => {
@@ -178,6 +200,7 @@
         .yl-r,.yl-plain li{display:flex;gap:12px;align-items:baseline}.yl-plain{gap:5px;font-size:14px}.yl-n{min-width:2em;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;flex:none}
         .yl-b{min-width:0}.yl-w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.yl-on,.yl-c{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit}
         .yl-c,.yl-rk{background:var(--soft,transparent);font-weight:600}.yl-f{font-size:12px;margin-top:4px;line-height:1.5}.yl-sm{font-size:12px}.yl-board{margin:4px 0 14px;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:14px}.yl-you{font-size:15px}.yl-jobs{border:1px solid var(--line);border-radius:var(--r-m,10px);padding:8px 12px;margin:0 0 14px}.yl-jobs summary{cursor:pointer;display:flex;gap:6px;align-items:center;font-size:14px}.yl-jobs summary svg{width:15px;height:15px}.yl-jobs ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}.yl-jobs li{display:flex;gap:12px;align-items:center;justify-content:space-between}.yl-jobs li>div{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px}.yl-jobs li span{font-size:12.5px}.yl-jb{margin-top:4px;height:5px;border-radius:3px;background:var(--line);overflow:hidden;max-width:360px}.yl-jb i{display:block;height:100%;background:var(--accent)}.yl-jn{font-size:12.5px;margin:8px 0 0}.yl-own{font-size:12px;margin-left:6px}
+        .yl-bring{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-l)}.yl-bring summary{cursor:pointer}.yl-bf{display:flex;flex-direction:column;gap:8px;margin-top:10px}.yl-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.yl-row .inp{flex:1 1 200px}.yl-bf textarea{font:inherit;resize:vertical}
         .yl-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.yl-add .inp[name=url]{flex:1 1 320px}.yl-s{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}
         .yl-s li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.yl-sb{display:flex;gap:6px;flex:none}.yl-d{margin:0 0 8px}.yl-d summary{cursor:pointer;padding:6px 0}`;
       document.head.appendChild(css);

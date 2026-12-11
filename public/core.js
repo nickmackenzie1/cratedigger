@@ -1295,6 +1295,7 @@
     defs: [],
     commands: [],
     searchers: [],
+    recents: [],
     views: [],
     listeners: [],
     settingsPanels: []
@@ -1667,7 +1668,7 @@
       commands: { add: c => Reg.commands.push({ ...c, pid }) },
       /* more results in ⌘K: api.search.add(async q => [{ title, k?, run() }]). Asked once you've typed two letters (and
          paused); slow or failing ones are left out. Up to 5 results each, shown after THING's own. */
-      search: { add: fn => Reg.searchers.push({ fn, pid }) },
+      search: { add: fn => Reg.searchers.push({ fn, pid }), recent: fn => Reg.recents.push({ fn, pid }) },
       views: { add: v => Reg.views.push({ ...v, pid }) },
       db: { snapshot: () => clone(S) },
       /* the Island, for any plugin — falls back to a plain toast when the Island plugin is off */
@@ -1785,7 +1786,7 @@
     };
   })();
   function rebuildPlugins() {
-    for (const k of ['commands', 'searchers', 'views', 'listeners', 'settingsPanels']) Reg[k] = [];
+    for (const k of ['commands', 'searchers', 'recents', 'views', 'listeners', 'settingsPanels']) Reg[k] = [];
     for (const def of Reg.defs) {
       if (def.stub) {
         if (enabled(def.id)) LazyPlugins.load(def.stub);
@@ -2415,6 +2416,8 @@
     const draw = () => {
       const q = $('#pal-in').value.toLowerCase().trim();
       const mine = cmds.filter(c => !q || q.split(' ').every(w => c.title.toLowerCase().includes(w)));
+      // nothing typed yet: what you looked at lately first (api.search.recent), then the pages and commands
+      if (!q) for (const r of Reg.recents.slice().reverse()) { try { for (const x of (r.fn() || []).slice(0, 6)) if (x && x.title && typeof x.run === 'function') mine.unshift({ title: String(x.title), k: x.k ? String(x.k) : '', run: () => { closeModal(); x.run(); } }); } catch (e) {} }
       const starts = c => c.title.toLowerCase().replace(/^go to /, '').startsWith(q);
       const lead = q && mine.some(starts);
       if (lead) mine.sort((a, b) => (starts(a) ? 0 : 1) - (starts(b) ? 0 : 1));

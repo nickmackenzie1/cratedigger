@@ -436,11 +436,13 @@
         .ar-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:0 10px 30px rgba(0,0,0,.12);padding:4px;max-height:420px;overflow:auto}
         .ar-sg{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:var(--r);cursor:pointer;font:inherit}
         .ar-sg.on,.ar-sg:hover{background:var(--hover,rgba(127,127,127,.1))}
-        .ar-sg-h{padding:8px 10px 4px;font-size:12px;color:var(--muted)} .ar-sg-any{border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r);margin-top:2px} .ar-sg-any svg{width:16px;height:16px;color:var(--muted);margin:0 10px}
+        .ap-meant{margin:0 0 14px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-l);font-size:14px} .ap-meant a{font-weight:600} .ar-sg-h{padding:8px 10px 4px;font-size:12px;color:var(--muted)} .ar-sg-any{border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r);margin-top:2px} .ar-sg-any svg{width:16px;height:16px;color:var(--muted);margin:0 10px}
         .ar-sg-im{flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--line);color:var(--muted)}
         .ar-sg-im img{width:100%;height:100%;object-fit:cover} .ar-sg-im svg{width:16px;height:16px}
         .ar-sg-t{display:flex;flex-direction:column;min-width:0} .ar-sg-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ar-sg-t small{color:var(--muted);font-size:12px}`;
         document.head.appendChild(st); }
+      // ⌘K with nothing typed: the artists you looked at lately
+      api.search.recent(() => { let r = []; try { r = JSON.parse(localStorage.getItem('cadence.recentArtists') || '[]'); } catch (e) {} return r.slice(0, 6).reverse().map(n => ({ title: n, k: 'artist · looked at lately', run: () => { window.CadenceArtist.open(n); location.hash = 'view-artist'; } })); });
       // artists in ⌘K, from the same search as the suggestions above (NAS only)
       api.search.add(async q => {
         if (api.system().mode !== 'nas') return [];
@@ -732,7 +734,13 @@
             <div class="ap-hero-txt">${ad.logo ? `<img class="ap-hlogo" src="${E(kept(ad.logo))}" alt="" onerror="var h=this.parentNode.querySelector('h2');if(h)h.classList.remove('ap-vh');this.remove()">` : ''}<h2${ad.logo ? ' class="ap-vh"' : ''}>${E(d.name)}</h2>
               ${mb && mb.disambiguation ? `<p class="ap-dis">${E(mb.disambiguation)}</p>` : ''}${facts.length ? `<p class="ap-facts">${facts.map(E).join(' · ')}</p>` : ''}
               ${tags.length ? `<div class="ap-tags">${tags.map(t => `<span>${E(t)}</span>`).join('')}</div>` : ''}</div></section>` : '';
-        el.innerHTML = `<div class="ap${hero ? ' ap-hashero' : ''}">
+        // nobody by this name anywhere Stereo looks (an old link, a typo): the close spellings, at the top (2026-12-10)
+        const unknown = !mb && !ad && !(k && k.plays) && !d.radar && !(d.mentions || []).length;   // (shown while lookups are still going too; it goes once one finds them)
+        const near = unknown ? xt('api/radar/find?deep=1&q=' + encodeURIComponent(d.name)) : null;
+        const nk = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '');
+        const alts = Array.isArray(near) ? near.filter(a => nk(a.name) !== nk(d.name)).slice(0, 5) : [];
+        const meant = unknown && alts.length ? `<p class="ap-meant">Stereo doesn't know anyone called “${E(d.name)}”. Did you mean ${alts.map(a => `<a href="#view-artist" data-artist="${E(a.name)}">${E(a.name)}</a>`).join(', ')}?</p>` : '';
+        el.innerHTML = `<div class="ap${hero ? ' ap-hashero' : ''}">${meant}
           ${!hero && ad && ad.banner ? `<img class="ap-banner" src="${E(kept(ad.banner))}" alt="" width="1000" height="185" onerror="this.remove()">` : ''}
           <header class="ap-head">${heroHtml}${hero ? '' : art ? `<img class="ap-img" src="${E(art)}" alt="" width="150" height="150" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'ap-img ap-noimg'}))">` : !ad && d.adbPending ? '<i class="ap-img sk"></i>' : `<i class="ap-img ap-noimg">${api.ui.icon('user')}</i>`}
             <div class="ap-hd">${hero ? '' : `${ad && ad.logo && !ad.banner ? `<span class="ap-logo"><img src="${E(kept(ad.logo))}" alt="${E(d.name)} logo" onerror="this.parentNode.remove()"></span>` : ''}<h2>${E(d.name)}</h2>${mb && mb.disambiguation ? `<p class="muted ap-dis">${E(mb.disambiguation)}</p>` : ''}

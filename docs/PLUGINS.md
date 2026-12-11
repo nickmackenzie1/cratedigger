@@ -31,7 +31,8 @@ Use `api.storage` for anything that should persist.
 |---|---|
 | `api.commands.add({ title, hint?, run(api) })` | Entry in the ⌘K command palette |
 | `api.views.add({ id, title, icon, subtitle?, group?: 'music', order?, site?, wide?, hidden?, render(el, api) })` | A page in the sidebar; render into `el`. `group: 'music'` lists it with the music pages |
-| `api.search.add(async q => [{ title, k?, run() }])` | More results in ⌘K (asked once you've typed two letters; up to 5 each) |
+| `api.search.add(async q => [{ title, k?, run() }])` | More results in ⌘K (asked once you've typed two letters; up to 8 each, before the pages unless one starts with what was typed) |
+| `api.search.recent(() => [{ title, k?, run() }])` | What ⌘K shows before anything is typed (up to 6 each, at the top), e.g. the artists you looked at lately |
 | `api.onSettings(fn)` | The Settings button for your plugin in the plugin browser (or define `settings(api)` on the plugin) |
 | `api.on(event, fn)` | `render` ({route}) `render:side` `sync` ({phase: push/saved/pull/pulled/connected/error, ms}) `refocus` `*` |
 

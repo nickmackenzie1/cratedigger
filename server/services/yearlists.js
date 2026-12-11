@@ -223,8 +223,8 @@ async function byAI(text) {
 }
 
 // ---- reading one list page ----
-async function readList(url) {
-  const { html } = await get(url);
+async function readList(url) { const { html } = await get(url); return readHtml(html, url); }
+async function readHtml(html, url = '') {
   const title = titleOf(html), kind = kindOf(title, url);
   let list = fromLines([...numberedHeadings(html), ...stackedLines(html), ...blocks(html), ...tableLines(html)]), how = 'page', dropped = 0;
   if (list.length < 5) { const j = fromLines(scriptStrings(html)); if (j.length > list.length) { list = j; how = 'page data'; } }
@@ -286,6 +286,33 @@ async function crawlSite(site, year) {
 
 // ---- the job: look for new lists on each site once a day; read the lists a few at a time ----
 const meta = new Map();
+// ---- a list you bring in (2026-12-10): pasted, or a page you saved from a site that won't let Stereo read it ----
+// Credited to the publication you name (a site of its own on Sites, "added by you"), counted once like any other.
+async function bring({ year = thisYear(), pub, title, url, kind, text, html } = {}) {
+  const bad = m => { const e = new Error(m); e.code = 400; throw e; };
+  pub = String(pub || '').trim().slice(0, 80); title = String(title || '').trim().slice(0, 200);
+  if (!pub) bad('Which publication is it from?');
+  let link = String(url || '').trim(); if (link) { try { const u = new URL(link); if (!/^https?:$/.test(u.protocol)) throw 0; link = u.href; } catch { bad("The link doesn't look like a web address"); } }
+  let r;
+  if (html && String(html).trim()) r = await readHtml(String(html).slice(0, 4e6), link);
+  else if (text && String(text).trim()) {
+    const lines = String(text).slice(0, 200000).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let list = fromLines(lines), how = 'pasted', dropped = 0;
+    // "Artist" on one line and "Album" on the next (how many sites print them): paired up when the lines don't read alone
+    if (list.length < 3) { const paired = []; for (let i = 0; i + 1 < lines.length; i += 2) paired.push(`${lines[i].replace(/^#?\s*(\d{1,3})[.)]?\s+/, '$1. ')} – ${lines[i + 1]}`); const p2 = fromLines(paired); if (p2.length > list.length) list = p2; }
+    if (list.length < 3) { const a = await byAI(lines.join('\n')); if (a && a.list.length > list.length) { list = a.list; how = 'pasted, read with the AI, checked against the text'; dropped = a.dropped; } }
+    r = { title, kind: kind || kindOf(title, ''), list, how, dropped };
+  } else bad('Paste the list, or choose a saved page');
+  if (!r.list || r.list.length < 3) bad("Couldn't find at least three picks in it. Each pick on its own line, like “Artist – Album”, works best.");
+  if (title) r.title = title; if (kind === 'albums' || kind === 'songs') r.kind = kind; else if (!r.kind) r.kind = 'mixed';
+  if (NC.isCountryName(r.title)) bad('That looks like a country list; those are left out.');
+  const d = open(), id = 'mine:' + pub.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!d.prepare('SELECT 1 FROM yl_sites WHERE id = ?').get(id)) d.prepare('INSERT INTO yl_sites (id, name, start, mine) VALUES (?, ?, ?, 1)').run(id, pub, '[]');
+  const key = link || `brought:${id}:${r.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}:${year}`;
+  d.prepare('INSERT OR REPLACE INTO yl_pages (url, site, year, status, found) VALUES (?, ?, ?, ?, ?)').run(key, id, +year, 'todo', Date.now());
+  save(key, r);
+  return { ok: true, url: key, picks: r.list.length, how: r.how, dropped: r.dropped || 0, title: r.title };
+}
 function save(url, r) {
   const d = open(), ins = d.prepare('INSERT OR REPLACE INTO yl_entries (url, n, pos, artist, title, extra, kind, ak, k) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   d.exec('BEGIN');
@@ -678,4 +705,4 @@ function canonFor(where, arg) {
   return out;
 }
 if (process.env.YL !== '0' && !process.env.CI || process.env.YL_CANON_RUN === '1') sched.add('yl-canon', canonStep, { label: 'All-time album lists: the Album List of Lists sheet (Rolling Stone, NME, Larkin, the 1001 Albums books)', quiet: true, every: 30 * 24 * 3600e3, first: +process.env.YL_CANON_DELAY || 25 * 60e3, retry: 12 * 3600e3 });
-module.exports = { canonStep, canonParse, canonView, canonFor, megaStep, megaParse, csvRows, radarFirst, stackedLines, numberedHeadings, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };
+module.exports = { bring, readHtml, canonStep, canonParse, canonView, canonFor, megaStep, megaParse, csvRows, radarFirst, stackedLines, numberedHeadings, step, sites, addSite, setSite, removeSite, lookAgain, readAgain, lists, view, owned, thisYear, readList, lineEntry, fromLines, listLinks, FILE, open };

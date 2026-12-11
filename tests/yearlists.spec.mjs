@@ -289,3 +289,29 @@ test("a list whose places sit on their own line before each heading is read in i
   expect(r[0]).toEqual([10, 'Sisonke Xonti', 'uKholo']); expect(r[9]).toEqual([1, 'Jason Moran', 'Plays Duke Ellington']);
   expect(r[6]).toEqual([4, 'Cécile McLorin Salvant', 'With Every Breath I Take']);
 });
+
+test('a list you bring in: pasted or a saved page, credited to the publication and counted once', async ({ page }) => {
+  // one pick per line
+  let r = await api('/bring', { pub: 'Treble', title: 'Top 50 Albums of 2026', kind: 'albums', url: 'https://www.treblezine.com/best-albums-of-2026/', text: '1. Searows – Death in the Business of Whaling\n2. Wet Leg – Moisturizer\n3. Mk.gee – Two Star & the Dream Police' });
+  expect(r).toMatchObject({ ok: true, picks: 3, how: 'pasted' });
+  // the artist on one line, the record on the next
+  r = await api('/bring', { pub: 'Gorilla vs. Bear', title: 'Albums of 2026', text: '1\nSearows\nDeath in the Business of Whaling\n2\nTomberlin\nProjected Self\n3\nLambchop\nPunching the Clown'.split('\n').filter(l => !/^\d$/.test(l)).join('\n') });
+  expect(r).toMatchObject({ ok: true, picks: 3 });
+  expect(await api('/bring', { pub: 'Nobody', text: 'just some words' })).toMatchObject({ error: expect.stringContaining('at least three picks') });
+  expect(await api('/bring', { text: 'a – b\nc – d\ne – f' })).toMatchObject({ error: 'Which publication is it from?' });
+  const v = await api('');
+  const g = v.all.find(x => x.title === 'Death in the Business of Whaling');
+  expect(g.on.map(o => o.siteName)).toEqual(expect.arrayContaining(['Treble', 'Gorilla vs. Bear']));
+  expect(g.sites).toBe(3);
+  // bringing the same list again replaces it, doesn't count it twice
+  await api('/bring', { pub: 'Treble', title: 'Top 50 Albums of 2026', url: 'https://www.treblezine.com/best-albums-of-2026/', text: '1. Searows – Death in the Business of Whaling\n2. Wet Leg – Moisturizer\n3. Mk.gee – Two Star & the Dream Police' });
+  expect((await api('')).all.find(x => x.title === 'Death in the Business of Whaling').sites).toBe(3);
+  // the form
+  await page.goto(B + '/#view-yearlists'); await expect(page.locator('#sync')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('tab', { name: 'Sites' }).click();
+  await page.locator('.yl-bring summary').click();
+  await page.getByLabel('Publication').fill('The Line of Best Fit');
+  await page.getByLabel('The list', { exact: true }).fill('Searows – Death in the Business of Whaling\nWet Leg – Moisturizer\nTomberlin – Projected Self');
+  await page.getByRole('button', { name: 'Add the list' }).click();
+  await expect(page.locator('.yl-s li', { hasText: 'The Line of Best Fit' })).toContainText('1 list read');
+});
