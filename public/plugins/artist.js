@@ -377,20 +377,38 @@
         const box = document.createElement('div'); box.className = 'ar-sug'; box.setAttribute('role', 'listbox'); box.hidden = true;
         inp.parentNode.style.position = 'relative'; inp.parentNode.appendChild(box);
         inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list'); inp.setAttribute('aria-expanded', 'false');
-        let items = [], sel = -1, timer = 0, ctl = null, seq = 0;
+        // Enter or Look up opens a page only for a name that matches; otherwise "Did you mean…" (user, 2026-12-10)
+        let items = [], sel = -1, timer = 0, ctl = null, seq = 0, head = '', anyway = '';
+        const nk = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '');
         const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
-        const line = a => [a.kexp ? `KEXP played them ${a.kexp.toLocaleString('en-CA')} time${a.kexp === 1 ? '' : 's'}` : '', a.radar ? 'on Radar' : '', a.mine ? 'looked at before' : '',
+        const line = a => [a.spelled ? 'close spelling' : '', a.mb || '', a.library ? 'in your library' : '', a.kexp ? `KEXP played them ${a.kexp.toLocaleString('en-CA')} time${a.kexp === 1 ? '' : 's'}` : '', a.radar ? 'on Radar' : '', a.mine ? 'looked at before' : '',
           a.fans ? `${fmt(a.fans)} fans on Deezer` : '', a.albums ? `${a.albums} release${a.albums === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
         const open = name => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); window.CadenceArtist.open(name); location.hash = 'view-artist'; };
         const draw = () => {
-          box.hidden = !items.length; inp.setAttribute('aria-expanded', String(!!items.length));
-          box.innerHTML = items.map((a, i) => `<button type="button" role="option" class="ar-sg${i === sel ? ' on' : ''}" data-i="${i}" aria-selected="${i === sel}">
+          const show = !!(items.length || head);
+          box.hidden = !show; inp.setAttribute('aria-expanded', String(show));
+          box.innerHTML = (head ? `<div class="ar-sg-h" role="presentation">${E(head)}</div>` : '') + items.map((a, i) => `<button type="button" role="option" class="ar-sg${i === sel ? ' on' : ''}" data-i="${i}" aria-selected="${i === sel}">
             <span class="ar-sg-im">${a.image ? `<img src="api/logo?u=${encodeURIComponent(a.image)}" alt="" loading="lazy">` : api.ui.icon('mic-vocal')}</span>
-            <span class="ar-sg-t"><b>${E(a.name)}</b>${line(a) ? `<small>${E(line(a))}</small>` : ''}</span></button>`).join('');
+            <span class="ar-sg-t"><b>${E(a.name)}</b>${line(a) ? `<small>${E(line(a))}</small>` : ''}</span></button>`).join('')
+            + (anyway ? `<button type="button" role="option" class="ar-sg ar-sg-any" data-any="1">${api.ui.icon('search')}<span class="ar-sg-t"><b>Look up “${E(anyway)}” anyway</b></span></button>` : '');
         };
         const local = q => { const l = q.toLowerCase(); return known.filter(n => n.toLowerCase().includes(l)).slice(0, 3).map(n => ({ name: n, mine: true })); };
         const merge = (mine, far) => { const out = [...mine]; for (const a of far) { const m = out.find(x => x.name.toLowerCase() === a.name.toLowerCase()); if (m) Object.assign(m, a, { mine: true }); else out.push(a); } return out.slice(0, 8); };
+        const submit = async () => {
+          const q = inp.value.trim(); if (!q) return;
+          if (sel >= 0 && items[sel]) return open(items[sel].name);
+          clearTimeout(timer); if (ctl) ctl.abort();
+          const my = ++seq; head = 'Looking…'; anyway = ''; draw();
+          let far = []; try { far = await (await fetch('api/radar/find?deep=1&q=' + encodeURIComponent(q))).json(); } catch (e) {}
+          if (my !== seq) return;
+          items = merge(local(q), Array.isArray(far) ? far : []); sel = -1;
+          const exact = items.find(a => nk(a.name) === nk(q));
+          if (exact) { head = ''; return open(exact.name); }
+          head = items.length ? 'No artist by exactly that name. Did you mean…' : 'Nothing by that name in Stereo or on MusicBrainz.';
+          anyway = q; draw(); inp.focus();
+        };
         inp.addEventListener('input', () => {
+          head = ''; anyway = '';
           const q = inp.value.trim(); clearTimeout(timer); if (ctl) ctl.abort();
           if (q.length < 2) { items = []; sel = -1; return draw(); }
           items = local(q); sel = -1; draw();
@@ -401,6 +419,7 @@
           }, 160);
         });
         inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && sel < 0) { e.preventDefault(); submit(); return; }
           if (box.hidden) return;
           if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); draw(); e.preventDefault(); }
           else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, -1); draw(); e.preventDefault(); }
@@ -408,14 +427,16 @@
           else if (e.key === 'Enter' && sel >= 0 && items[sel]) { e.preventDefault(); open(items[sel].name); }
         });
         box.addEventListener('mousedown', e => e.preventDefault());   // keep the focus in the box while choosing
-        box.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) open(items[+b.dataset.i].name); });
+        box.addEventListener('click', e => { if (e.target.closest('[data-any]')) { const q = anyway; head = ''; anyway = ''; return open(q); } const b = e.target.closest('[data-i]'); if (b) open(items[+b.dataset.i].name); });
         inp.addEventListener('blur', () => setTimeout(() => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); }, 120));
-        inp.addEventListener('focus', () => { if (items.length) draw(); });
+        inp.addEventListener('focus', () => { if (items.length || head) draw(); });
+        return { submit };
       }
       if (!document.getElementById('ar-sug-css')) { const st = document.createElement('style'); st.id = 'ar-sug-css'; st.textContent = `
         .ar-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:0 10px 30px rgba(0,0,0,.12);padding:4px;max-height:420px;overflow:auto}
         .ar-sg{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:var(--r);cursor:pointer;font:inherit}
         .ar-sg.on,.ar-sg:hover{background:var(--hover,rgba(127,127,127,.1))}
+        .ar-sg-h{padding:8px 10px 4px;font-size:12px;color:var(--muted)} .ar-sg-any{border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r);margin-top:2px} .ar-sg-any svg{width:16px;height:16px;color:var(--muted);margin:0 10px}
         .ar-sg-im{flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--line);color:var(--muted)}
         .ar-sg-im img{width:100%;height:100%;object-fit:cover} .ar-sg-im svg{width:16px;height:16px}
         .ar-sg-t{display:flex;flex-direction:column;min-width:0} .ar-sg-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ar-sg-t small{color:var(--muted);font-size:12px}`;
@@ -439,8 +460,8 @@
           <h3>Looked at lately</h3>${recent.length ? chips(recent) : '<p class="muted">Artists you open from Radar, Radio or KEXP history show up here.</p>'}
           ${saved.length ? `<h3>From Want to hear</h3>${chips(saved)}` : ''}
           ${recent.length ? '<p><button class="linkish" id="ar-clear">Clear the list</button></p>' : ''}</div>`;
-        el.querySelector('#ar-find').onsubmit = e => { e.preventDefault(); const q = el.querySelector('#ar-q').value.trim(); if (q) { window.CadenceArtist.open(q); location.hash = 'view-artist'; } };
-        suggest(el.querySelector('#ar-q'), [...recent, ...saved]);
+        const sug = suggest(el.querySelector('#ar-q'), [...recent, ...saved]);
+        el.querySelector('#ar-find').onsubmit = e => { e.preventDefault(); sug.submit(); };
         const c = el.querySelector('#ar-clear'); if (c) c.onclick = () => { localStorage.removeItem('cadence.recentArtists'); api.ui.refresh(); };
         if (!PV.want) wantList().then(() => api.ui.currentRoute() === 'view-artists' && api.ui.refresh());
         if (!FW.d) window.CadenceFollow.load().then(() => api.ui.currentRoute() === 'view-artists' && api.ui.refresh());

@@ -666,7 +666,9 @@ async function deezerArtists(q) {
   findCache.set(k, { at: Date.now(), v }); if (findCache.size > 500) findCache.delete(findCache.keys().next().value);
   return v;
 }
-async function find(q) {
+// deep: asked when you press Enter or Look up and nothing matched exactly, so MusicBrainz is asked too (its search
+// forgives spelling; one request a second, so not on every key)
+async function find(q, { deep = false } = {}) {
   q = String(q || '').trim().slice(0, 80); if (q.length < 2) return [];
   const { norm } = await import(pathToFileURL(path.join(__dirname, 'radar', 'lib', 'extract.mjs')).href);
   const { store } = await load();
@@ -681,7 +683,18 @@ async function find(q) {
   (dz || []).forEach((a, i) => { const x = get(a.name); if (!x) return; Object.assign(x, { image: a.image, fans: a.fans, albums: a.albums, deezer: a.deezer }); if (i === 0 || x.name !== a.name && a.fans > (x.fans || 0)) x.name = a.name; x.score += 40 - i * 4 + Math.log10(1 + a.fans) * 4; });
   for (const a of radar || []) { const x = get(a.name); if (x) { x.radar = true; x.score += 30; } }
   for (const a of kexp || []) { const x = get(a.artist); if (x) { x.kexp = a.plays; x.score += 20 + Math.log10(1 + a.plays) * 6; } }
-  for (const x of by.values()) { if (x.key === want) x.score += 200; else if (x.key.startsWith(want)) x.score += 50; }
+  // close spellings of names Stereo knows (KEXP, Radar, your library), when nothing starts with what was typed
+  const near = () => [...by.values()].some(x => x.key === want || x.key.startsWith(want));
+  if (!near()) {
+    try { for (const c of require('../lib/close-names').close(q, 5)) { const x = get(c.name); if (!x) continue; x.spelled = true; if (c.from.includes('kexp') && !x.kexp) x.kexp = c.plays; if (c.from.includes('radar')) x.radar = true; if (c.from.includes('library')) x.library = true; x.score += 25 + c.sim * 40 + Math.log10(1 + c.plays) * 4; } } catch (e) {}
+  }
+  if (deep && !near()) {
+    try {
+      const j = await within(require('./song-info').mb(`artist/?query=${encodeURIComponent(q)}&limit=5`), 4000);
+      for (const a of (j && j.artists) || []) { if ((a.score || 0) < 70) continue; const x = get(a.name); if (!x) continue; x.spelled = norm(a.name) !== want; x.mb = [a.disambiguation, a.type, a.country || (a.area && a.area.name), a['life-span'] && a['life-span'].begin ? 'from ' + String(a['life-span'].begin).slice(0, 4) : ''].filter(Boolean).join(' · ') || 'on MusicBrainz'; x.score += (a.score || 0) / 4; }
+    } catch (e) {}
+  }
+  for (const x of by.values()) { if (x.key === want) { x.score += 200; x.exact = true; } else if (x.key.startsWith(want)) x.score += 50; }
   return [...by.values()].sort((a, b) => b.score - a.score).slice(0, 8).map(({ score, key, ...x }) => x);
 }
 // Want to hear: a list on the NAS (same in both spaces and on every device)

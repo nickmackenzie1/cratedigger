@@ -217,6 +217,29 @@ test('Artists search suggests as you type: Radar and KEXP history alongside Deez
   expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Animals');
 });
 
+test('a misspelled artist asks "Did you mean…" instead of opening a page for the typo', async ({ page }) => {
+  await page.goto(B + '/#view-artists');
+  await page.fill('#ar-q', 'Glas Lanturn'); await page.keyboard.press('Enter');
+  const box = page.locator('.ar-sug');
+  await expect(box).toContainText('No artist by exactly that name. Did you mean…');
+  await expect(box.locator('.ar-sg', { hasText: 'Glass Lantern' })).toContainText('close spelling');
+  await expect(box.locator('.ar-sg-any')).toHaveText('Look up “Glas Lanturn” anyway');
+  await expect(page).toHaveURL(/#view-artists$/);                                   // still here
+  await box.locator('.ar-sg', { hasText: 'Glass Lantern' }).click();
+  await expect(page).toHaveURL(/#view-artist$/);
+  expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Lantern');
+  // the exact name still goes straight there, whatever the case; and "anyway" opens what was typed
+  await page.evaluate(() => { location.hash = 'view-artists'; });
+  await page.fill('#ar-q', 'glass lantern'); await page.click('#ar-find button');
+  await expect(page).toHaveURL(/#view-artist$/);
+  expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Glass Lantern');
+  await page.evaluate(() => { location.hash = 'view-artists'; });
+  await page.fill('#ar-q', 'Zzqx Nobody'); await page.keyboard.press('Enter');
+  await expect(box).toContainText('Nothing by that name in Stereo or on MusicBrainz.');
+  await box.locator('.ar-sg-any').click();
+  expect(await page.evaluate(() => sessionStorage.getItem('cadence.artist'))).toBe('Zzqx Nobody');
+});
+
 test('artist pages: shows from setlist.fm, live recordings, reviews; Shows lists the latest in Kingston', async ({ page }) => {
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   const live = await (await fetch(B + '/api/radio/artist-extra/live?mbid=mb-gl')).json();

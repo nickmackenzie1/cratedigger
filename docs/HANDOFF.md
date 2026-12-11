@@ -907,3 +907,11 @@ Phones use the kit's lowest quality; three.js and the kit load only when a foil 
   grey slab of floor and wall to its right edge, so cutOk now wants the top and each side (down to its last quarter)
   each over 90% see-through; with a real cut-out the photo behind is blurred to a backdrop (.has-cut). A dark logo
   (average brightness of its visible pixels under 0.45) gets a soft light halo.
+- (2026-12-10) Artist search (user: "when I search artist there should be results or suggested in the input box so I
+  get the choice because right now even if I miss spell the artist it goes to that page"): Enter or Look up opens an
+  artist only when a suggestion matches the name exactly (any case, "the" and accents aside). Otherwise the box says
+  "No artist by exactly that name. Did you mean…" with the closest names, and "Look up “…” anyway" at the bottom.
+  Suggestions now include close spellings of names Stereo knows (KEXP, Radar, your music library: lib/close-names.js,
+  shared letter pairs), marked "close spelling"; on Enter MusicBrainz is asked too (its search forgives spelling).
+  ⌘K uses the same search, so close spellings show there as well. Note: today.spec's date check can fail when a run
+  crosses midnight UTC.

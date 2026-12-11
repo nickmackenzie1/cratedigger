@@ -594,4 +594,6 @@ async function updateYtdlp() { if (env('GET_YTDLP') === '0' || env('GET_YTDLP_BI
 // a restart in the middle: whatever was being looked for starts again
 function resume() { setTimeout(() => lib.scan().catch(() => {}), 5000).unref(); for (const j of st().jobs) if (j.status === 'looking' || j.status === 'getting') set(j, { status: 'waiting' }); if (st().jobs.some(j => j.status === 'waiting')) setTimeout(() => pump().catch(() => {}), 3000).unref(); }
 
-module.exports = { beetsCheck, ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk, formatOf, place, st } };
+// the artist folders in the music library, from the last look (no new scan)
+function libraryArtists() { const out = new Set(); for (const r of new Set(lib.items.values())) { const a = String(r).split('/')[0]; if (a) out.add(a); } return [...out]; }
+module.exports = { libraryArtists, beetsCheck, ownedAlbums, filesFor, settingsOn, add, control, view, settings, owned, stream, newSingles, upgradeSome, updateYtdlp, resume, sources, _lib: lib, _test: { pickTrack, pickFolder, quality, has, extraOk, formatOf, place, st } };
